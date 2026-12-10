@@ -1257,7 +1257,9 @@ final class CommentUtils {
         Position start = previous.getRange().orElseThrow().end;
         Position end = current.getRange().orElseThrow().begin;
         if (previous.getTokenRange().isPresent()) {
-            var token = previous.getTokenRange().orElseThrow().getEnd().getNextToken();
+            var endToken = previous.getTokenRange().orElseThrow().getEnd();
+            var endTokenRange = endToken.getRange();
+            var token = endToken.getNextToken();
             boolean gapCovered = false;
             while (token.isPresent()) {
                 var next = token.orElseThrow();
@@ -1266,9 +1268,14 @@ final class CommentUtils {
                     // Incomplete token data: cannot prove the walk covered the gap.
                     break;
                 }
-                if (!nextRange.orElseThrow().begin.isBefore(end)) {
-                    // Reached current's begin: every token in the gap was examined.
+                Position nextBegin = nextRange.orElseThrow().begin;
+                if (nextBegin.equals(end)) {
+                    // Landed exactly on current's begin: this is current's first token.
                     gapCovered = true;
+                    break;
+                }
+                if (!nextBegin.isBefore(end)) {
+                    // Past current's begin without landing on it: positions disagree.
                     break;
                 }
                 if (next.getCategory().isComment()) {
@@ -1276,11 +1283,15 @@ final class CommentUtils {
                 }
                 token = next.getNextToken();
             }
-            // In a parse-consistent tree every comment between the siblings is a token inside
-            // the walked window, so a covered negative is final. Anything unproven — synthetic
-            // nodes without token data, a missing gap-token range, or a stream that ends before
+            // The covered negative requires verified endpoints: previous's last token must
+            // end exactly at previous's range end, and the walk must land exactly on
+            // current's begin. In a parse-consistent tree every comment between the siblings
+            // is then a token inside the walked window, so the negative is final. Any
+            // disagreement — synthetic nodes without token data, a missing or shifted token
+            // range, a copied range that no token matches, or a stream that ends before
             // current — falls through to the parent-subtree scan below.
-            if (gapCovered) {
+            if (gapCovered && endTokenRange.isPresent()
+                    && endTokenRange.orElseThrow().end.equals(start)) {
                 return false;
             }
         }

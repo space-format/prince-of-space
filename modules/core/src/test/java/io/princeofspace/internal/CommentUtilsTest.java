@@ -170,6 +170,36 @@ class CommentUtilsTest {
     }
 
     @Test
+    void hasCommentBetweenNodes_rejectsCopiedBoundaryWhenNextTokenMisaligns() {
+        // Synthetic current with a copied range whose begin sits between two real token
+        // positions: the walk cannot land exactly on current's boundary, so it must not
+        // claim coverage and must fall back to the parent scan, which still sees the
+        // comment node in the gap.
+        BlockStmt block = StaticJavaParser.parseBlock("{\n  {\n    int a = 1;\n  }\n}\n");
+        Statement first = block.getStatement(0);
+        first.addOrphanComment(lineComment(" x ", 4, 4, 4, 4));
+        Statement synthetic = stmt("z", 4, 5, 4, 9);
+        block.addStatement(synthetic);
+
+        assertThat(CommentUtils.hasCommentBetweenNodes(first, synthetic)).isTrue();
+    }
+
+    @Test
+    void hasCommentBetweenNodes_rejectsGapTokenClaimingPositionAtOrAfterCurrent() {
+        // A gap token whose range claims a position at or past current's begin must not be
+        // mistaken for the boundary: the comment node keeps its true range, so the parent
+        // scan must still decide.
+        BlockStmt block = StaticJavaParser.parseBlock("{ int a = 1;\n /* gap */\n int b = 2; }");
+        Statement first = block.getStatement(0);
+        Statement second = block.getStatement(1);
+        var endToken = first.getTokenRange().orElseThrow().getEnd();
+        var commentToken = endToken.getNextToken().orElseThrow().getNextToken().orElseThrow();
+        commentToken.setRange(new Range(new Position(9, 9), new Position(9, 12)));
+
+        assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isTrue();
+    }
+
+    @Test
     void hasCommentBetweenNodes_fallsBackToParentScanWhenGapTokenRangeMissing() {
         // Incomplete token data: the gap token lost its range, so the token walk cannot
         // prove it covered the gap; the parent-subtree scan must still report the comment.
