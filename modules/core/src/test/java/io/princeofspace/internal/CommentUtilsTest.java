@@ -14,6 +14,7 @@ import com.github.javaparser.ast.expr.LambdaExpr;
 import com.github.javaparser.ast.expr.MethodCallExpr;
 import com.github.javaparser.ast.expr.NameExpr;
 import com.github.javaparser.ast.stmt.BlockStmt;
+import com.github.javaparser.ast.stmt.ExpressionStmt;
 import com.github.javaparser.ast.stmt.Statement;
 import org.junit.jupiter.api.Test;
 
@@ -95,6 +96,104 @@ class CommentUtilsTest {
         var second = type.getMembers().get(1);
 
         assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isTrue();
+    }
+
+    @Test
+    void hasCommentBetweenNodes_trueWhenBlockCommentBetweenParsedSiblings() {
+        ClassOrInterfaceDeclaration type = StaticJavaParser.parse(
+                        "class T {\n  int a;\n  /* spacer */\n  int b;\n}\n")
+                .getClassByName("T")
+                .orElseThrow();
+        var first = type.getMembers().get(0);
+        var second = type.getMembers().get(1);
+
+        assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isTrue();
+    }
+
+    @Test
+    void hasCommentBetweenNodes_falseWhenNoCommentInGap() {
+        // The trailing comment belongs to the gap after b, not to the a-b pair.
+        ClassOrInterfaceDeclaration type = StaticJavaParser.parse(
+                        "class T {\n  int a;\n\n  int b;\n  // tail\n  int c;\n}\n")
+                .getClassByName("T")
+                .orElseThrow();
+        var first = type.getMembers().get(0);
+        var second = type.getMembers().get(1);
+
+        assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isFalse();
+    }
+
+    @Test
+    void hasCommentBetweenNodes_falseWhenParsedSiblingsAdjacent() {
+        ClassOrInterfaceDeclaration type =
+                StaticJavaParser.parse("class T { int a;int b; }\n").getClassByName("T").orElseThrow();
+        var first = type.getMembers().get(0);
+        var second = type.getMembers().get(1);
+
+        assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isFalse();
+    }
+
+    @Test
+    void hasCommentBetweenNodes_parentScanFindsCommentWhenTokenRangesMissing() {
+        // Synthetic statements carry hand-set ranges but no token data (as with range-copying
+        // wrappers); the parent-subtree scan must still decide the answer.
+        BlockStmt block = StaticJavaParser.parseBlock("{\n  int a = 1;\n  // spacer\n  int b = 2;\n}\n");
+        Statement first = stmt("a", 2, 3, 2, 8);
+        Statement second = stmt("b", 5, 3, 5, 8);
+        block.addStatement(first);
+        block.addStatement(second);
+
+        assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isTrue();
+    }
+
+    @Test
+    void hasCommentBetweenNodes_parentScanReturnsFalseWhenTokenRangesMissingAndGapClear() {
+        BlockStmt block = StaticJavaParser.parseBlock("{\n  int a = 1;\n  int b = 2;\n}\n");
+        Statement first = stmt("a", 2, 3, 2, 8);
+        Statement second = stmt("b", 5, 3, 5, 8);
+        block.addStatement(first);
+        block.addStatement(second);
+
+        assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isFalse();
+    }
+
+    @Test
+    void hasCommentBetweenNodes_falseWhenEitherNodeRangeMissing() {
+        BlockStmt block = StaticJavaParser.parseBlock("{\n  int a = 1;\n  // spacer\n  int b = 2;\n}\n");
+        Statement first = new ExpressionStmt();
+        Statement second = stmt("b", 5, 3, 5, 8);
+        block.addStatement(first);
+        block.addStatement(second);
+
+        assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isFalse();
+        assertThat(CommentUtils.hasCommentBetweenNodes(second, first)).isFalse();
+    }
+
+    @Test
+    void hasCommentBetweenNodes_fallsBackToParentScanWhenGapTokenRangeMissing() {
+        // Incomplete token data: the gap token lost its range, so the token walk cannot
+        // prove it covered the gap; the parent-subtree scan must still report the comment.
+        BlockStmt block = StaticJavaParser.parseBlock("{ int a = 1;\n /* gap */\n int b = 2; }");
+        Statement first = block.getStatement(0);
+        Statement second = block.getStatement(1);
+        first.getTokenRange().orElseThrow().getEnd().getNextToken().orElseThrow().setRange(null);
+
+        assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isTrue();
+    }
+
+    @Test
+    void hasCommentBetweenNodes_fallsBackWhenTokenStreamEndsBeforeCurrent() {
+        // Synthetic current far beyond the parsed token stream: the walk runs off the end
+        // of the stream without proving coverage, so the parent scan must still decide.
+        BlockStmt block = StaticJavaParser.parseBlock("{\n  int a = 1;\n}\n");
+        Statement first = block.getStatement(0);
+        // Attach to a child of the block: the parent scan enumerates children's comments,
+        // not the block's own orphans.
+        first.addOrphanComment(lineComment(" late ", 3, 3, 3, 20));
+        Statement synthetic = stmt("z", 99, 1, 99, 5);
+        block.addStatement(synthetic);
+
+        assertThat(CommentUtils.hasCommentBetweenNodes(first, synthetic)).isTrue();
     }
 
     @Test
@@ -230,6 +329,13 @@ class CommentUtilsTest {
         NameExpr expr = new NameExpr(name);
         expr.setRange(new Range(new Position(beginLine, beginColumn), new Position(endLine, endColumn)));
         return expr;
+    }
+
+    /** Expression statement whose own range is set (wrappers do not inherit inner ranges). */
+    private static ExpressionStmt stmt(String name, int beginLine, int beginColumn, int endLine, int endColumn) {
+        ExpressionStmt stmt = new ExpressionStmt(new NameExpr(name));
+        stmt.setRange(new Range(new Position(beginLine, beginColumn), new Position(endLine, endColumn)));
+        return stmt;
     }
 
     private static LineComment lineComment(

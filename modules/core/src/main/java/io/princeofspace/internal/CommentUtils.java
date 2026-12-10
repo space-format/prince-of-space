@@ -1258,12 +1258,30 @@ final class CommentUtils {
         Position end = current.getRange().orElseThrow().begin;
         if (previous.getTokenRange().isPresent()) {
             var token = previous.getTokenRange().orElseThrow().getEnd().getNextToken();
-            while (token.isPresent() && token.orElseThrow().getRange().isPresent()
-                    && token.orElseThrow().getRange().orElseThrow().begin.isBefore(end)) {
-                if (token.orElseThrow().getCategory().isComment()) {
+            boolean gapCovered = false;
+            while (token.isPresent()) {
+                var next = token.orElseThrow();
+                var nextRange = next.getRange();
+                if (nextRange.isEmpty()) {
+                    // Incomplete token data: cannot prove the walk covered the gap.
+                    break;
+                }
+                if (!nextRange.orElseThrow().begin.isBefore(end)) {
+                    // Reached current's begin: every token in the gap was examined.
+                    gapCovered = true;
+                    break;
+                }
+                if (next.getCategory().isComment()) {
                     return true;
                 }
-                token = token.orElseThrow().getNextToken();
+                token = next.getNextToken();
+            }
+            // In a parse-consistent tree every comment between the siblings is a token inside
+            // the walked window, so a covered negative is final. Anything unproven — synthetic
+            // nodes without token data, a missing gap-token range, or a stream that ends before
+            // current — falls through to the parent-subtree scan below.
+            if (gapCovered) {
+                return false;
             }
         }
         Optional<Node> parent = current.getParentNode();
