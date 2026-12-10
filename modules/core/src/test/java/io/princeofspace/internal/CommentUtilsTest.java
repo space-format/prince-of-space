@@ -1,5 +1,6 @@
 package io.princeofspace.internal;
 
+import com.github.javaparser.JavaToken;
 import com.github.javaparser.Position;
 import com.github.javaparser.Range;
 import com.github.javaparser.StaticJavaParser;
@@ -195,6 +196,42 @@ class CommentUtilsTest {
         var endToken = first.getTokenRange().orElseThrow().getEnd();
         var commentToken = endToken.getNextToken().orElseThrow().getNextToken().orElseThrow();
         commentToken.setRange(new Range(new Position(9, 9), new Position(9, 12)));
+
+        assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isTrue();
+    }
+
+    @Test
+    void hasCommentBetweenNodes_rejectsTokenlessCurrentAtExactRealCoordinate() {
+        // A tokenless synthetic current whose copied begin equals a real token's begin must
+        // not claim coverage from that coordinate: only current's actual begin token proves
+        // the boundary. The parent-visible comment in the gap must still be found.
+        BlockStmt block = StaticJavaParser.parseBlock("{ int a = 1;\n}\n");
+        Statement first = block.getStatement(0);
+        first.addOrphanComment(lineComment(" gap ", 1, 14, 1, 20));
+        Statement synthetic = stmt("z", 2, 1, 2, 5);
+        block.addStatement(synthetic);
+
+        assertThat(CommentUtils.hasCommentBetweenNodes(first, synthetic)).isTrue();
+    }
+
+    @Test
+    void hasCommentBetweenNodes_catchesInteriorCommentUnlinkedFromForwardChain()
+            throws Exception {
+        // Relink the forward chain over the interior comment token, leaving both endpoints
+        // (previous's end token and current's first token) untouched. The backward window
+        // must still see the comment and the method must report it.
+        BlockStmt block = StaticJavaParser.parseBlock("{ int a = 1; /* gap */ int b = 2; }");
+        Statement first = block.getStatement(0);
+        Statement second = block.getStatement(1);
+        JavaToken commentToken = first.getTokenRange().orElseThrow().getEnd().getNextToken().orElseThrow();
+        while (!commentToken.getCategory().isComment()) {
+            commentToken = commentToken.getNextToken().orElseThrow();
+        }
+        JavaToken rightNeighbor = commentToken.getNextToken().orElseThrow();
+        JavaToken leftNeighbor = commentToken.getPreviousToken().orElseThrow();
+        var field = JavaToken.class.getDeclaredField("nextToken");
+        field.setAccessible(true); // NOPMD AvoidAccessibilityAlteration — simulates a corrupted token stream
+        field.set(leftNeighbor, rightNeighbor);
 
         assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isTrue();
     }

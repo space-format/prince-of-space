@@ -2,6 +2,7 @@ package io.princeofspace.internal;
 
 import com.github.javaparser.JavaToken;
 import com.github.javaparser.Position;
+import com.github.javaparser.TokenRange;
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.DataKey;
 import com.github.javaparser.ast.Node;
@@ -1259,8 +1260,10 @@ final class CommentUtils {
         if (previous.getTokenRange().isPresent()) {
             var endToken = previous.getTokenRange().orElseThrow().getEnd();
             var endTokenRange = endToken.getRange();
+            Optional<JavaToken> currentBegin = current.getTokenRange().map(TokenRange::getBegin);
             var token = endToken.getNextToken();
             boolean gapCovered = false;
+            List<JavaToken> walked = null;
             while (token.isPresent()) {
                 var next = token.orElseThrow();
                 var nextRange = next.getRange();
@@ -1269,30 +1272,56 @@ final class CommentUtils {
                     break;
                 }
                 Position nextBegin = nextRange.orElseThrow().begin;
-                if (nextBegin.equals(end)) {
-                    // Landed exactly on current's begin: this is current's first token.
-                    gapCovered = true;
+                if (currentBegin.isPresent() && next == currentBegin.orElseThrow()) { // NOPMD CompareObjectsWithEquals — identity is the proof
+                    // current's actual begin token: the boundary counts only when its
+                    // coordinate also agrees with current's range.
+                    gapCovered = nextBegin.equals(end);
                     break;
                 }
                 if (!nextBegin.isBefore(end)) {
-                    // Past current's begin without landing on it: positions disagree.
+                    // Past current's begin without meeting it: positions disagree.
                     break;
                 }
                 if (next.getCategory().isComment()) {
                     return true;
                 }
+                if (walked == null) {
+                    walked = new ArrayList<>();
+                }
+                walked.add(next);
                 token = next.getNextToken();
             }
-            // The covered negative requires verified endpoints: previous's last token must
-            // end exactly at previous's range end, and the walk must land exactly on
-            // current's begin. In a parse-consistent tree every comment between the siblings
-            // is then a token inside the walked window, so the negative is final. Any
-            // disagreement — synthetic nodes without token data, a missing or shifted token
-            // range, a copied range that no token matches, or a stream that ends before
-            // current — falls through to the parent-subtree scan below.
+            // The covered negative requires proof on both sides. Endpoints: previous's last
+            // token must end exactly at previous's range end, and the walk must meet
+            // current's actual begin token (identity, not a matching coordinate) exactly at
+            // current's begin. Continuity: the backward window from that token must be the
+            // forward walk in reverse and land on previous's end token, so a forward relink
+            // that skips an interior comment is caught there. Anything unproven — synthetic
+            // nodes without token data, a copied range, missing or shifted token positions,
+            // a stream that ends before current — falls through to the parent-subtree scan
+            // below.
             if (gapCovered && endTokenRange.isPresent()
-                    && endTokenRange.orElseThrow().end.equals(start)) {
-                return false;
+                    && endTokenRange.orElseThrow().end.equals(start)
+                    && currentBegin.isPresent()) {
+                var boundary = currentBegin.orElseThrow();
+                boolean continuous = true;
+                if (walked != null) {
+                    for (int i = walked.size() - 1; i >= 0; i--) {
+                        var prev = boundary.getPreviousToken();
+                        if (prev.isEmpty()
+                                || prev.orElseThrow() != walked.get(i)) { // NOPMD CompareObjectsWithEquals — identity is the proof
+                            continuous = false;
+                            break;
+                        }
+                        boundary = prev.orElseThrow();
+                        if (boundary.getCategory().isComment()) {
+                            return true;
+                        }
+                    }
+                }
+                if (continuous && boundary.getPreviousToken().orElse(null) == endToken) { // NOPMD CompareObjectsWithEquals — identity is the proof
+                    return false;
+                }
             }
         }
         Optional<Node> parent = current.getParentNode();
