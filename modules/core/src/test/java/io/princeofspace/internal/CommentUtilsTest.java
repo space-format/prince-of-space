@@ -4,6 +4,7 @@ import com.github.javaparser.JavaToken;
 import com.github.javaparser.Position;
 import com.github.javaparser.Range;
 import com.github.javaparser.StaticJavaParser;
+import com.github.javaparser.TokenRange;
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.Node;
 import com.github.javaparser.ast.NodeList;
@@ -319,6 +320,36 @@ class CommentUtilsTest {
     }
 
     @Test
+    void hasCommentBetweenNodes_rejectsWarmedPairAfterReparentAcrossUnits() {
+        // A node carried between units must not keep a stale inventory claim from its
+        // old tree: an AST-only orphan comment in the new parent's gap must reach the
+        // parent scan, so nothing but current ownership may answer for provenance.
+        CompilationUnit source = StaticJavaParser.parse(
+                "class A { void m() { int a = 1; int b = 2; } }");
+        CommentUtils.indexSourceCommentStarts(source);
+        CompilationUnit target = StaticJavaParser.parse(
+                "class B { void m() { int c = 3;\nint d = 4; } }");
+        BlockStmt sourceBlock = source.findAll(BlockStmt.class).get(0);
+        // Warm the walk from the second statement so it carries the source unit's
+        // empty inventory before the move.
+        assertThat(CommentUtils.hasCommentBetweenNodes(
+                sourceBlock.getStatement(0), sourceBlock.getStatement(1))).isFalse();
+        Statement moved = sourceBlock.getStatement(1);
+        BlockStmt targetBlock = target.findAll(BlockStmt.class).get(0);
+        Statement first = targetBlock.getStatement(0);
+        Statement second = targetBlock.getStatement(1);
+        targetBlock.addStatement(moved);
+        JavaToken beginToken = second.getTokenRange().orElseThrow().getBegin();
+        moved.setTokenRange(new TokenRange(beginToken, beginToken));
+        moved.setRange(new Range(
+                beginToken.getRange().orElseThrow().begin,
+                beginToken.getRange().orElseThrow().end));
+        targetBlock.addOrphanComment(lineComment(" gap ", 1, 33, 1, 38));
+
+        assertThat(CommentUtils.hasCommentBetweenNodes(first, moved)).isTrue();
+    }
+
+    @Test
     void hasCommentBetweenNodes_catchesSameSpanReplacedCommentToken() {
         // JavaToken.replaceToken links a synthetic non-comment token of the same span in
         // both directions while the AST comment stays in the tree, so the span checks
@@ -342,7 +373,13 @@ class CommentUtilsTest {
                 null);
         commentToken.replaceToken(synthetic);
 
-        assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isTrue();
+        // The inventory veto lives in the printing pass's scope; exercise it there.
+        CommentUtils.beginSourceUnitScope(unit);
+        try {
+            assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isTrue();
+        } finally {
+            CommentUtils.endSourceUnitScope();
+        }
     }
 
     @Test

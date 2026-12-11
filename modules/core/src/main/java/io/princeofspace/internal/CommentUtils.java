@@ -466,7 +466,26 @@ final class CommentUtils {
     }
 
     private static boolean sourceGapMayContainComments(Node root, Position start, Position end) {
-        CompilationUnit unit = unitOf(root);
+        return inventoryMayContainComments(root.findCompilationUnit().orElse(null), start, end);
+    }
+
+    /**
+     * Gap predicate for the token walk. A printing pass establishes ownership: every
+     * node it formats, and every detached clone it prints, carries positions parsed
+     * from the pass's unit, so its inventory answers without re-deriving it per pair.
+     * Outside a pass nothing establishes where the nodes live now, so the ascent is
+     * made fresh; nothing is cached on the nodes themselves, because JavaParser copies
+     * node data into clones and keeps it when a subtree is reparented.
+     */
+    private static boolean scopedGapMayContainComments(Node root, Position start, Position end) {
+        CompilationUnit scoped = PRINT_SCOPE_UNIT.get();
+        CompilationUnit unit = scoped != null
+                ? scoped
+                : root.findCompilationUnit().orElse(null);
+        return inventoryMayContainComments(unit, start, end);
+    }
+
+    private static boolean inventoryMayContainComments(@Nullable CompilationUnit unit, Position start, Position end) {
         if (unit == null || !unit.containsData(SOURCE_COMMENT_STARTS)) {
             return true;
         }
@@ -475,40 +494,16 @@ final class CommentUtils {
         return next != null && next.isBefore(end);
     }
 
-    private static final DataKey<CompilationUnit> SOURCE_UNIT_REF = new DataKey<>() {};
+    private static final ThreadLocal<CompilationUnit> PRINT_SCOPE_UNIT = new ThreadLocal<>();
 
-    /**
-     * Resolves the enclosing compilation unit, memoizing it on every node the ascent
-     * passes. Adjacent pairs on a deep expression spine share most ancestors, so the
-     * first pair's walk tags the spine and the following pairs stop at the first tagged
-     * node instead of repeating the full ascent per pair. Tagged references stay valid
-     * for the lifetime of the node: a subtree is never reparented across units after
-     * parsing, and a fresh parse starts untagged.
-     */
-    private static @Nullable CompilationUnit unitOf(Node node) {
-        List<Node> path = new ArrayList<>();
-        Node current = node;
-        while (current != null) {
-            if (current.containsData(SOURCE_UNIT_REF)) {
-                break;
-            }
-            if (current instanceof CompilationUnit unit) {
-                for (Node tagged : path) {
-                    tagged.setData(SOURCE_UNIT_REF, unit);
-                }
-                return unit;
-            }
-            path.add(current);
-            current = current.getParentNode().orElse(null);
-        }
-        if (current == null) {
-            return null;
-        }
-        CompilationUnit unit = current.getData(SOURCE_UNIT_REF);
-        for (Node tagged : path) {
-            tagged.setData(SOURCE_UNIT_REF, unit);
-        }
-        return unit;
+    /** Establishes the printing pass's unit as the provenance for per-pair lookups. */
+    static void beginSourceUnitScope(CompilationUnit unit) {
+        PRINT_SCOPE_UNIT.set(unit);
+    }
+
+    /** Ends the printing pass's provenance scope. */
+    static void endSourceUnitScope() {
+        PRINT_SCOPE_UNIT.remove();
     }
 
     /** Assigns opening and trailing comments to the call boundary that prints them. */
@@ -1301,8 +1296,7 @@ final class CommentUtils {
             var token = endToken.getNextToken();
             boolean reciprocal = true;
             boolean spansContinuous = true;
-            boolean landedOnCurrentBegin = false;
-            JavaToken landed = null;
+            boolean landedExact = false;
             JavaToken prior = endToken;
             while (token.isPresent()) {
                 var next = token.orElseThrow();
@@ -1317,44 +1311,42 @@ final class CommentUtils {
                     spansContinuous = false;
                 }
                 Position nextBegin = nextRange.orElseThrow().begin;
+                // Reciprocal links, checked once per visited token in the forward pass:
+                // this token's previous link must be the token the walk came from, so a
+                // forward relink that skips a token breaks the match here; the mismatch is
+                // recorded and the positive scan continues.
+                var back = next.getPreviousToken();
+                if (back.isEmpty() || back.orElseThrow() != prior) { // NOPMD CompareObjectsWithEquals — identity is the proof
+                    reciprocal = false;
+                }
                 if (!nextBegin.isBefore(end)) {
                     // First token at or past current's declared begin: the walk stops on
                     // the baseline's coordinate rule. The stop comes before any comment
                     // check, because the parent scan excludes a comment at or beyond the
-                    // boundary, so a token-only comment there must not become a positive;
-                    // the landing token's own reciprocal link counts here too.
-                    var landingBack = next.getPreviousToken();
-                    if (landingBack.isEmpty() || landingBack.orElseThrow() != prior) { // NOPMD CompareObjectsWithEquals — identity is the proof
-                        reciprocal = false;
-                    }
-                    landedOnCurrentBegin = currentBegin.isPresent() && next == currentBegin.orElseThrow(); // NOPMD CompareObjectsWithEquals — identity is the proof
-                    landed = next;
+                    // boundary, so a token-only comment there must not become a positive.
+                    // Exact coordinate plus identity, recorded once, authorize the covered
+                    // negative below.
+                    landedExact = currentBegin.isPresent()
+                            && next == currentBegin.orElseThrow() // NOPMD CompareObjectsWithEquals — identity is the proof
+                            && nextBegin.equals(end);
                     break;
                 }
                 if (next.getCategory().isComment()) {
                     return true;
-                }
-                // Reciprocal links, checked in the forward pass: this token's previous
-                // link must be the token the walk came from. A forward relink that skips
-                // a token breaks the match here, so no window list or second walk is
-                // needed; the mismatch is recorded and the positive scan continues.
-                var back = next.getPreviousToken();
-                if (back.isEmpty() || back.orElseThrow() != prior) { // NOPMD CompareObjectsWithEquals — identity is the proof
-                    reciprocal = false;
                 }
                 prior = next;
                 token = next.getNextToken();
             }
             // The covered negative requires the legacy walk to have reached current's
             // declared begin exactly: the landing token must be current's actual begin
-            // token (identity) at exactly current's declared begin coordinate, never a
-            // token past it. Identity authorizes the negative, it never stops the
-            // scan. Endpoints: previous's last token must end exactly at previous's
-            // range end. Continuity: every visited token's previous link must be the
-            // token the walk came from, and every visited token must start exactly one
-            // character after the token before it, or on the next line when that token is
-            // the line terminator — so the walked links agree in both directions and a
-            // token removed through the public deleteToken API leaves a span hole that is
+            // token (identity) at exactly the declared begin coordinate, never a token
+            // past it. Identity authorizes the negative, it never stops the scan.
+            // Endpoints: previous's last token must end exactly at previous's range end.
+            // Continuity: every visited token's previous link must be the token the walk
+            // came from, and every visited token must start exactly one character after
+            // the token before it, or on the next line when that token is the line
+            // terminator — so the walked links agree in both directions and a token
+            // removed through the public deleteToken API leaves a span hole that is
             // caught here. The indexed source-comment inventory rules out an AST-only
             // positive: a same-span public replaceToken leaves no hole, so only the
             // parsed comment positions can tell whether a comment still claims this gap;
@@ -1362,14 +1354,10 @@ final class CommentUtils {
             // Anything unproven — synthetic nodes without token data, a copied range,
             // missing or shifted token positions, a stream that ends before current —
             // falls through to the parent-subtree scan below.
-            if (landedOnCurrentBegin && reciprocal && spansContinuous
+            if (landedExact && reciprocal && spansContinuous
                     && endTokenRange.isPresent()
                     && endTokenRange.orElseThrow().end.equals(start)
-                    && currentBegin.isPresent()
-                    && landed != null
-                    && landed.getRange().orElseThrow().begin.equals(end)
-                    && landed == currentBegin.orElseThrow() // NOPMD CompareObjectsWithEquals — identity authorizes only
-                    && !sourceGapMayContainComments(current, start, end)) {
+                    && !scopedGapMayContainComments(current, start, end)) {
                 return false;
             }
         }
