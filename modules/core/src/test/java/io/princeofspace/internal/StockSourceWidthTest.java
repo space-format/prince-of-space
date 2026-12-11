@@ -30,6 +30,7 @@ import com.github.javaparser.ast.expr.IntegerLiteralExpr;
 import com.github.javaparser.ast.expr.LambdaExpr;
 import com.github.javaparser.ast.expr.LongLiteralExpr;
 import com.github.javaparser.ast.expr.MarkerAnnotationExpr;
+import com.github.javaparser.ast.expr.MatchAllPatternExpr;
 import com.github.javaparser.ast.expr.MemberValuePair;
 import com.github.javaparser.ast.expr.MethodCallExpr;
 import com.github.javaparser.ast.expr.MethodReferenceExpr;
@@ -38,6 +39,7 @@ import com.github.javaparser.ast.expr.NameExpr;
 import com.github.javaparser.ast.expr.NormalAnnotationExpr;
 import com.github.javaparser.ast.expr.NullLiteralExpr;
 import com.github.javaparser.ast.expr.ObjectCreationExpr;
+import com.github.javaparser.ast.expr.RecordPatternExpr;
 import com.github.javaparser.ast.expr.SimpleName;
 import com.github.javaparser.ast.expr.SingleMemberAnnotationExpr;
 import com.github.javaparser.ast.expr.StringLiteralExpr;
@@ -50,6 +52,7 @@ import com.github.javaparser.ast.expr.VariableDeclarationExpr;
 import com.github.javaparser.ast.stmt.ExpressionStmt;
 import com.github.javaparser.ast.type.ArrayType;
 import com.github.javaparser.ast.type.ClassOrInterfaceType;
+import com.github.javaparser.ast.type.IntersectionType;
 import com.github.javaparser.ast.type.PrimitiveType;
 import com.github.javaparser.ast.type.TypeParameter;
 import com.github.javaparser.ast.type.UnionType;
@@ -173,6 +176,57 @@ class StockSourceWidthTest {
         assertThat(parsed).isGreaterThan(100);
         assertThat(counted).isGreaterThan(20_000);
         assertThat(countedKinds).containsAll(COUNTED_KINDS);
+    }
+
+    /**
+     * Node kinds the repository sources do not contain, so the walk over them never compares these. Each is
+     * put into a short source here and held to the same stock width.
+     */
+    @Test
+    void counts_what_the_stock_printer_prints_for_constructs_the_repository_sources_do_not_contain() {
+        String members = """
+                int @Ann [] outer @Ann [] = new int[1][2];
+                int[] a = null, b[] = null, c[][] = null;
+                int d[], e;
+                void varargs(@Ann String... xs) {}
+                class Nested<T extends Runnable & java.io.Serializable> {}
+                java.util.List<? extends @Ann Number> upper;
+                java.util.List<? super Integer> lower;
+                @Ann(value = { 1, 2 }, name = "x") int annotated;
+                """;
+        String statements = """
+                Object cast = (Runnable & java.io.Serializable) null;
+                if (o instanceof Point(int x, int y) && x > y) { }
+                if (o instanceof Line(Point(int x1, int y1), Point(var a, var b))) { }
+                if (o instanceof Rect(_, _)) { }
+                java.util.function.Function<Integer, Integer> f = (final int a) -> a + 1;
+                java.util.function.BiFunction<Integer, Integer, Integer> g = (var a, var b) -> a + b;
+                java.util.function.Supplier<int[]> arrays = int[]::new;
+                java.util.function.Function<String, String> typed = this::<String>name;
+                int[][] nested = new int[][] { { 1 }, { 2, 3 } };
+                int stepped = i++ - --j + -k + ~bits + (flag ? 1 : 2);
+                Object[] made = new Object[] { outer.new Inner<>(), a.b.c.d, f()[0], Outer.this.field, super.toString() };
+                for (int i = 0, j = 1; i < j; i++, j--) { }
+                @Ann int local = 1;
+                """;
+        JavaParser parser = new JavaParser(
+                new ParserConfiguration().setLanguageLevel(JavaParserLanguageLevels.fromRelease(25)));
+        ParseResult<CompilationUnit> result = parser.parse("class C {\n" + members + "\nvoid m() {\n" + statements + "\n}\n}\n");
+        assertThat(result.isSuccessful()).as("parse problems: %s", result.getProblems()).isTrue();
+
+        Set<Class<?>> countedKinds = new HashSet<>();
+        for (Node node : result.getResult().orElseThrow().findAll(Node.class)) {
+            int width = StockSourceWidth.measure(node);
+            if (width == StockSourceWidth.UNSUPPORTED) {
+                continue;
+            }
+            countedKinds.add(node.getClass());
+            assertThat(width)
+                    .as("stock width of a %s", node.getClass().getSimpleName())
+                    .isEqualTo(stockWidth(node));
+        }
+        assertThat(countedKinds)
+                .containsAll(Set.<Class<?>>of(IntersectionType.class, MatchAllPatternExpr.class, RecordPatternExpr.class));
     }
 
     @Test
