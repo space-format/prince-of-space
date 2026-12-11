@@ -35,7 +35,16 @@ final class WidthMeasurer {
         return sourceWidth(node) + InlineBlockComments.width(node);
     }
 
+    /**
+     * The width {@code node} takes in source, with string literals escaped the way this formatter writes them.
+     * {@link StockSourceWidth} counts it where it can reproduce the stock printer's text; everywhere else the
+     * stock printer prints the text and only its length is kept.
+     */
     static int sourceWidth(Node node) {
+        int counted = StockSourceWidth.measure(node);
+        if (counted != StockSourceWidth.UNSUPPORTED) {
+            return counted;
+        }
         return node.toString().length() + StringLiteralFormatter.sourceEscapeExpansion(node);
     }
 

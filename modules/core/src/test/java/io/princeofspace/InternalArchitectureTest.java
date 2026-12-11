@@ -1,18 +1,27 @@
 package io.princeofspace;
 
+import com.github.javaparser.ast.CompilationUnit;
+import com.github.javaparser.ast.Node;
+import com.github.javaparser.printer.Printer;
+import com.github.javaparser.printer.configuration.PrinterConfiguration;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
 
 import static com.tngtech.archunit.base.DescribedPredicate.not;
+import static com.tngtech.archunit.lang.conditions.ArchConditions.callMethod;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 class InternalArchitectureTest {
+
+    /** The formatter's own code: this package and everything below it, never the tests. */
+    private static final String FORMATTER_PACKAGES = "io.princeofspace";
 
     /**
      * Fully-qualified names of classes allowed to declare {@code public} methods under {@code
@@ -51,7 +60,7 @@ class InternalArchitectureTest {
                 .should()
                 .dependOnClassesThat()
                 .resideInAnyPackage("io.princeofspace.internal..")
-                .check(new ClassFileImporter().importPackages("io.princeofspace"));
+                .check(new ClassFileImporter().importPackages(FORMATTER_PACKAGES));
     }
 
     @Test
@@ -63,7 +72,23 @@ class InternalArchitectureTest {
                 .doNotHaveSimpleName("FormattingEngine")
                 .should()
                 .notBePublic()
-                .check(new ClassFileImporter().importPackages("io.princeofspace"));
+                .check(new ClassFileImporter().importPackages(FORMATTER_PACKAGES));
+    }
+
+    /**
+     * {@code StockSourceWidth} counts the text of JavaParser's default printer, which {@code Node.toString()}
+     * gives only while nothing else prints the tree. Replacing the printer of a tree, or asking for its text in
+     * another configuration, would put counted widths out of step with printed text.
+     */
+    @Test
+    void formatterNeverReplacesTheStockPrinterOfATree() {
+        noClasses()
+                .should(callMethod(CompilationUnit.class, "printer", Printer.class))
+                .orShould(callMethod(Node.class, "print", Printer.class))
+                .orShould(callMethod(Node.class, "toString", PrinterConfiguration.class))
+                .check(new ClassFileImporter()
+                        .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+                        .importPackages(FORMATTER_PACKAGES));
     }
 
     @Test
@@ -79,6 +104,6 @@ class InternalArchitectureTest {
                 .should()
                 .notBePublic()
                 .allowEmptyShould(true)
-                .check(new ClassFileImporter().importPackages("io.princeofspace"));
+                .check(new ClassFileImporter().importPackages(FORMATTER_PACKAGES));
     }
 }

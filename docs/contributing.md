@@ -139,7 +139,8 @@ Re-run a workflow that pushes (e.g. **Sync README coordinates** or push a no-op 
 |---------------|-----------|
 | `./gradlew :core:test` | Default unit/integration suite (JUnit tags exclude `eval`). |
 | `./gradlew :core:evalTest` | Tagged **`eval`** harness (needs corpus env — see task description). Uses configuration-cache-friendly environment wiring. |
-| `./gradlew :core:showroomGoldenTest` | Tagged **`showroom-golden`** — asserts committed `examples/outputs/**` showroom bytes. |
+| `./gradlew :core:showroomGoldenTest` | Tagged **`showroom-golden`** - asserts committed `examples/outputs/**` showroom bytes. |
+| `./gradlew :core:widthMeasurementBenchmark -PwidthBenchmarkArgs="<arguments>"` | Local A/B harness for wide-node width measurement: timings, output digests and before/after comparisons. Its arguments are listed in `WidthMeasurementBenchmark`. |
 
 Plain `./gradlew assemble` at the repo root builds JVM artifacts only. To also build the MkDocs site (Python), run `./gradlew assembleWithDocs` or `./gradlew generateDocs` (same targets CI uses for docs publication).
 
