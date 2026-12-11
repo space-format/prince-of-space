@@ -1263,13 +1263,20 @@ final class CommentUtils {
             Optional<JavaToken> currentBegin = current.getTokenRange().map(TokenRange::getBegin);
             var token = endToken.getNextToken();
             boolean gapCovered = false;
-            List<JavaToken> walked = null;
+            boolean reciprocal = true;
+            boolean spansContinuous = true;
+            JavaToken prior = endToken;
             while (token.isPresent()) {
                 var next = token.orElseThrow();
                 var nextRange = next.getRange();
                 if (nextRange.isEmpty()) {
                     // Incomplete token data: cannot prove the walk covered the gap.
                     break;
+                }
+                if (!tokensAdjacent(prior, next)) {
+                    // A token missing from the stream leaves a source-span hole between
+                    // its neighbors; only the parent scan can judge such a gap.
+                    spansContinuous = false;
                 }
                 Position nextBegin = nextRange.orElseThrow().begin;
                 if (currentBegin.isPresent() && next == currentBegin.orElseThrow()) { // NOPMD CompareObjectsWithEquals — identity is the proof
@@ -1285,41 +1292,33 @@ final class CommentUtils {
                 if (next.getCategory().isComment()) {
                     return true;
                 }
-                if (walked == null) {
-                    walked = new ArrayList<>();
+                // Reciprocal links, checked in the forward pass: this token's previous
+                // link must be the token the walk came from. A forward relink that skips
+                // a token breaks the match here, so no window list or second walk is
+                // needed; the mismatch is recorded and the positive scan continues.
+                var back = next.getPreviousToken();
+                if (back.isEmpty() || back.orElseThrow() != prior) { // NOPMD CompareObjectsWithEquals — identity is the proof
+                    reciprocal = false;
                 }
-                walked.add(next);
+                prior = next;
                 token = next.getNextToken();
             }
             // The covered negative requires proof on both sides. Endpoints: previous's last
             // token must end exactly at previous's range end, and the walk must meet
             // current's actual begin token (identity, not a matching coordinate) exactly at
-            // current's begin. Continuity: the backward window from that token must be the
-            // forward walk in reverse and land on previous's end token, so a forward relink
-            // that skips an interior comment is caught there. Anything unproven — synthetic
-            // nodes without token data, a copied range, missing or shifted token positions,
-            // a stream that ends before current — falls through to the parent-subtree scan
-            // below.
-            if (gapCovered && endTokenRange.isPresent()
+            // current's begin. Continuity: every visited token's previous link must be the
+            // token the walk came from, and every visited token must start exactly one
+            // character after the token before it, or on the next line when that token is
+            // the line terminator — so the walked links agree in both directions and a
+            // token removed through the public deleteToken API leaves a span hole that is
+            // caught here. Anything unproven — synthetic nodes without token data, a copied
+            // range, missing or shifted token positions, a stream that ends before
+            // current — falls through to the parent-subtree scan below.
+            if (gapCovered && reciprocal && spansContinuous && endTokenRange.isPresent()
                     && endTokenRange.orElseThrow().end.equals(start)
                     && currentBegin.isPresent()) {
                 var boundary = currentBegin.orElseThrow();
-                boolean continuous = true;
-                if (walked != null) {
-                    for (int i = walked.size() - 1; i >= 0; i--) {
-                        var prev = boundary.getPreviousToken();
-                        if (prev.isEmpty()
-                                || prev.orElseThrow() != walked.get(i)) { // NOPMD CompareObjectsWithEquals — identity is the proof
-                            continuous = false;
-                            break;
-                        }
-                        boundary = prev.orElseThrow();
-                        if (boundary.getCategory().isComment()) {
-                            return true;
-                        }
-                    }
-                }
-                if (continuous && boundary.getPreviousToken().orElse(null) == endToken) { // NOPMD CompareObjectsWithEquals — identity is the proof
+                if (boundary.getPreviousToken().orElse(null) == prior) { // NOPMD CompareObjectsWithEquals — identity is the proof
                     return false;
                 }
             }
@@ -1338,6 +1337,29 @@ final class CommentUtils {
             }
         }
         return false;
+    }
+
+    /**
+     * True when {@code b} directly follows {@code a} in the source: it starts exactly one
+     * character after {@code a} ends on the same line, or starts the next line at column 1
+     * when {@code a} is the line terminator. Anything else means a token is missing between
+     * them — for example one removed through the public {@code deleteToken} API — which
+     * only the parent scan can judge.
+     */
+    private static boolean tokensAdjacent(JavaToken a, JavaToken b) {
+        var aRange = a.getRange();
+        var bRange = b.getRange();
+        if (aRange.isEmpty() || bRange.isEmpty()) {
+            return false;
+        }
+        Position aEnd = aRange.orElseThrow().end;
+        Position bBegin = bRange.orElseThrow().begin;
+        if (bBegin.line == aEnd.line) {
+            return bBegin.column == aEnd.column + 1;
+        }
+        return bBegin.line == aEnd.line + 1
+                && bBegin.column == 1
+                && a.getCategory().isEndOfLine();
     }
 
     /**

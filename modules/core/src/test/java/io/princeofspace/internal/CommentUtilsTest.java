@@ -237,6 +237,23 @@ class CommentUtilsTest {
     }
 
     @Test
+    void hasCommentBetweenNodes_catchesInteriorCommentDeletedThroughPublicApi() {
+        // JavaToken.deleteToken() reconnects both neighbors while the AST comment stays in
+        // the tree. The removed token leaves a source-span hole between its neighbors, so
+        // the pair must go to the parent scan instead of the covered negative.
+        BlockStmt block = StaticJavaParser.parseBlock("{ int a = 1; /* gap */ int b = 2; }");
+        Statement first = block.getStatement(0);
+        Statement second = block.getStatement(1);
+        JavaToken commentToken = first.getTokenRange().orElseThrow().getEnd().getNextToken().orElseThrow();
+        while (!commentToken.getCategory().isComment()) {
+            commentToken = commentToken.getNextToken().orElseThrow();
+        }
+        commentToken.deleteToken();
+
+        assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isTrue();
+    }
+
+    @Test
     void hasCommentBetweenNodes_fallsBackToParentScanWhenGapTokenRangeMissing() {
         // Incomplete token data: the gap token lost its range, so the token walk cannot
         // prove it covered the gap; the parent-subtree scan must still report the comment.
