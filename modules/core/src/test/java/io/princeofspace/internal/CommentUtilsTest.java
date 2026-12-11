@@ -5,6 +5,7 @@ import com.github.javaparser.Position;
 import com.github.javaparser.Range;
 import com.github.javaparser.StaticJavaParser;
 import com.github.javaparser.ast.CompilationUnit;
+import com.github.javaparser.ast.Node;
 import com.github.javaparser.ast.NodeList;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 import com.github.javaparser.ast.comments.BlockComment;
@@ -218,8 +219,9 @@ class CommentUtilsTest {
     void hasCommentBetweenNodes_catchesInteriorCommentUnlinkedFromForwardChain()
             throws Exception {
         // Relink the forward chain over the interior comment token, leaving both endpoints
-        // (previous's end token and current's first token) untouched. The backward window
-        // must still see the comment and the method must report it.
+        // (previous's end token and current's first token) untouched. The link and span
+        // checks in the forward walk must then deny the covered negative, so the parent
+        // scan still finds the comment and the method reports it.
         BlockStmt block = StaticJavaParser.parseBlock("{ int a = 1; /* gap */ int b = 2; }");
         Statement first = block.getStatement(0);
         Statement second = block.getStatement(1);
@@ -249,6 +251,65 @@ class CommentUtilsTest {
             commentToken = commentToken.getNextToken().orElseThrow();
         }
         commentToken.deleteToken();
+
+        assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isTrue();
+    }
+
+    @Test
+    void hasCommentBetweenNodes_keepsScanningPastShiftedBeginTokenIdentity() {
+        // A shifted node boundary makes the begin token sit before the declared begin:
+        // identity must not stop the walk there, or a token-only comment between the two
+        // positions escapes the positive scan the baseline performs. The comment's AST
+        // node is detached so only the token stream can find it.
+        BlockStmt block = StaticJavaParser.parseBlock("{ int a = 1; int /* gap */ b = 2; }");
+        Statement first = block.getStatement(0);
+        Statement second = block.getStatement(1);
+        var owners = new java.util.ArrayList<Node>();
+        owners.add(block);
+        owners.add(first);
+        owners.add(second);
+        owners.addAll(second.findAll(Node.class));
+        for (Comment c : new java.util.ArrayList<>(block.getAllContainedComments())) {
+            for (Node owner : owners) {
+                owner.setComment(null);
+                owner.removeOrphanComment(c);
+            }
+        }
+        JavaToken commentToken = second.getTokenRange().orElseThrow().getBegin();
+        while (!commentToken.getCategory().isComment()) {
+            commentToken = commentToken.getNextToken().orElseThrow();
+        }
+        JavaToken afterComment = commentToken.getNextToken().orElseThrow();
+        second.setRange(new Range(
+                afterComment.getRange().orElseThrow().begin,
+                second.getRange().orElseThrow().end));
+
+        assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isTrue();
+    }
+
+    @Test
+    void hasCommentBetweenNodes_catchesSameSpanReplacedCommentToken() {
+        // JavaToken.replaceToken links a synthetic non-comment token of the same span in
+        // both directions while the AST comment stays in the tree, so the span checks
+        // find no hole. The indexed source-comment inventory must rule the gap out and
+        // keep the pair on the legacy parent-scan answer.
+        CompilationUnit unit = StaticJavaParser.parse(
+                "class T { void m() { int a = 1; /* gap */ int b = 2; } }");
+        CommentUtils.indexSourceCommentStarts(unit);
+        BlockStmt block = unit.findAll(BlockStmt.class).get(0);
+        Statement first = block.getStatement(0);
+        Statement second = block.getStatement(1);
+        JavaToken commentToken = first.getTokenRange().orElseThrow().getEnd().getNextToken().orElseThrow();
+        while (!commentToken.getCategory().isComment()) {
+            commentToken = commentToken.getNextToken().orElseThrow();
+        }
+        JavaToken synthetic = new JavaToken(
+                commentToken.getRange().orElseThrow(),
+                com.github.javaparser.TokenTypes.spaceTokenKind(),
+                " ",
+                null,
+                null);
+        commentToken.replaceToken(synthetic);
 
         assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isTrue();
     }

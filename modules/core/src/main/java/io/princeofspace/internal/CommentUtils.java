@@ -1262,9 +1262,10 @@ final class CommentUtils {
             var endTokenRange = endToken.getRange();
             Optional<JavaToken> currentBegin = current.getTokenRange().map(TokenRange::getBegin);
             var token = endToken.getNextToken();
-            boolean gapCovered = false;
             boolean reciprocal = true;
             boolean spansContinuous = true;
+            boolean landedOnCurrentBegin = false;
+            JavaToken landed = null;
             JavaToken prior = endToken;
             while (token.isPresent()) {
                 var next = token.orElseThrow();
@@ -1279,16 +1280,6 @@ final class CommentUtils {
                     spansContinuous = false;
                 }
                 Position nextBegin = nextRange.orElseThrow().begin;
-                if (currentBegin.isPresent() && next == currentBegin.orElseThrow()) { // NOPMD CompareObjectsWithEquals — identity is the proof
-                    // current's actual begin token: the boundary counts only when its
-                    // coordinate also agrees with current's range.
-                    gapCovered = nextBegin.equals(end);
-                    break;
-                }
-                if (!nextBegin.isBefore(end)) {
-                    // Past current's begin without meeting it: positions disagree.
-                    break;
-                }
                 if (next.getCategory().isComment()) {
                     return true;
                 }
@@ -1300,27 +1291,41 @@ final class CommentUtils {
                 if (back.isEmpty() || back.orElseThrow() != prior) { // NOPMD CompareObjectsWithEquals — identity is the proof
                     reciprocal = false;
                 }
+                if (!nextBegin.isBefore(end)) {
+                    // First token at or past current's declared begin: the walk stops on
+                    // the baseline's coordinate rule, whatever identity this token turns
+                    // out to carry, so a shifted begin token never ends the scan early
+                    // and a comment past it is still caught above.
+                    landedOnCurrentBegin = currentBegin.isPresent() && next == currentBegin.orElseThrow(); // NOPMD CompareObjectsWithEquals — identity is the proof
+                    landed = next;
+                    break;
+                }
                 prior = next;
                 token = next.getNextToken();
             }
-            // The covered negative requires proof on both sides. Endpoints: previous's last
-            // token must end exactly at previous's range end, and the walk must meet
-            // current's actual begin token (identity, not a matching coordinate) exactly at
-            // current's begin. Continuity: every visited token's previous link must be the
+            // The covered negative requires the legacy walk to have reached current's
+            // declared begin exactly, and the token it landed on to be current's actual
+            // begin token: identity only authorizes the negative, it never stops the
+            // scan. Endpoints: previous's last token must end exactly at previous's
+            // range end. Continuity: every visited token's previous link must be the
             // token the walk came from, and every visited token must start exactly one
             // character after the token before it, or on the next line when that token is
             // the line terminator — so the walked links agree in both directions and a
             // token removed through the public deleteToken API leaves a span hole that is
-            // caught here. Anything unproven — synthetic nodes without token data, a copied
-            // range, missing or shifted token positions, a stream that ends before
-            // current — falls through to the parent-subtree scan below.
-            if (gapCovered && reciprocal && spansContinuous && endTokenRange.isPresent()
+            // caught here. The indexed source-comment inventory rules out an AST-only
+            // positive: a same-span public replaceToken leaves no hole, so only the
+            // parsed comment positions can tell whether a comment still claims this gap;
+            // where the inventory is absent the pair keeps the legacy parent scan.
+            // Anything unproven — synthetic nodes without token data, a copied range,
+            // missing or shifted token positions, a stream that ends before current —
+            // falls through to the parent-subtree scan below.
+            if (landedOnCurrentBegin && reciprocal && spansContinuous
+                    && endTokenRange.isPresent()
                     && endTokenRange.orElseThrow().end.equals(start)
-                    && currentBegin.isPresent()) {
-                var boundary = currentBegin.orElseThrow();
-                if (boundary.getPreviousToken().orElse(null) == prior) { // NOPMD CompareObjectsWithEquals — identity is the proof
-                    return false;
-                }
+                    && currentBegin.isPresent()
+                    && landed == currentBegin.orElseThrow() // NOPMD CompareObjectsWithEquals — identity authorizes only
+                    && !sourceGapMayContainComments(current, start, end)) {
+                return false;
             }
         }
         Optional<Node> parent = current.getParentNode();
