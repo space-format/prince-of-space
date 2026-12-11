@@ -43,6 +43,7 @@ import com.github.javaparser.ast.stmt.SwitchEntry;
 import com.github.javaparser.ast.stmt.SwitchStmt;
 import com.github.javaparser.ast.stmt.ThrowStmt;
 import com.github.javaparser.ast.type.ClassOrInterfaceType;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -465,13 +466,49 @@ final class CommentUtils {
     }
 
     private static boolean sourceGapMayContainComments(Node root, Position start, Position end) {
-        CompilationUnit unit = root.findCompilationUnit().orElse(null);
+        CompilationUnit unit = unitOf(root);
         if (unit == null || !unit.containsData(SOURCE_COMMENT_STARTS)) {
             return true;
         }
         // Detached and reparented comments retain their source positions, so this is a superset.
         Position next = unit.getData(SOURCE_COMMENT_STARTS).higher(start);
         return next != null && next.isBefore(end);
+    }
+
+    private static final DataKey<CompilationUnit> SOURCE_UNIT_REF = new DataKey<>() {};
+
+    /**
+     * Resolves the enclosing compilation unit, memoizing it on every node the ascent
+     * passes. Adjacent pairs on a deep expression spine share most ancestors, so the
+     * first pair's walk tags the spine and the following pairs stop at the first tagged
+     * node instead of repeating the full ascent per pair. Tagged references stay valid
+     * for the lifetime of the node: a subtree is never reparented across units after
+     * parsing, and a fresh parse starts untagged.
+     */
+    private static @Nullable CompilationUnit unitOf(Node node) {
+        List<Node> path = new ArrayList<>();
+        Node current = node;
+        while (current != null) {
+            if (current.containsData(SOURCE_UNIT_REF)) {
+                break;
+            }
+            if (current instanceof CompilationUnit unit) {
+                for (Node tagged : path) {
+                    tagged.setData(SOURCE_UNIT_REF, unit);
+                }
+                return unit;
+            }
+            path.add(current);
+            current = current.getParentNode().orElse(null);
+        }
+        if (current == null) {
+            return null;
+        }
+        CompilationUnit unit = current.getData(SOURCE_UNIT_REF);
+        for (Node tagged : path) {
+            tagged.setData(SOURCE_UNIT_REF, unit);
+        }
+        return unit;
     }
 
     /** Assigns opening and trailing comments to the call boundary that prints them. */
@@ -1280,6 +1317,20 @@ final class CommentUtils {
                     spansContinuous = false;
                 }
                 Position nextBegin = nextRange.orElseThrow().begin;
+                if (!nextBegin.isBefore(end)) {
+                    // First token at or past current's declared begin: the walk stops on
+                    // the baseline's coordinate rule. The stop comes before any comment
+                    // check, because the parent scan excludes a comment at or beyond the
+                    // boundary, so a token-only comment there must not become a positive;
+                    // the landing token's own reciprocal link counts here too.
+                    var landingBack = next.getPreviousToken();
+                    if (landingBack.isEmpty() || landingBack.orElseThrow() != prior) { // NOPMD CompareObjectsWithEquals — identity is the proof
+                        reciprocal = false;
+                    }
+                    landedOnCurrentBegin = currentBegin.isPresent() && next == currentBegin.orElseThrow(); // NOPMD CompareObjectsWithEquals — identity is the proof
+                    landed = next;
+                    break;
+                }
                 if (next.getCategory().isComment()) {
                     return true;
                 }
@@ -1291,21 +1342,13 @@ final class CommentUtils {
                 if (back.isEmpty() || back.orElseThrow() != prior) { // NOPMD CompareObjectsWithEquals — identity is the proof
                     reciprocal = false;
                 }
-                if (!nextBegin.isBefore(end)) {
-                    // First token at or past current's declared begin: the walk stops on
-                    // the baseline's coordinate rule, whatever identity this token turns
-                    // out to carry, so a shifted begin token never ends the scan early
-                    // and a comment past it is still caught above.
-                    landedOnCurrentBegin = currentBegin.isPresent() && next == currentBegin.orElseThrow(); // NOPMD CompareObjectsWithEquals — identity is the proof
-                    landed = next;
-                    break;
-                }
                 prior = next;
                 token = next.getNextToken();
             }
             // The covered negative requires the legacy walk to have reached current's
-            // declared begin exactly, and the token it landed on to be current's actual
-            // begin token: identity only authorizes the negative, it never stops the
+            // declared begin exactly: the landing token must be current's actual begin
+            // token (identity) at exactly current's declared begin coordinate, never a
+            // token past it. Identity authorizes the negative, it never stops the
             // scan. Endpoints: previous's last token must end exactly at previous's
             // range end. Continuity: every visited token's previous link must be the
             // token the walk came from, and every visited token must start exactly one
@@ -1323,6 +1366,8 @@ final class CommentUtils {
                     && endTokenRange.isPresent()
                     && endTokenRange.orElseThrow().end.equals(start)
                     && currentBegin.isPresent()
+                    && landed != null
+                    && landed.getRange().orElseThrow().begin.equals(end)
                     && landed == currentBegin.orElseThrow() // NOPMD CompareObjectsWithEquals — identity authorizes only
                     && !sourceGapMayContainComments(current, start, end)) {
                 return false;

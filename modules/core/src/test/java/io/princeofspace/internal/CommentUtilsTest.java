@@ -288,11 +288,42 @@ class CommentUtilsTest {
     }
 
     @Test
+    void hasCommentBetweenNodes_rejectsCommentTokenAtOrPastDeclaredBegin() {
+        // A token-only comment sitting at or beyond current's declared begin is excluded
+        // by the baseline parent scan, so the walk must stop at the boundary coordinate
+        // instead of accepting it as a positive; the negative stays unauthorized because
+        // the landing token is not current's begin.
+        BlockStmt block = StaticJavaParser.parseBlock("{ int a = 1; /* gap */ int b = 2; }");
+        Statement first = block.getStatement(0);
+        Statement second = block.getStatement(1);
+        var owners = new java.util.ArrayList<Node>();
+        owners.add(block);
+        owners.add(first);
+        owners.add(second);
+        owners.addAll(second.findAll(Node.class));
+        for (Comment c : new java.util.ArrayList<>(block.getAllContainedComments())) {
+            for (Node owner : owners) {
+                owner.setComment(null);
+                owner.removeOrphanComment(c);
+            }
+        }
+        JavaToken commentToken = first.getTokenRange().orElseThrow().getEnd().getNextToken().orElseThrow();
+        while (!commentToken.getCategory().isComment()) {
+            commentToken = commentToken.getNextToken().orElseThrow();
+        }
+        second.setRange(new Range(
+                commentToken.getRange().orElseThrow().begin,
+                second.getRange().orElseThrow().end));
+
+        assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isFalse();
+    }
+
+    @Test
     void hasCommentBetweenNodes_catchesSameSpanReplacedCommentToken() {
         // JavaToken.replaceToken links a synthetic non-comment token of the same span in
         // both directions while the AST comment stays in the tree, so the span checks
-        // find no hole. The indexed source-comment inventory must rule the gap out and
-        // keep the pair on the legacy parent-scan answer.
+        // find no hole. The indexed source-comment inventory vetoes the covered negative
+        // here, keeping the pair on the legacy parent-scan answer.
         CompilationUnit unit = StaticJavaParser.parse(
                 "class T { void m() { int a = 1; /* gap */ int b = 2; } }");
         CommentUtils.indexSourceCommentStarts(unit);
@@ -332,8 +363,7 @@ class CommentUtilsTest {
         // of the stream without proving coverage, so the parent scan must still decide.
         BlockStmt block = StaticJavaParser.parseBlock("{\n  int a = 1;\n}\n");
         Statement first = block.getStatement(0);
-        // Attach to a child of the block: the parent scan enumerates children's comments,
-        // not the block's own orphans.
+        // Attach to a child of the block so the parent scan finds the comment.
         first.addOrphanComment(lineComment(" late ", 3, 3, 3, 20));
         Statement synthetic = stmt("z", 99, 1, 99, 5);
         block.addStatement(synthetic);
