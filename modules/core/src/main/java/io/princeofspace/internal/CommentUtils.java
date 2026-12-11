@@ -472,17 +472,18 @@ final class CommentUtils {
     /**
      * Gap predicate for the token walk. A printing pass establishes ownership: every
      * node it formats, and every detached clone it prints, carries positions parsed
-     * from the pass's unit, so its inventory answers without re-deriving it per pair.
-     * Outside a pass nothing establishes where the nodes live now, so the ascent is
-     * made fresh; nothing is cached on the nodes themselves, because JavaParser copies
-     * node data into clones and keeps it when a subtree is reparented.
+     * from the pass's unit, and the pass controls the timeline between indexing and
+     * printing, so its inventory answers without re-deriving it per pair. Outside a
+     * pass nothing establishes that a unit's snapshot still matches its tree — nodes
+     * and comments can move between units or appear after indexing — so the pair keeps
+     * the legacy parent scan and no inventory is consulted.
      */
-    private static boolean scopedGapMayContainComments(Node root, Position start, Position end) {
+    private static boolean scopedGapMayContainComments(Position start, Position end) {
         CompilationUnit scoped = PRINT_SCOPE_UNIT.get();
-        CompilationUnit unit = scoped != null
-                ? scoped
-                : root.findCompilationUnit().orElse(null);
-        return inventoryMayContainComments(unit, start, end);
+        if (scoped == null) {
+            return true;
+        }
+        return inventoryMayContainComments(scoped, start, end);
     }
 
     private static boolean inventoryMayContainComments(@Nullable CompilationUnit unit, Position start, Position end) {
@@ -1306,8 +1307,9 @@ final class CommentUtils {
                     break;
                 }
                 if (!tokensAdjacent(prior, next)) {
-                    // A token missing from the stream leaves a source-span hole between
-                    // its neighbors; only the parent scan can judge such a gap.
+                    // A failed adjacency check leaves the span between the neighbors
+                    // unproven — a token missing from the stream, or absent, shifted or
+                    // overlapping coordinates; only the parent scan can judge such a gap.
                     spansContinuous = false;
                 }
                 Position nextBegin = nextRange.orElseThrow().begin;
@@ -1357,7 +1359,7 @@ final class CommentUtils {
             if (landedExact && reciprocal && spansContinuous
                     && endTokenRange.isPresent()
                     && endTokenRange.orElseThrow().end.equals(start)
-                    && !scopedGapMayContainComments(current, start, end)) {
+                    && !scopedGapMayContainComments(start, end)) {
                 return false;
             }
         }
@@ -1380,9 +1382,10 @@ final class CommentUtils {
     /**
      * True when {@code b} directly follows {@code a} in the source: it starts exactly one
      * character after {@code a} ends on the same line, or starts the next line at column 1
-     * when {@code a} is the line terminator. Anything else means a token is missing between
-     * them — for example one removed through the public {@code deleteToken} API — which
-     * only the parent scan can judge.
+     * when {@code a} is the line terminator. Anything else leaves the span between them
+     * unproven — a token missing between them, for example one removed through the public
+     * {@code deleteToken} API, or absent, shifted or overlapping coordinates — and only
+     * the parent scan can judge it.
      */
     private static boolean tokensAdjacent(JavaToken a, JavaToken b) {
         var aRange = a.getRange();

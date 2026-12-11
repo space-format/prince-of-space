@@ -115,25 +115,35 @@ class CommentUtilsTest {
 
     @Test
     void hasCommentBetweenNodes_falseWhenNoCommentInGap() {
-        // The trailing comment belongs to the gap after b, not to the a-b pair.
-        ClassOrInterfaceDeclaration type = StaticJavaParser.parse(
-                        "class T {\n  int a;\n\n  int b;\n  // tail\n  int c;\n}\n")
-                .getClassByName("T")
-                .orElseThrow();
+        // The trailing comment belongs to the gap after b, not to the a-b pair. The
+        // scope wraps the call so the covered negative is exercised as in a pass.
+        CompilationUnit unit = StaticJavaParser.parse(
+                "class T {\n  int a;\n\n  int b;\n  // tail\n  int c;\n}\n");
+        ClassOrInterfaceDeclaration type = unit.getClassByName("T").orElseThrow();
         var first = type.getMembers().get(0);
         var second = type.getMembers().get(1);
 
-        assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isFalse();
+        CommentUtils.beginSourceUnitScope(unit);
+        try {
+            assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isFalse();
+        } finally {
+            CommentUtils.endSourceUnitScope();
+        }
     }
 
     @Test
     void hasCommentBetweenNodes_falseWhenParsedSiblingsAdjacent() {
-        ClassOrInterfaceDeclaration type =
-                StaticJavaParser.parse("class T { int a;int b; }\n").getClassByName("T").orElseThrow();
+        CompilationUnit unit = StaticJavaParser.parse("class T { int a;int b; }\n");
+        ClassOrInterfaceDeclaration type = unit.getClassByName("T").orElseThrow();
         var first = type.getMembers().get(0);
         var second = type.getMembers().get(1);
 
-        assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isFalse();
+        CommentUtils.beginSourceUnitScope(unit);
+        try {
+            assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isFalse();
+        } finally {
+            CommentUtils.endSourceUnitScope();
+        }
     }
 
     @Test
@@ -329,6 +339,10 @@ class CommentUtilsTest {
         CommentUtils.indexSourceCommentStarts(source);
         CompilationUnit target = StaticJavaParser.parse(
                 "class B { void m() { int c = 3;\nint d = 4; } }");
+        // The destination was indexed before the orphan exists, so its snapshot stays
+        // empty even after the parent scan could find the gap comment: the inventory is
+        // only trustworthy where the pass controls that timeline.
+        CommentUtils.indexSourceCommentStarts(target);
         BlockStmt sourceBlock = source.findAll(BlockStmt.class).get(0);
         // Warm the walk from the second statement so it carries the source unit's
         // empty inventory before the move.
