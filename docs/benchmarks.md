@@ -50,5 +50,6 @@ checkout; use a disposable clone or set `PRINCE_BENCH_SKIP_PRETTIER=true`.
 ## Future work
 
 - Add a JMH subproject for steady-state throughput (lines/sec) and allocation profiles.
-- Width measurement counts the stock printer's text instead of asking it for every node
-  (`StockSourceWidth`); what is left to profile is its fallback for commented or multi-line nodes.
+- Width measurement prints each node's text with JavaParser's own printer, comment printing switched off,
+  instead of asking the tree for it (`WidthMeasurer.sourceWidth`); what is left to profile is its fallback
+  for nodes a comment could be printed in or around.

@@ -17,14 +17,30 @@ import com.github.javaparser.ast.expr.ObjectCreationExpr;
 import com.github.javaparser.ast.expr.StringLiteralExpr;
 import com.github.javaparser.ast.expr.TextBlockLiteralExpr;
 import com.github.javaparser.ast.stmt.BlockStmt;
+import com.github.javaparser.printer.DefaultPrettyPrinter;
+import com.github.javaparser.printer.Printer;
+import com.github.javaparser.printer.configuration.DefaultConfigurationOption;
+import com.github.javaparser.printer.configuration.DefaultPrinterConfiguration;
+import com.github.javaparser.printer.configuration.DefaultPrinterConfiguration.ConfigOption;
 import io.princeofspace.model.FormatterConfig;
 
 /**
- * Computes single-line widths for expressions without invoking the pretty-printer.
+ * Computes the width a node takes in source, by adding up the widths of its parts instead of printing the
+ * whole node. A part's text is printed without comments; only a node a comment could be printed in or around
+ * goes to the tree's own printer.
  */
 final class WidthMeasurer {
     private static final int SINGLE_PARAMETER_COUNT = 1;
     private static final int TERNARY_SEPARATOR_WIDTH = 3; // " ? " / " : "
+
+    /**
+     * Prints the text {@link Node#toString()} prints, but no comments: it has JavaParser's default configuration
+     * without {@code PRINT_COMMENTS}, the option under which the stock visitor looks for comments at all. One
+     * printer serves every caller, because {@link DefaultPrettyPrinter#print} builds a fresh visitor per call and
+     * changes no option.
+     */
+    private static final Printer COMMENT_FREE_PRINTER = new DefaultPrettyPrinter(new DefaultPrinterConfiguration()
+            .removeOption(new DefaultConfigurationOption(ConfigOption.PRINT_COMMENTS)));
 
     private WidthMeasurer() {}
 
@@ -36,16 +52,43 @@ final class WidthMeasurer {
     }
 
     /**
-     * The width {@code node} takes in source, with string literals escaped the way this formatter writes them.
-     * {@link StockSourceWidth} counts it where it can reproduce the stock printer's text; everywhere else the
-     * stock printer prints the text and only its length is kept.
+     * The width {@code node} takes in source: the length of the text {@link Node#toString()} prints for it, plus
+     * the characters that escaping the string literals inside it adds.
+     *
+     * <p>Asking the tree for that text is costly for each child of a wide node. Before the stock visitor prints a
+     * child it looks for the comments that precede it, which copies and sorts the whole child list of the parent,
+     * so measuring every element of a list of n elements sorts that list n times. That search, like all other
+     * comment output, runs only under the printer's {@code PRINT_COMMENTS} option. Where no comment could be
+     * printed in or around the node, {@link #COMMENT_FREE_PRINTER} gives the same text and skips that search.
+     * Everywhere else the tree's own printer prints the text.
+     *
+     * <p>JavaParser's visitor prints a few parts of a node, such as the type of a variable, by asking that part
+     * for its text, and {@code toString()} of a part goes to the tree's printer, comments included. That prints
+     * no comment, because each part lies inside the node.
+     *
+     * <p>The two agree only while no other printer is installed on the node's compilation unit, because
+     * {@code toString()} would print with that one instead; {@code InternalArchitectureTest} keeps this formatter
+     * from installing one.
      */
     static int sourceWidth(Node node) {
-        int counted = StockSourceWidth.measure(node);
-        if (counted != StockSourceWidth.UNSUPPORTED) {
-            return counted;
-        }
-        return node.toString().length() + StringLiteralFormatter.sourceEscapeExpansion(node);
+        String text = commentCouldBePrintedInOrAround(node) ? node.toString() : COMMENT_FREE_PRINTER.print(node);
+        return text.length() + StringLiteralFormatter.sourceEscapeExpansion(node);
+    }
+
+    /**
+     * Whether the stock printer could print a comment in the text of {@code node}: its own comment, which it
+     * prints in front of the node; an orphan comment of its parent, which it prints in front of the child that
+     * follows; any comment at or below the node, as an orphan comment or as the comment of a node below it. A
+     * node carrying the line-separator key counts too, because {@code toString()} prints it with that line
+     * separator.
+     */
+    private static boolean commentCouldBePrintedInOrAround(Node node) {
+        boolean parentHasOrphanComment =
+                node.getParentNode().map(parent -> !parent.getOrphanComments().isEmpty()).orElse(false);
+        return node.containsData(Node.LINE_SEPARATOR_KEY)
+                || node.getComment().isPresent()
+                || parentHasOrphanComment
+                || !node.getAllContainedComments().isEmpty();
     }
 
     /** Flat width of a comma-separated argument list for method-call wrap decisions (block lambdas: header only). */
@@ -116,7 +159,7 @@ final class WidthMeasurer {
             return sourceWidth(stringLiteralExpr);
         }
         if (expression instanceof TextBlockLiteralExpr textBlockLiteralExpr) {
-            return textBlockLiteralExpr.toString().length();
+            return sourceWidth(textBlockLiteralExpr);
         }
         if (expression instanceof EnclosedExpr enclosedExpr) {
             return 2 + expressionWidth(enclosedExpr.getInner(), fmt);

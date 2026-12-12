@@ -28,9 +28,11 @@ import java.util.stream.Stream;
  * <p>Five modes, selected by the first argument:
  *
  * <ul>
- *   <li>{@code bench [--sizes a,b,c] [--warmup N] [--rounds N] --out FILE}: times strict formatting of
- *       single-line {@code int[]} inputs in {@code BALANCED} and {@code WIDE}, plus a file of simple
- *       methods as a neutral baseline.
+ *   <li>{@code bench [--sizes a,b,c] [--warmup N] [--rounds N] [--cases default|multiline] --out FILE}:
+ *       times strict formatting of single-line {@code int[]} inputs in {@code BALANCED} and {@code WIDE},
+ *       plus a file of simple methods as a neutral baseline. {@code --cases multiline} times a call with
+ *       block-lambda arguments and a call with text-block arguments instead, which the stock printer prints
+ *       on several lines.
  *   <li>{@code digest ROOT... --out FILE}: records an output digest and an idempotency flag for every
  *       Java file under the roots, under each wrap style, line length and closing-paren setting.
  *   <li>{@code compare-bench BASELINE CHANGED}: prints per-case timing ratios of two {@code bench} reports.
@@ -55,6 +57,9 @@ public final class WidthMeasurementBenchmark {
     private static final boolean[] DIGEST_CLOSING_PAREN = {true, false};
     private static final JavaLanguageLevel DIGEST_LANGUAGE_LEVEL = JavaLanguageLevel.of(25);
     private static final List<WrapStyle> BENCH_STYLES = List.of(WrapStyle.BALANCED, WrapStyle.WIDE);
+    private static final String DEFAULT_CASES = "default";
+    private static final String MULTILINE_CASES = "multiline";
+    private static final String CASES_OPTION = "--cases";
     private static final String OUT_OPTION = "--out";
     private static final String JAVA_SUFFIX = ".java";
     private static final String BUILD_DIRECTORY_SEGMENT = "/build/";
@@ -90,7 +95,7 @@ public final class WidthMeasurementBenchmark {
 
     private static void usage() {
         System.err.println("""
-                usage: WidthMeasurementBenchmark bench [--sizes 500,1000,2000,4000] [--warmup N] [--rounds N] --out FILE
+                usage: WidthMeasurementBenchmark bench [--sizes 500,1000,2000,4000] [--warmup N] [--rounds N] [--cases default|multiline] --out FILE
                        WidthMeasurementBenchmark digest ROOT... --out FILE
                        WidthMeasurementBenchmark compare-bench BASELINE CHANGED
                        WidthMeasurementBenchmark compare-digest BASELINE CHANGED
@@ -109,12 +114,14 @@ public final class WidthMeasurementBenchmark {
         int[] sizes = DEFAULT_SIZES;
         int warmup = DEFAULT_WARMUP;
         int rounds = DEFAULT_ROUNDS;
+        String caseSet = DEFAULT_CASES;
         Path out = null;
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "--sizes" -> sizes = parseInts(args[++i]);
                 case "--warmup" -> warmup = Integer.parseInt(args[++i]);
                 case "--rounds" -> rounds = Integer.parseInt(args[++i]);
+                case CASES_OPTION -> caseSet = args[++i];
                 case OUT_OPTION -> out = Path.of(args[++i]);
                 default -> {
                     usage();
@@ -128,10 +135,24 @@ public final class WidthMeasurementBenchmark {
         }
         List<Case> cases = new ArrayList<>();
         for (WrapStyle style : BENCH_STYLES) {
-            for (int size : sizes) {
-                cases.add(new Case("int-array", style, size, intArraySource(size)));
+            switch (caseSet) {
+                case DEFAULT_CASES -> {
+                    for (int size : sizes) {
+                        cases.add(new Case("int-array", style, size, intArraySource(size)));
+                    }
+                    cases.add(new Case("simple-methods", style, SIMPLE_METHOD_COUNT, simpleMethodsSource(SIMPLE_METHOD_COUNT)));
+                }
+                case MULTILINE_CASES -> {
+                    for (int size : sizes) {
+                        cases.add(new Case("block-lambda-args", style, size, blockLambdaArgsSource(size)));
+                        cases.add(new Case("text-block-args", style, size, textBlockArgsSource(size)));
+                    }
+                }
+                default -> {
+                    usage();
+                    return 2;
+                }
             }
-            cases.add(new Case("simple-methods", style, SIMPLE_METHOD_COUNT, simpleMethodsSource(SIMPLE_METHOD_COUNT)));
         }
         Map<WrapStyle, Formatter> formatters = new EnumMap<>(WrapStyle.class);
         for (WrapStyle style : BENCH_STYLES) {
@@ -161,7 +182,7 @@ public final class WidthMeasurementBenchmark {
         }
 
         List<String> report = new ArrayList<>();
-        report.add(record("META", "mode=bench", "java=" + quote(System.getProperty("java.version")),
+        report.add(record("META", "mode=bench", "cases=" + caseSet, "java=" + quote(System.getProperty("java.version")),
                 "os=" + quote(System.getProperty("os.name") + " " + System.getProperty("os.arch")),
                 "warmup=" + warmup, "rounds=" + rounds, "maxHeap=" + Runtime.getRuntime().maxMemory(),
                 "maxConvergencePasses=" + maxConvergencePasses()));
@@ -215,6 +236,38 @@ public final class WidthMeasurementBenchmark {
             }
         }
         sb.append("\n    private static String require(String value) { return value; }\n}\n");
+        return sb.toString();
+    }
+
+    /** One call with {@code size} block-lambda arguments, each written on one line. */
+    static String blockLambdaArgsSource(int size) {
+        StringBuilder sb = new StringBuilder(size * 40 + 160);
+        sb.append("package bench;\n\nfinal class BlockLambdas")
+                .append(size)
+                .append(" {\n    void register() {\n        handlers(");
+        for (int i = 0; i < size; i++) {
+            if (i > 0) {
+                sb.append(", ");
+            }
+            sb.append("x -> { use(x, ").append(i).append("); }");
+        }
+        sb.append(");\n    }\n}\n");
+        return sb.toString();
+    }
+
+    /** One call with {@code size} text-block arguments of one line each, written as in their source. */
+    static String textBlockArgsSource(int size) {
+        StringBuilder sb = new StringBuilder(size * 40 + 160);
+        sb.append("package bench;\n\nfinal class TextBlocks")
+                .append(size)
+                .append(" {\n    Object all() {\n        return java.util.List.of(");
+        for (int i = 0; i < size; i++) {
+            if (i > 0) {
+                sb.append(", ");
+            }
+            sb.append("\"\"\"\n            row ").append(i).append("\n            \"\"\"");
+        }
+        sb.append(");\n    }\n}\n");
         return sb.toString();
     }
 

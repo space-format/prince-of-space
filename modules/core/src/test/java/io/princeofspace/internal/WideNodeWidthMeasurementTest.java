@@ -32,7 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Width measurement of a wide array node. JavaParser's stock printer sorts the whole element list of a node
  * before printing any child, so measuring each element with it makes a pass quadratic in the number of
- * elements. These cases pin the output and the fact that the stock printer is not asked per element.
+ * elements. These cases pin the output and the fact that the tree's own printer is not asked per element.
  */
 class WideNodeWidthMeasurementTest {
 
@@ -65,7 +65,7 @@ class WideNodeWidthMeasurementTest {
 
     @ParameterizedTest(name = "{0} array, {1}")
     @MethodSource("pinnedOutputs")
-    void never_asks_the_stock_printer_for_an_array_element(String input, WrapStyle style) {
+    void never_asks_the_tree_for_its_stock_text_of_an_array_element(String input, WrapStyle style) {
         FormatterConfig config = config(style);
         String source = read(input + "Input.java");
         String settled = read(input + "Output-" + style + ".java");
@@ -81,16 +81,16 @@ class WideNodeWidthMeasurementTest {
     }
 
     @Test
-    void asks_the_stock_printer_for_the_same_few_nodes_whatever_the_array_width() {
-        List<String> fortyElements = stockPrinterUse(40);
+    void asks_the_tree_for_the_same_few_nodes_whatever_the_array_width() {
+        List<String> fortyElements = treePrinterUse(40);
 
-        assertThat(stockPrinterUse(400)).isEqualTo(fortyElements);
+        assertThat(treePrinterUse(400)).isEqualTo(fortyElements);
         assertThat(fortyElements).doesNotContain(IntegerLiteralExpr.class.getSimpleName());
     }
 
     @Test
     void measures_an_initializer_once_when_deciding_whether_it_breaks_after_the_equals_sign() {
-        // A comment inside the initializer leaves its width to the stock printer, which records each request.
+        // A comment inside the initializer leaves its width to the tree's printer, which records each request.
         StringBuilder source = new StringBuilder(
                 "class Lookup {\n    private static final int[] OFFSETS = {\n        1, 2, 3, // small\n        ");
         for (int element = 4; element <= 40; element++) {
@@ -106,8 +106,8 @@ class WideNodeWidthMeasurementTest {
                 .isLessThanOrEqualTo(1);
     }
 
-    /** Kinds of node the stock printer was asked for while one pass formatted an {@code int[]} of literals. */
-    private static List<String> stockPrinterUse(int elements) {
+    /** Kinds of node the tree's printer was asked for while one pass formatted an {@code int[]} of literals. */
+    private static List<String> treePrinterUse(int elements) {
         StringBuilder source = new StringBuilder("class Lookup {\n    private static final int[] OFFSETS = {");
         for (int element = 1; element <= elements; element++) {
             source.append(element).append(", ");

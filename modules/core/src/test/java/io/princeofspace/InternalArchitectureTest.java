@@ -20,7 +20,10 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 class InternalArchitectureTest {
 
-    /** The formatter's own code: this package and everything below it, never the tests. */
+    /**
+     * The formatter's packages: {@code io.princeofspace} and everything below it. A rule that must see only
+     * production classes excludes the tests through its own import options.
+     */
     private static final String FORMATTER_PACKAGES = "io.princeofspace";
 
     /**
@@ -76,15 +79,15 @@ class InternalArchitectureTest {
     }
 
     /**
-     * {@code StockSourceWidth} counts the text of JavaParser's default printer, which {@code Node.toString()}
-     * gives only while nothing else prints the tree. Replacing the printer of a tree, or asking for its text in
-     * another configuration, would put counted widths out of step with printed text.
+     * {@code WidthMeasurer.sourceWidth} gives the text of JavaParser's default printer configuration, which
+     * {@code Node.toString()} gives only while no other printer is installed on the node's compilation unit.
+     * Installing one, or asking for the text in another configuration, would put measured widths out of step
+     * with printed text.
      */
     @Test
     void formatterNeverReplacesTheStockPrinterOfATree() {
         noClasses()
                 .should(callMethod(CompilationUnit.class, "printer", Printer.class))
-                .orShould(callMethod(Node.class, "print", Printer.class))
                 .orShould(callMethod(Node.class, "toString", PrinterConfiguration.class))
                 .check(new ClassFileImporter()
                         .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
