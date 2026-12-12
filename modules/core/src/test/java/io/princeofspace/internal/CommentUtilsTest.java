@@ -318,7 +318,8 @@ class CommentUtilsTest {
                 commentToken.getRange().orElseThrow().begin,
                 second.getRange().orElseThrow().end));
 
-        assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isFalse();
+        CountingBlockStmt parent = countingParent(block);
+        assertShortcutDenied(block.findCompilationUnit().orElseGet(() -> unitFor(parent)), parent, first, second);
     }
 
     @Test
@@ -356,16 +357,25 @@ class CommentUtilsTest {
         // JavaToken.replaceToken links a synthetic non-comment token of the same span in
         // both directions while the AST comment stays in the tree, so the span checks
         // find no hole. The indexed source-comment inventory vetoes the covered negative
-        // here, keeping the pair on the legacy parent-scan answer.
+        // here, forcing exactly one parent scan, which finds the comment.
         CompilationUnit unit = StaticJavaParser.parse(
                 "class T { void m() { int a = 1; /* gap */ int b = 2; } }");
-        CommentUtils.indexSourceCommentStarts(unit);
-        BlockStmt block = unit.findAll(BlockStmt.class).get(0);
-        Statement first = block.getStatement(0);
-        Statement second = block.getStatement(1);
-        JavaToken commentToken = first.getTokenRange().orElseThrow().getEnd().getNextToken().orElseThrow();
+        BlockStmt parsed = unit.findAll(BlockStmt.class).get(0);
+        JavaToken commentToken = parsed.getStatement(0)
+                .getTokenRange().orElseThrow().getEnd().getNextToken().orElseThrow();
         while (!commentToken.getCategory().isComment()) {
             commentToken = commentToken.getNextToken().orElseThrow();
+        }
+        // Index while the comment is still attached, so the snapshot has its position.
+        CommentUtils.indexSourceCommentStarts(unit);
+        List<Comment> comments = new ArrayList<>(parsed.getAllContainedComments());
+        CountingBlockStmt parent = countingParent(parsed);
+        Statement first = parent.getStatement(0);
+        Statement second = parent.getStatement(1);
+        // Moving statements drops their comment ownership, so re-attach it to a moved
+        // statement: the parent scan enumerates the children of the block it is given.
+        for (Comment comment : comments) {
+            first.addOrphanComment(comment);
         }
         JavaToken synthetic = new JavaToken(
                 commentToken.getRange().orElseThrow(),
@@ -379,6 +389,7 @@ class CommentUtilsTest {
         CommentUtils.beginSourceUnitScope(unit);
         try {
             assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isTrue();
+            assertThat(parent.scans()).isEqualTo(1);
         } finally {
             CommentUtils.endSourceUnitScope();
         }
