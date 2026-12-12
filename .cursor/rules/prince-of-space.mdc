@@ -30,6 +30,12 @@ A configurable Java code formatter. See `README.md` for an overview and `docs/te
 
 Always run `:core:test` after any change to `modules/core/`. A clean `./gradlew build` is required before a PR.
 
+## Language choices
+
+- Prefer languages already in play in this repository; do not introduce a new language where an existing one can do the job.
+- Existing Python tooling can stay; for new work, prefer an established alternative over Python where one can do the job.
+- For build-related tasks, prefer Java or Gradle tasks.
+
 ## Version control and showroom goldens
 
 - Whenever you create **new tracked files** (sources, tests, `examples/` goldens, IDE plugin files, `package-lock.json`, and so on), **stage them explicitly** with `git add` and confirm `git status` is clean for intended changes before committing. Do not leave new files untracked.
