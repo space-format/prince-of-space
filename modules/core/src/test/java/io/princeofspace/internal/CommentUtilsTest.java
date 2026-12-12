@@ -19,8 +19,10 @@ import com.github.javaparser.ast.expr.NameExpr;
 import com.github.javaparser.ast.stmt.BlockStmt;
 import com.github.javaparser.ast.stmt.ExpressionStmt;
 import com.github.javaparser.ast.stmt.Statement;
+import io.princeofspace.testing.CountingBlockStmt;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -414,46 +416,69 @@ class CommentUtilsTest {
         // A complete, continuous gap with a consistent inventory leaves only the
         // reciprocal link to deny coverage: one token's previous link is pointed at the
         // wrong token while the forward chain and every range stay intact. The gap holds
-        // no comment, so the answer is false either way and only the observed parent scan
+        // no comment, so the answer is false either way and only the counting parent
         // shows the shortcut was denied.
         CompilationUnit unit = StaticJavaParser.parse(
                 "class T { void m() { int a = 1; int b = 2; } }");
-        BlockStmt block = unit.findAll(BlockStmt.class).get(0);
-        Statement first = block.getStatement(0);
-        Statement second = block.getStatement(1);
+        CountingBlockStmt parent = countingParent(unit.findAll(BlockStmt.class).get(0));
+        Statement first = parent.getStatement(0);
+        Statement second = parent.getStatement(1);
         JavaToken gapToken = first.getTokenRange().orElseThrow().getEnd().getNextToken().orElseThrow();
         var field = JavaToken.class.getDeclaredField("previousToken");
         field.setAccessible(true); // NOPMD AvoidAccessibilityAlteration — simulates a corrupted token stream
         field.set(gapToken, second.getTokenRange().orElseThrow().getEnd());
-        CommentUtils.indexSourceCommentStarts(unit);
-        CommentUtils.PARENT_SCAN_COUNT.set(0);
 
-        CommentUtils.beginSourceUnitScope(unit);
-        try {
-            assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isFalse();
-            assertThat(CommentUtils.PARENT_SCAN_COUNT.get()).isEqualTo(1);
-        } finally {
-            CommentUtils.endSourceUnitScope();
-        }
+        assertShortcutDenied(unit, parent, first, second);
+    }
+
+    @Test
+    void hasCommentBetweenNodes_rejectsGapWithDeletedTokenButIntactLinks() {
+        // A whitespace token deleted from a comment-free gap leaves the neighbour links
+        // reciprocal and every endpoint intact, so only span continuity can deny the
+        // shortcut. The gap holds no comment, so the counting parent is what proves it.
+        CompilationUnit unit = StaticJavaParser.parse(
+                "class T { void m() { int a = 1; int b = 2; } }");
+        CountingBlockStmt parent = countingParent(unit.findAll(BlockStmt.class).get(0));
+        Statement first = parent.getStatement(0);
+        Statement second = parent.getStatement(1);
+        JavaToken gapToken = first.getTokenRange().orElseThrow().getEnd().getNextToken().orElseThrow();
+        gapToken.deleteToken();
+
+        assertShortcutDenied(unit, parent, first, second);
+    }
+
+    @Test
+    void hasCommentBetweenNodes_rejectsMismatchedDeclaredEndWithContinuousSpan() {
+        // Every visited token stays adjacent and reciprocal, so only the exact endpoint
+        // gate can deny the shortcut: previous's declared end no longer coincides with
+        // its last token's end.
+        CompilationUnit unit = StaticJavaParser.parse(
+                "class T { void m() { int a = 1; int b = 2; } }");
+        CountingBlockStmt parent = countingParent(unit.findAll(BlockStmt.class).get(0));
+        Statement first = parent.getStatement(0);
+        Statement second = parent.getStatement(1);
+        Range declared = first.getRange().orElseThrow();
+        first.setRange(new Range(declared.begin, new Position(declared.end.line, declared.end.column + 1)));
+
+        assertShortcutDenied(unit, parent, first, second);
     }
 
     @Test
     void hasCommentBetweenNodes_negativeSkipsParentScanWhenGapProvenUnderIndexedScope() {
         // A consistent inventory over a completely proven, comment-free gap lets the
         // covered negative answer without the parent scan. The outcome alone cannot show
-        // which path answered, so the scan entry count does: an unconditional fallback or
+        // which path answered, so the counting parent does: an unconditional fallback or
         // a weakened guard sends the pair to the scan and fails here.
         CompilationUnit unit = StaticJavaParser.parse("class T { void m() { int a = 1; int b = 2; } }");
-        BlockStmt block = unit.findAll(BlockStmt.class).get(0);
-        Statement first = block.getStatement(0);
-        Statement second = block.getStatement(1);
+        CountingBlockStmt parent = countingParent(unit.findAll(BlockStmt.class).get(0));
+        Statement first = parent.getStatement(0);
+        Statement second = parent.getStatement(1);
         CommentUtils.indexSourceCommentStarts(unit);
-        CommentUtils.PARENT_SCAN_COUNT.set(0);
 
         CommentUtils.beginSourceUnitScope(unit);
         try {
             assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isFalse();
-            assertThat(CommentUtils.PARENT_SCAN_COUNT.get()).isZero();
+            assertThat(parent.scans()).isZero();
         } finally {
             CommentUtils.endSourceUnitScope();
         }
@@ -615,6 +640,32 @@ class CommentUtilsTest {
         block.getRange().ifPresent(unit::setRange);
         block.getTokenRange().ifPresent(unit::setTokenRange);
         return unit;
+    }
+
+    /**
+     * Moves a parsed block's statements under a block that counts comment enumeration, so
+     * a fixture can tell whether the parent scan ran instead of inferring it from the
+     * answer alone.
+     */
+    private static CountingBlockStmt countingParent(BlockStmt parsed) {
+        CountingBlockStmt counting = new CountingBlockStmt();
+        for (Statement statement : new ArrayList<>(parsed.getStatements())) {
+            counting.addStatement(statement);
+        }
+        return counting;
+    }
+
+    /** Asserts the shortcut was denied: no comment in the gap, and the scan ran once. */
+    private static void assertShortcutDenied(
+            CompilationUnit unit, CountingBlockStmt parent, Node first, Node second) {
+        CommentUtils.indexSourceCommentStarts(unit);
+        CommentUtils.beginSourceUnitScope(unit);
+        try {
+            assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isFalse();
+            assertThat(parent.scans()).isEqualTo(1);
+        } finally {
+            CommentUtils.endSourceUnitScope();
+        }
     }
 
     private static void assertInIndexedScope(
