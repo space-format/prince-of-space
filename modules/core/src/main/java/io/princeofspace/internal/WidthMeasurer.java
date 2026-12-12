@@ -62,9 +62,10 @@ final class WidthMeasurer {
      * printed in or around the node, {@link #COMMENT_FREE_PRINTER} gives the same text and skips that search.
      * Everywhere else the tree's own printer prints the text.
      *
-     * <p>JavaParser's visitor prints a few parts of a node, such as the type of a variable, by asking that part
-     * for its text, and {@code toString()} of a part goes to the tree's printer, comments included. That prints
-     * no comment, because each part lies inside the node.
+     * <p>Printing a declaration also asks {@code toString()}: {@code getMaximumCommonType} prints the type of
+     * every variable in it to find the type they share, which reaches outside the node when a single declarator
+     * is measured here, to its siblings' types. The visitor prints the type it picked with its own accept, so
+     * that compared text never reaches the output and no comment it collected can change the measured width.
      *
      * <p>The two agree only while no other printer is installed on the node's compilation unit, because
      * {@code toString()} would print with that one instead; {@code InternalArchitectureTest} keeps this formatter
