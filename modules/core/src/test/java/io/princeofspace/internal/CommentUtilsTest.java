@@ -116,19 +116,14 @@ class CommentUtilsTest {
     @Test
     void hasCommentBetweenNodes_falseWhenNoCommentInGap() {
         // The trailing comment belongs to the gap after b, not to the a-b pair. The
-        // scope wraps the call so the covered negative is exercised as in a pass.
+        // indexed scope makes the covered negative run with an eligible inventory.
         CompilationUnit unit = StaticJavaParser.parse(
                 "class T {\n  int a;\n\n  int b;\n  // tail\n  int c;\n}\n");
         ClassOrInterfaceDeclaration type = unit.getClassByName("T").orElseThrow();
         var first = type.getMembers().get(0);
         var second = type.getMembers().get(1);
 
-        CommentUtils.beginSourceUnitScope(unit);
-        try {
-            assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isFalse();
-        } finally {
-            CommentUtils.endSourceUnitScope();
-        }
+        assertInIndexedScope(unit, first, second, false);
     }
 
     @Test
@@ -138,12 +133,7 @@ class CommentUtilsTest {
         var first = type.getMembers().get(0);
         var second = type.getMembers().get(1);
 
-        CommentUtils.beginSourceUnitScope(unit);
-        try {
-            assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isFalse();
-        } finally {
-            CommentUtils.endSourceUnitScope();
-        }
+        assertInIndexedScope(unit, first, second, false);
     }
 
     @Test
@@ -194,7 +184,7 @@ class CommentUtilsTest {
         Statement synthetic = stmt("z", 4, 5, 4, 9);
         block.addStatement(synthetic);
 
-        assertThat(CommentUtils.hasCommentBetweenNodes(first, synthetic)).isTrue();
+        assertInIndexedScope(unitFor(block), first, synthetic, true);
     }
 
     @Test
@@ -209,7 +199,7 @@ class CommentUtilsTest {
         var commentToken = endToken.getNextToken().orElseThrow().getNextToken().orElseThrow();
         commentToken.setRange(new Range(new Position(9, 9), new Position(9, 12)));
 
-        assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isTrue();
+        assertInIndexedScope(unitFor(block), first, second, true);
     }
 
     @Test
@@ -223,7 +213,7 @@ class CommentUtilsTest {
         Statement synthetic = stmt("z", 2, 1, 2, 5);
         block.addStatement(synthetic);
 
-        assertThat(CommentUtils.hasCommentBetweenNodes(first, synthetic)).isTrue();
+        assertInIndexedScope(unitFor(block), first, synthetic, true);
     }
 
     @Test
@@ -246,7 +236,7 @@ class CommentUtilsTest {
         field.setAccessible(true); // NOPMD AvoidAccessibilityAlteration — simulates a corrupted token stream
         field.set(leftNeighbor, rightNeighbor);
 
-        assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isTrue();
+        assertInIndexedScope(unitFor(block), first, second, true);
     }
 
     @Test
@@ -263,7 +253,7 @@ class CommentUtilsTest {
         }
         commentToken.deleteToken();
 
-        assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isTrue();
+        assertInIndexedScope(unitFor(block), first, second, true);
     }
 
     @Test
@@ -330,13 +320,13 @@ class CommentUtilsTest {
     }
 
     @Test
-    void hasCommentBetweenNodes_rejectsWarmedPairAfterReparentAcrossUnits() {
-        // A node carried between units must not keep a stale inventory claim from its
-        // old tree: an AST-only orphan comment in the new parent's gap must reach the
-        // parent scan, so nothing but current ownership may answer for provenance.
+    void hasCommentBetweenNodes_rejectsStaleIndexedDestinationOutsidePrintScope() {
+        // A destination indexed before an AST-only orphan is added keeps an empty
+        // snapshot: outside the printing pass nothing establishes that the snapshot
+        // still matches the tree, so the pair must keep the legacy parent scan, which
+        // finds the comment in the gap.
         CompilationUnit source = StaticJavaParser.parse(
                 "class A { void m() { int a = 1; int b = 2; } }");
-        CommentUtils.indexSourceCommentStarts(source);
         CompilationUnit target = StaticJavaParser.parse(
                 "class B { void m() { int c = 3;\nint d = 4; } }");
         // The destination was indexed before the orphan exists, so its snapshot stays
@@ -344,10 +334,6 @@ class CommentUtilsTest {
         // only trustworthy where the pass controls that timeline.
         CommentUtils.indexSourceCommentStarts(target);
         BlockStmt sourceBlock = source.findAll(BlockStmt.class).get(0);
-        // Warm the walk from the second statement so it carries the source unit's
-        // empty inventory before the move.
-        assertThat(CommentUtils.hasCommentBetweenNodes(
-                sourceBlock.getStatement(0), sourceBlock.getStatement(1))).isFalse();
         Statement moved = sourceBlock.getStatement(1);
         BlockStmt targetBlock = target.findAll(BlockStmt.class).get(0);
         Statement first = targetBlock.getStatement(0);
@@ -405,7 +391,7 @@ class CommentUtilsTest {
         Statement second = block.getStatement(1);
         first.getTokenRange().orElseThrow().getEnd().getNextToken().orElseThrow().setRange(null);
 
-        assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isTrue();
+        assertInIndexedScope(unitFor(block), first, second, true);
     }
 
     @Test
@@ -419,7 +405,64 @@ class CommentUtilsTest {
         Statement synthetic = stmt("z", 99, 1, 99, 5);
         block.addStatement(synthetic);
 
-        assertThat(CommentUtils.hasCommentBetweenNodes(first, synthetic)).isTrue();
+        assertInIndexedScope(unitFor(block), first, synthetic, true);
+    }
+
+    @Test
+    void hasCommentBetweenNodes_rejectsBrokenPreviousLinkUnderTrustedEmptyInventory()
+            throws Exception {
+        // A complete, continuous gap whose trusted inventory is empty leaves only the
+        // reciprocal link to deny coverage: one token's previous link is pointed at the
+        // wrong token while the forward chain and every range stay intact, so the walk
+        // must not answer false and the parent scan must find the comment added after
+        // indexing.
+        CompilationUnit unit = StaticJavaParser.parse(
+                "class T { void m() { int a = 1; int b = 2; } }");
+        BlockStmt block = unit.findAll(BlockStmt.class).get(0);
+        Statement first = block.getStatement(0);
+        Statement second = block.getStatement(1);
+        JavaToken gapToken = first.getTokenRange().orElseThrow().getEnd().getNextToken().orElseThrow();
+        Range gapRange = gapToken.getRange().orElseThrow();
+        CommentUtils.indexSourceCommentStarts(unit);
+        first.addOrphanComment(lineComment(
+                " gap ", gapRange.begin.line, gapRange.begin.column, gapRange.end.line, gapRange.end.column));
+        var field = JavaToken.class.getDeclaredField("previousToken");
+        field.setAccessible(true); // NOPMD AvoidAccessibilityAlteration — simulates a corrupted token stream
+        field.set(gapToken, second.getTokenRange().orElseThrow().getEnd());
+
+        CommentUtils.beginSourceUnitScope(unit);
+        try {
+            assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isTrue();
+        } finally {
+            CommentUtils.endSourceUnitScope();
+        }
+    }
+
+    @Test
+    void hasCommentBetweenNodes_negativeSkipsParentScanWhenGapProvenUnderIndexedScope() {
+        // With a trusted inventory and a completely proven gap, the covered negative
+        // answers without the parent scan. A decoy comment placed inside the gap after
+        // indexing keeps the snapshot empty while remaining visible to that scan, so
+        // reaching the scan returns true: an unconditional fallback or a weakened guard
+        // fails here, and the expected false proves which path answered.
+        CompilationUnit unit = StaticJavaParser.parse("class T { void m() { int a = 1; int b = 2; } }");
+        BlockStmt block = unit.findAll(BlockStmt.class).get(0);
+        Statement first = block.getStatement(0);
+        Statement second = block.getStatement(1);
+        JavaToken gapToken = first.getTokenRange().orElseThrow().getEnd().getNextToken().orElseThrow();
+        Range gapRange = gapToken.getRange().orElseThrow();
+        CommentUtils.indexSourceCommentStarts(unit);
+        first.addOrphanComment(lineComment(
+                " decoy ", gapRange.begin.line, gapRange.begin.column, gapRange.end.line, gapRange.end.column));
+
+        // Scope directly: the helper's indexing step would fold the decoy into the
+        // snapshot, and the point here is a trusted snapshot taken before it exists.
+        CommentUtils.beginSourceUnitScope(unit);
+        try {
+            assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isFalse();
+        } finally {
+            CommentUtils.endSourceUnitScope();
+        }
     }
 
     @Test
@@ -562,6 +605,27 @@ class CommentUtilsTest {
         ExpressionStmt stmt = new ExpressionStmt(new NameExpr(name));
         stmt.setRange(new Range(new Position(beginLine, beginColumn), new Position(endLine, endColumn)));
         return stmt;
+    }
+
+    /** Wraps a standalone block in a unit so a scope can establish provenance. */
+    private static CompilationUnit unitFor(BlockStmt block) {
+        CompilationUnit unit = new CompilationUnit();
+        ClassOrInterfaceDeclaration type = new ClassOrInterfaceDeclaration();
+        type.setName("T");
+        unit.addType(type);
+        type.addMethod("m").setBody(block);
+        return unit;
+    }
+
+    private static void assertInIndexedScope(
+            CompilationUnit unit, Node first, Node second, boolean expected) {
+        CommentUtils.indexSourceCommentStarts(unit);
+        CommentUtils.beginSourceUnitScope(unit);
+        try {
+            assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isEqualTo(expected);
+        } finally {
+            CommentUtils.endSourceUnitScope();
+        }
     }
 
     private static LineComment lineComment(
