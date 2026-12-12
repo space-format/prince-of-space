@@ -464,11 +464,36 @@ class CommentUtilsTest {
     }
 
     @Test
+    void hasCommentBetweenNodes_rejectsLookalikeBeginTokenAtMatchingCoordinate() {
+        // The walk reaches a token at exactly current's declared begin, with every span
+        // continuous and reciprocal, but that token is not current's own begin token: a
+        // lookalike built at the same coordinate is. Only the landing identity check can
+        // deny the shortcut here.
+        CompilationUnit unit = StaticJavaParser.parse(
+                "class T { void m() { int a = 1; int b = 2; } }");
+        CountingBlockStmt parent = countingParent(unit.findAll(BlockStmt.class).get(0));
+        Statement first = parent.getStatement(0);
+        Statement second = parent.getStatement(1);
+        TokenRange realRange = second.getTokenRange().orElseThrow();
+        JavaToken realBegin = realRange.getBegin();
+        JavaToken lookalike = new JavaToken(
+                realBegin.getRange().orElseThrow(),
+                com.github.javaparser.TokenTypes.spaceTokenKind(),
+                realBegin.getText(),
+                null,
+                null);
+        second.setTokenRange(new TokenRange(lookalike, realRange.getEnd()));
+
+        assertShortcutDenied(unit, parent, first, second);
+    }
+
+    @Test
     void hasCommentBetweenNodes_negativeSkipsParentScanWhenGapProvenUnderIndexedScope() {
         // A consistent inventory over a completely proven, comment-free gap lets the
         // covered negative answer without the parent scan. The outcome alone cannot show
-        // which path answered, so the counting parent does: an unconditional fallback or
-        // a weakened guard sends the pair to the scan and fails here.
+        // which path answered, so the counting parent does: this fixture detects an
+        // unnecessary fallback. Weakening a coverage guard is caught by the
+        // malformed-gap fixtures, which require exactly one parent scan.
         CompilationUnit unit = StaticJavaParser.parse("class T { void m() { int a = 1; int b = 2; } }");
         CountingBlockStmt parent = countingParent(unit.findAll(BlockStmt.class).get(0));
         Statement first = parent.getStatement(0);
