@@ -78,10 +78,11 @@ class SourceWidthTest {
                 int width = WidthMeasurer.sourceWidth(node);
                 String where = "a %s in %s".formatted(node.getClass().getSimpleName(), root.relativize(source));
                 // A node a comment could reach is printed by the tree's printer, for that node once.
+                boolean aCommentCouldReachIt = stockPrinterCouldPrintAComment(node);
                 assertThat(printsOfMeasured[0])
                         .as("prints by the tree's printer for %s", where)
-                        .isEqualTo(stockPrinterCouldPrintAComment(node) ? 1 : 0);
-                if (printsOfMeasured[0] == 1) {
+                        .isEqualTo(aCommentCouldReachIt ? 1 : 0);
+                if (aCommentCouldReachIt) {
                     leftToTheTree++;
                     continue;
                 }
@@ -142,7 +143,7 @@ class SourceWidthTest {
 
         Set<Class<?>> measuredKinds = new HashSet<>();
         for (Node node : unit.findAll(Node.class)) {
-            if (node == unit) {
+            if (node.getParentNode().isEmpty()) {
                 // The root of a parse carries the line-separator key, which only the tree's printer answers for.
                 continue;
             }
@@ -315,10 +316,19 @@ class SourceWidthTest {
      */
     private static Printer countingPrintsOf(Node[] measured, int[] prints) {
         return node -> {
-            if (node == measured[0]) {
+            if (isTheMeasuredNode(node, measured[0])) {
                 prints[0]++;
             }
             return new DefaultPrettyPrinter().print(node);
         };
+    }
+
+    /**
+     * Identity, not the structural equality {@code Node.equals} gives: only the measured node itself counts, and
+     * an equal sibling, such as a second {@code int} in the same declaration, must not.
+     */
+    @SuppressWarnings("PMD.CompareObjectsWithEquals") // identity is what the count needs here
+    private static boolean isTheMeasuredNode(Node node, Node measured) {
+        return node == measured;
     }
 }
