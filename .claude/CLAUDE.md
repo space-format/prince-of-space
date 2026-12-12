@@ -25,7 +25,8 @@ Always run `:core:test` after any change to `modules/core/`. A clean `./gradlew 
 
 ## Language choices
 
-- Prefer languages already in play in this repository; do not introduce a new language (e.g. Python) where an existing one can do the job.
+- Prefer languages already in play in this repository; do not introduce a new language where an existing one can do the job.
+- Existing Python tooling can stay; for new work, prefer an established alternative over Python where one can do the job.
 - For build-related tasks, prefer Java or Gradle tasks.
 
 ## Version control and showroom goldens
