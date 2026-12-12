@@ -318,8 +318,10 @@ class CommentUtilsTest {
                 commentToken.getRange().orElseThrow().begin,
                 second.getRange().orElseThrow().end));
 
+        // Index the original ranged source, so the inventory is eligible and empty: the
+        // boundary guard, not a missing inventory, must be what forces the scan.
         CountingBlockStmt parent = countingParent(block);
-        assertShortcutDenied(block.findCompilationUnit().orElseGet(() -> unitFor(parent)), parent, first, second);
+        assertShortcutDenied(unitFor(block), parent, first, second);
     }
 
     @Test
