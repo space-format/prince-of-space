@@ -411,28 +411,27 @@ class CommentUtilsTest {
     @Test
     void hasCommentBetweenNodes_rejectsBrokenPreviousLinkUnderTrustedEmptyInventory()
             throws Exception {
-        // A complete, continuous gap whose trusted inventory is empty leaves only the
+        // A complete, continuous gap with a consistent inventory leaves only the
         // reciprocal link to deny coverage: one token's previous link is pointed at the
-        // wrong token while the forward chain and every range stay intact, so the walk
-        // must not answer false and the parent scan must find the comment added after
-        // indexing.
+        // wrong token while the forward chain and every range stay intact. The gap holds
+        // no comment, so the answer is false either way and only the observed parent scan
+        // shows the shortcut was denied.
         CompilationUnit unit = StaticJavaParser.parse(
                 "class T { void m() { int a = 1; int b = 2; } }");
         BlockStmt block = unit.findAll(BlockStmt.class).get(0);
         Statement first = block.getStatement(0);
         Statement second = block.getStatement(1);
         JavaToken gapToken = first.getTokenRange().orElseThrow().getEnd().getNextToken().orElseThrow();
-        Range gapRange = gapToken.getRange().orElseThrow();
-        CommentUtils.indexSourceCommentStarts(unit);
-        first.addOrphanComment(lineComment(
-                " gap ", gapRange.begin.line, gapRange.begin.column, gapRange.end.line, gapRange.end.column));
         var field = JavaToken.class.getDeclaredField("previousToken");
         field.setAccessible(true); // NOPMD AvoidAccessibilityAlteration — simulates a corrupted token stream
         field.set(gapToken, second.getTokenRange().orElseThrow().getEnd());
+        CommentUtils.indexSourceCommentStarts(unit);
+        CommentUtils.PARENT_SCAN_COUNT.set(0);
 
         CommentUtils.beginSourceUnitScope(unit);
         try {
-            assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isTrue();
+            assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isFalse();
+            assertThat(CommentUtils.PARENT_SCAN_COUNT.get()).isEqualTo(1);
         } finally {
             CommentUtils.endSourceUnitScope();
         }
@@ -440,26 +439,21 @@ class CommentUtilsTest {
 
     @Test
     void hasCommentBetweenNodes_negativeSkipsParentScanWhenGapProvenUnderIndexedScope() {
-        // With a trusted inventory and a completely proven gap, the covered negative
-        // answers without the parent scan. A decoy comment placed inside the gap after
-        // indexing keeps the snapshot empty while remaining visible to that scan, so
-        // reaching the scan returns true: an unconditional fallback or a weakened guard
-        // fails here, and the expected false proves which path answered.
+        // A consistent inventory over a completely proven, comment-free gap lets the
+        // covered negative answer without the parent scan. The outcome alone cannot show
+        // which path answered, so the scan entry count does: an unconditional fallback or
+        // a weakened guard sends the pair to the scan and fails here.
         CompilationUnit unit = StaticJavaParser.parse("class T { void m() { int a = 1; int b = 2; } }");
         BlockStmt block = unit.findAll(BlockStmt.class).get(0);
         Statement first = block.getStatement(0);
         Statement second = block.getStatement(1);
-        JavaToken gapToken = first.getTokenRange().orElseThrow().getEnd().getNextToken().orElseThrow();
-        Range gapRange = gapToken.getRange().orElseThrow();
         CommentUtils.indexSourceCommentStarts(unit);
-        first.addOrphanComment(lineComment(
-                " decoy ", gapRange.begin.line, gapRange.begin.column, gapRange.end.line, gapRange.end.column));
+        CommentUtils.PARENT_SCAN_COUNT.set(0);
 
-        // Scope directly: the helper's indexing step would fold the decoy into the
-        // snapshot, and the point here is a trusted snapshot taken before it exists.
         CommentUtils.beginSourceUnitScope(unit);
         try {
             assertThat(CommentUtils.hasCommentBetweenNodes(first, second)).isFalse();
+            assertThat(CommentUtils.PARENT_SCAN_COUNT.get()).isZero();
         } finally {
             CommentUtils.endSourceUnitScope();
         }
@@ -607,13 +601,19 @@ class CommentUtilsTest {
         return stmt;
     }
 
-    /** Wraps a standalone block in a unit so a scope can establish provenance. */
+    /**
+     * Wraps a parsed block in a unit carrying the block's own range and token range, so
+     * the source-comment inventory indexes real parsed positions and every fixture keeps
+     * the coordinates it asserts against.
+     */
     private static CompilationUnit unitFor(BlockStmt block) {
         CompilationUnit unit = new CompilationUnit();
         ClassOrInterfaceDeclaration type = new ClassOrInterfaceDeclaration();
         type.setName("T");
         unit.addType(type);
         type.addMethod("m").setBody(block);
+        block.getRange().ifPresent(unit::setRange);
+        block.getTokenRange().ifPresent(unit::setTokenRange);
         return unit;
     }
 

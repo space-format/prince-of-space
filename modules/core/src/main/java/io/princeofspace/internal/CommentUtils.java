@@ -1283,6 +1283,13 @@ final class CommentUtils {
         return false;
     }
 
+    /**
+     * Counts entries into the parent-subtree scan. Tests read it to prove which path
+     * answered when a trusted inventory makes the outcome alone ambiguous.
+     */
+    static final java.util.concurrent.atomic.AtomicInteger PARENT_SCAN_COUNT =
+            new java.util.concurrent.atomic.AtomicInteger();
+
     /** Returns true when there is a comment between two sibling nodes by range. */
     static boolean hasCommentBetweenNodes(Node previous, Node current) {
         if (previous.getRange().isEmpty() || current.getRange().isEmpty()) {
@@ -1363,6 +1370,7 @@ final class CommentUtils {
                 return false;
             }
         }
+        PARENT_SCAN_COUNT.incrementAndGet();
         Optional<Node> parent = current.getParentNode();
         if (parent.isEmpty()) {
             return false;
