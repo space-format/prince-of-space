@@ -74,27 +74,6 @@ String formatted = formatter.format(sourceCode);
 </dependency>
 ```
 
-### CLI
-
-```bash
-./gradlew :cli:shadowJar
-java -jar modules/cli/build/libs/prince-of-space-cli-*.jar --help
-```
-
-Pass extensionless files starting with `#!` or `///` as explicit file paths. Directory inputs select `.java` files.
-The formatter preserves a `#!` header on the first line and formats the Java body.
-Marked files must contain Java source; invalid Java or non-UTF-8 content produces an error without changing the file.
-
-Common flags:
-
-| Flag | Description |
-|------|-------------|
-| `--check` | Exit 1 if any file would change (no writes) |
-| `--stdin` | Read from stdin, write to stdout |
-| `--java-version N` | Java language level (8, 11, 17, 21, 25, etc.) |
-| `-r` | Recurse into directories |
-| `-v` | Verbose progress on stderr |
-
 ### Spotless (Gradle)
 
 As of [Spotless Gradle plugin 8.9.0](https://github.com/diffplug/spotless/releases/tag/gradle%2Fv8.9.0), `princeOfSpace()` is a built-in Spotless step — no extra classpath wiring required:
@@ -135,6 +114,31 @@ As of [Spotless Maven plugin 3.9.0](https://github.com/diffplug/spotless/release
 
 See the [Spotless Maven plugin README](https://github.com/diffplug/spotless/tree/main/plugin-maven#prince-of-space) for the full option list.
 
+> On an older Spotless plugin (Gradle before 8.9.0, Maven before 3.9.0) or the old VS Code extension ID? See [docs/older-releases.md](docs/older-releases.md).
+
+## Other integrations
+
+### CLI
+
+```bash
+./gradlew :cli:shadowJar
+java -jar modules/cli/build/libs/prince-of-space-cli-*.jar --help
+```
+
+Pass extensionless files starting with `#!` or `///` as explicit file paths. Directory inputs select `.java` files.
+The formatter preserves a `#!` header on the first line and formats the Java body.
+Marked files must contain Java source; invalid Java or non-UTF-8 content produces an error without changing the file.
+
+Common flags:
+
+| Flag | Description |
+|------|-------------|
+| `--check` | Exit 1 if any file would change (no writes) |
+| `--stdin` | Read from stdin, write to stdout |
+| `--java-version N` | Java language level (8, 11, 17, 21, 25, etc.) |
+| `-r` | Recurse into directories |
+| `-v` | Verbose progress on stderr |
+
 ### IntelliJ Plugin
 
 **Settings > Tools > Prince of Space** — configure all 7 options, choose a fixed Java level or inherit from the module, and optionally enable format-on-save. Format via **Code > Reformat with Prince of Space...**
@@ -147,46 +151,6 @@ See the [Spotless Maven plugin README](https://github.com/diffplug/spotless/tree
 ### VS Code Extension
 
 The `modules/vscode-extension/` directory contains a TypeScript extension that registers a Java formatting provider. It delegates to the CLI shadow JAR, resolving `modules/cli/build/libs/prince-of-space-cli-*.jar` from the workspace unless `princeOfSpace.cliJar` is set. See the [extension README](modules/vscode-extension/README.md) for setup and settings.
-
-> On an older Spotless plugin (Gradle before 8.9.0, Maven before 3.9.0) or the old VS Code extension ID? See [docs/older-releases.md](docs/older-releases.md).
-
-## Examples
-
-The `examples/` directory is the best way to evaluate how options affect real output:
-
-- **`examples/inputs/java{8,17,21,25}/FormatterShowcase.java`** — a single unformatted source file covering 46+ scenarios: constructors, method chains, lambdas, binary operators, generics, switch expressions, records, sealed types, text blocks, and more.
-- **`examples/outputs/java{8,17,21,25}/`** — 6 formatted versions per Java level (24 total), one for each combination of `wrapStyle` and `closingParenOnNewLine`.
-- **`examples/external/outputs/`** — the same showcase passed through [Spotless](https://github.com/diffplug/spotless) with other popular Java formatters (Google Java Format AOSP, Eclipse JDT, Palantir Java Format AOSP, Prettier with prettier-plugin-java), one file per Java level per formatter — useful when comparing formatters.
-
-Open **[`examples/compare.html`](examples/compare.html)** in a browser (or the GitHub Pages copy for this repo) for an interactive side-by-side diff: choose a Java level, then pick any two outputs on the left and right — Prince of Space configurations **or** one of the Spotless-driven alternatives above — to see how they differ on identical input. For a narrated walkthrough focused on Prince of Space options, see **[docs/output-showcase.md](docs/output-showcase.md)**.
-
-## Performance (Spring Framework)
-
-On this corpus, **strict** (fixed-point) Prince of Space is slower than Eclipse JDT and somewhat slower than Google Java Format and Palantir; **fast** single-pass is in the same ballpark as those JVM formatters. The default engine prioritises idempotency (Rule 1) over raw throughput. In practice, Spotless typically formats only changed files, which keeps wall time small.
-
-<!-- sync:perf:start -->
-
-_Auto-generated from [`docs/perf-results/spring-framework.md`](docs/perf-results/spring-framework.md) — do not edit between markers; run `./gradlew refreshSpringBenchmarkReadme` or CI._
-
-Throughput on the [Spring Framework](https://github.com/spring-projects/spring-framework) corpus (**4017fb9**, **9272** files, same path filters as the external eval harness). **Avg ms / file** is total JVM wall time for the run divided by file count. Each JVM formatter runs in one process with warmup; JVM: **21.0.13.1+2-LTS**
-
-Prince of Space uses `FormatterConfig.defaults()` (line length **120**, wrap **BALANCED**, Java language level **17**). Google Java Format and Palantir Java Format use **AOSP** style to align with `examples/external/outputs/` Spotless comparisons. Eclipse JDT uses Spotless `eclipse()` defaults (`examples/external/outputs/eclipse/`).
-
-## Results
-
-| Formatter | Avg ms / file | Failures |
-|-----------|-----------------|----------|
-| Prince of Space (strict, fixed-point) | 6.04 | 0 |
-| Prince of Space (fast, single pass) | 2.50 | 0 |
-| Google Java Format (AOSP) | 2.36 | 0 |
-| Palantir Java Format (AOSP) | 2.26 | 0 |
-| Eclipse JDT (Spotless default) | 1.89 | 0 |
-
-Full detail and regeneration: `./gradlew :formatter-benchmark:run` with `PRINCE_BENCH_ROOT` pointing at a checkout. _Prettier throughput leg skipped in this run (`PRINCE_BENCH_SKIP_PRETTIER=true`)._ Eclipse JDT uses the same Spotless `eclipse()` stack as [`examples/external/outputs/eclipse/`](examples/external/outputs/eclipse/) (Equo P2 + Maven Central on first run).
-
-_Report date: **2026-12-10**._
-
-<!-- sync:perf:end -->
 
 ## API
 
@@ -229,11 +193,49 @@ Group ID: **`io.github.agustafson.princeofspace`**. Published versions appear on
 | `prince-of-space-spotless` | `io.github.agustafson.princeofspace:prince-of-space-spotless:2.4.1` | Spotless `FormatterStep` (`PrinceOfSpaceStep`) for **Gradle only** — for Spotless Gradle plugin versions older than 8.9.0, or programmatic `FormatterConfig` composition; see [docs/older-releases.md](docs/older-releases.md). Not usable from Maven POM configuration. |
 | `prince-of-space-cli` | `io.github.agustafson.princeofspace:prince-of-space-cli:2.4.1` | Self-contained CLI jar (`java -jar ... --stdin`); used by the `nativeCmd` fallback for Spotless Maven plugin versions older than 3.9.0 (see [docs/older-releases.md](docs/older-releases.md)). Same artifact is also attached to [GitHub Releases](https://github.com/space-format/prince-of-space/releases) |
 
+## Examples
+
+The `examples/` directory is the best way to evaluate how options affect real output:
+
+- **`examples/inputs/java{8,17,21,25}/FormatterShowcase.java`** — a single unformatted source file covering 46+ scenarios: constructors, method chains, lambdas, binary operators, generics, switch expressions, records, sealed types, text blocks, and more.
+- **`examples/outputs/java{8,17,21,25}/`** — 6 formatted versions per Java level (24 total), one for each combination of `wrapStyle` and `closingParenOnNewLine`.
+- **`examples/external/outputs/`** — the same showcase passed through [Spotless](https://github.com/diffplug/spotless) with other popular Java formatters (Google Java Format AOSP, Eclipse JDT, Palantir Java Format AOSP, Prettier with prettier-plugin-java), one file per Java level per formatter — useful when comparing formatters.
+
+Open **[`examples/compare.html`](examples/compare.html)** in a browser (or the GitHub Pages copy for this repo) for an interactive side-by-side diff: choose a Java level, then pick any two outputs on the left and right — Prince of Space configurations **or** one of the Spotless-driven alternatives above — to see how they differ on identical input. For a narrated walkthrough focused on Prince of Space options, see **[docs/output-showcase.md](docs/output-showcase.md)**.
+
 ## Non-goals
 
 - Organisation of Java imports (delegated to Spotless)
 - First-party Maven/Gradle plugins — Spotless itself ships `princeOfSpace()` as a built-in step (Gradle plugin 8.9.0+, Maven plugin 3.9.0+; see "Spotless (Gradle)" / "Spotless (Maven)" above), so this project doesn't maintain a separate one
 - Type resolution (not needed for formatting)
+
+## Performance (Spring Framework)
+
+On this corpus, **strict** (fixed-point) Prince of Space is slower than Eclipse JDT and somewhat slower than Google Java Format and Palantir; **fast** single-pass is in the same ballpark as those JVM formatters. The default engine prioritises idempotency (Rule 1) over raw throughput. In practice, Spotless typically formats only changed files, which keeps wall time small.
+
+<!-- sync:perf:start -->
+
+_Auto-generated from [`docs/perf-results/spring-framework.md`](docs/perf-results/spring-framework.md) — do not edit between markers; run `./gradlew refreshSpringBenchmarkReadme` or CI._
+
+Throughput on the [Spring Framework](https://github.com/spring-projects/spring-framework) corpus (**4017fb9**, **9272** files, same path filters as the external eval harness). **Avg ms / file** is total JVM wall time for the run divided by file count. Each JVM formatter runs in one process with warmup; JVM: **21.0.13.1+2-LTS**
+
+Prince of Space uses `FormatterConfig.defaults()` (line length **120**, wrap **BALANCED**, Java language level **17**). Google Java Format and Palantir Java Format use **AOSP** style to align with `examples/external/outputs/` Spotless comparisons. Eclipse JDT uses Spotless `eclipse()` defaults (`examples/external/outputs/eclipse/`).
+
+## Results
+
+| Formatter | Avg ms / file | Failures |
+|-----------|-----------------|----------|
+| Prince of Space (strict, fixed-point) | 6.04 | 0 |
+| Prince of Space (fast, single pass) | 2.50 | 0 |
+| Google Java Format (AOSP) | 2.36 | 0 |
+| Palantir Java Format (AOSP) | 2.26 | 0 |
+| Eclipse JDT (Spotless default) | 1.89 | 0 |
+
+Full detail and regeneration: `./gradlew :formatter-benchmark:run` with `PRINCE_BENCH_ROOT` pointing at a checkout. _Prettier throughput leg skipped in this run (`PRINCE_BENCH_SKIP_PRETTIER=true`)._ Eclipse JDT uses the same Spotless `eclipse()` stack as [`examples/external/outputs/eclipse/`](examples/external/outputs/eclipse/) (Equo P2 + Maven Central on first run).
+
+_Report date: **2026-12-10**._
+
+<!-- sync:perf:end -->
 
 ## Building from source
 

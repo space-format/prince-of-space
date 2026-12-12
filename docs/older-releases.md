@@ -1,6 +1,6 @@
 # Older Releases & Legacy Setup
 
-This page collects setup and upgrade guidance for releases before certain milestones. Most users should follow the current install path in the project README: the library and the built-in `princeOfSpace()` Spotless step (Spotless Gradle plugin 8.9.0+ / Maven plugin 3.9.0+).
+This page covers setup for older Spotless plugins (Gradle before 8.9.0, Maven before 3.9.0), programmatic `FormatterConfig` composition, and upgrading from the previous VS Code extension ID. Most users should follow the [README Quick Start](https://github.com/space-format/prince-of-space#quick-start): the library and the built-in `princeOfSpace()` Spotless step.
 
 ## Manual `PrinceOfSpaceStep` (pre-8.9.0 Spotless, or programmatic `FormatterConfig`)
 
