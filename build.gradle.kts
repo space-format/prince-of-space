@@ -176,8 +176,9 @@ tasks.register("assembleWithDocs") {
 tasks.register("syncReadmeVersions") {
     group = "documentation"
     description =
-        "Rewrite README Maven/Gradle coordinates to match readmeMavenCoordinatesVersion in gradle.properties (latest Central release copy-paste)."
+        "Rewrite README and docs/older-releases.md Maven/Gradle coordinates to match readmeMavenCoordinatesVersion in gradle.properties (latest Central release copy-paste)."
     val readmeFile = File(rootProject.rootDir, "README.md")
+    val olderReleasesFile = File(rootProject.rootDir, "docs/older-releases.md")
     // Snapshot at configuration time so doLast does not capture Project (configuration cache).
     val readmeCoordsVersion =
         providers.gradleProperty("readmeMavenCoordinatesVersion").orElse(version.toString())
@@ -188,30 +189,35 @@ tasks.register("syncReadmeVersions") {
     }
     doLast {
         val v = readmeCoordsVersion.get()
-        var text = readmeFile.readText(StandardCharsets.UTF_8)
-        val coord =
-            Regex("(io\\.github\\.agustafson\\.princeofspace:prince-of-space-[a-z-]+:)([^\\s`\"]+)")
-        text = coord.replace(text) { mr -> "${mr.groupValues[1]}$v" }
-        val mavenXmlCoord =
-            Regex(
-                "(<groupId>io\\.github\\.agustafson\\.princeofspace</groupId>\\s*<artifactId>prince-of-space-[a-z-]+</artifactId>\\s*<version>)([^<]+)(</version>)",
-                setOf(RegexOption.MULTILINE),
-            )
-        text = mavenXmlCoord.replace(text) { mr -> "${mr.groupValues[1]}$v${mr.groupValues[3]}" }
-        // Native Spotless DSL examples don't carry a groupId/artifactId, so they need their own patterns.
-        val princeOfSpaceGradleDsl = Regex("(princeOfSpace\\(\")([^\"]+)(\"\\))")
-        text = princeOfSpaceGradleDsl.replace(text) { mr -> "${mr.groupValues[1]}$v${mr.groupValues[3]}" }
-        val princeOfSpaceMavenDsl =
-            Regex(
-                "(<princeOfSpace>\\s*<version>)([^<]+)(</version>\\s*</princeOfSpace>)",
-                setOf(RegexOption.MULTILINE),
-            )
-        text = princeOfSpaceMavenDsl.replace(text) { mr -> "${mr.groupValues[1]}$v${mr.groupValues[3]}" }
-        // Link label is [`gradle.properties`] — there is no bare "gradle.properties](" substring.
-        val quickStart =
-            Regex("(\\]\\(gradle\\.properties\\):\\*\\* )`[^`]+`")
-        text = quickStart.replace(text) { mr -> "${mr.groupValues[1]}`$v`" }
-        readmeFile.writeText(text, StandardCharsets.UTF_8)
+        fun rewrite(text: String): String {
+            var result = text
+            val coord =
+                Regex("(io\\.github\\.agustafson\\.princeofspace:prince-of-space-[a-z-]+:)([^\\s`\"]+)")
+            result = coord.replace(result) { mr -> "${mr.groupValues[1]}$v" }
+            val mavenXmlCoord =
+                Regex(
+                    "(<groupId>io\\.github\\.agustafson\\.princeofspace</groupId>\\s*<artifactId>prince-of-space-[a-z-]+</artifactId>\\s*<version>)([^<]+)(</version>)",
+                    setOf(RegexOption.MULTILINE),
+                )
+            result = mavenXmlCoord.replace(result) { mr -> "${mr.groupValues[1]}$v${mr.groupValues[3]}" }
+            // Native Spotless DSL examples don't carry a groupId/artifactId, so they need their own patterns.
+            val princeOfSpaceGradleDsl = Regex("(princeOfSpace\\(\")([^\"]+)(\"\\))")
+            result = princeOfSpaceGradleDsl.replace(result) { mr -> "${mr.groupValues[1]}$v${mr.groupValues[3]}" }
+            val princeOfSpaceMavenDsl =
+                Regex(
+                    "(<princeOfSpace>\\s*<version>)([^<]+)(</version>\\s*</princeOfSpace>)",
+                    setOf(RegexOption.MULTILINE),
+                )
+            result = princeOfSpaceMavenDsl.replace(result) { mr -> "${mr.groupValues[1]}$v${mr.groupValues[3]}" }
+            // Link label is [`gradle.properties`] — there is no bare "gradle.properties](" substring.
+            val quickStart =
+                Regex("(\\]\\(gradle\\.properties\\):\\*\\* )`[^`]+`")
+            result = quickStart.replace(result) { mr -> "${mr.groupValues[1]}`$v`" }
+            return result
+        }
+        for (file in listOf(readmeFile, olderReleasesFile)) {
+            file.writeText(rewrite(file.readText(StandardCharsets.UTF_8)), StandardCharsets.UTF_8)
+        }
     }
 }
 

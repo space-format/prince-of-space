@@ -35,13 +35,13 @@ checkout; use a disposable clone or set `PRINCE_BENCH_SKIP_PRETTIER=true`.
 
 ## README automation
 
-- `./gradlew assemble` runs **`syncReadmeVersions`** locally so Gradle/Maven coordinates in `README.md`
+- `./gradlew assemble` runs **`syncReadmeVersions`** locally so Gradle/Maven coordinates in `README.md` and `docs/older-releases.md`
   track `gradle.properties` **`readmeMavenCoordinatesVersion`** (latest release on Central, not the dev `version` line).
 - GitHub Actions sets `CI=true`; **`syncReadmeVersions` / `syncReadmePerfSection` are skipped there unless**
-  **`RUN_README_SYNC=true`** (avoids three parallel matrix jobs rewriting `README.md`).
+  **`RUN_README_SYNC=true`** (avoids three parallel matrix jobs rewriting `README.md` / `docs/older-releases.md`).
 - **`.github/workflows/readme-benchmark.yml`** (push to `main` / `master`) clones Spring Framework,
   runs `:formatter-benchmark:run`, then **`syncReadmePerfSection`** + **`syncReadmeVersions`**, and commits
-  `README.md` + `docs/perf-results/spring-framework.md` with **`[skip ci]`** so the bot push does not loop CI.
+  `README.md`, `docs/perf-results/spring-framework.md`, and `docs/older-releases.md` with **`[skip ci]`** so the bot push does not loop CI.
 - **`.github/workflows/sync-readme-versions.yml`** runs the same coordinate sync when **`gradle.properties`**
   changes on `main` / `master`.
 - **`syncReadmePerfSection`** replaces the `<!-- sync:perf:start -->` … `<!-- sync:perf:end -->` block using the

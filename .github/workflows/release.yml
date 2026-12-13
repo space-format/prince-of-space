@@ -466,7 +466,7 @@ jobs:
           # syncReadmeVersions is normally skipped when CI=true; align README Quick Start with gradle.properties
           # and normalize generated Markdown (e.g. CHANGELOG.md from Nyx) so spotlessMarkdownCheck passes.
           RUN_README_SYNC=true ./gradlew syncReadmeVersions :spotlessMarkdownApply --no-daemon
-          git add gradle.properties CHANGELOG.md README.md
+          git add gradle.properties CHANGELOG.md README.md docs/older-releases.md
           if git diff --cached --quiet; then
             echo "No staged changelog/snapshot/readme changes; skipping bump commit."
             exit 0
