@@ -1,11 +1,12 @@
 package io.princeofspace.gradle
 
 /**
- * Rewrites the published Maven coordinates in README markdown. Moved verbatim out of the root
- * `syncReadmeVersions` task so the CI guard asserts the same code the release sync runs.
+ * Rewrites the published Maven coordinates in README markdown.
  *
- * Each pattern matches a coordinate, a badge or namespace URL, or a display label. None matches
- * the project-move notice, whose prose names both the legacy and the target group on purpose.
+ * `syncReadmeVersions` and `verifyReadmeCoordinateSync` both call this, so the CI guard asserts the
+ * code the release sync runs instead of a copy of it. Each pattern matches a coordinate, a badge or
+ * namespace URL, or a display label; none matches the project-move notice, whose prose names both
+ * the legacy and the target group on purpose.
  */
 object ReadmeCoordinateSync {
     private val MIGRATED_GROUPS = listOf(PublishedCoordinates.LEGACY_GROUP, PublishedCoordinates.GROUP)

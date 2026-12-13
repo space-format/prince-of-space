@@ -38,7 +38,7 @@ object StagedPublicationGuard {
             throw failure(error)
         }
 
-    /** Staged POMs in path order, so the listing the guard prints is stable across file systems. */
+    /** Staged POMs in path order, so when more than one POM is wrong the guard reports the same one every run. */
     @JvmStatic
     fun pomsIn(stagingDir: File): List<File> {
         if (!stagingDir.isDirectory) {
@@ -60,16 +60,16 @@ object StagedPublicationGuard {
         val artifacts = coordinates.map { it.artifact }.toSet()
         val versions = coordinates.map { it.version }.toSet()
         if (groups != setOf(PublishedCoordinates.GROUP)) {
-            error("Expected only ${PublishedCoordinates.GROUP}, found ${pythonStyleList(groups)}")
+            error("Expected only ${PublishedCoordinates.GROUP}, found ${pythonStyleList(groups.sorted())}")
         }
         if (artifacts != PublishedCoordinates.ARTIFACT_IDS) {
             error(
-                "Expected artifacts ${pythonStyleList(PublishedCoordinates.ARTIFACT_IDS)}, " +
-                    "found ${pythonStyleList(artifacts)}",
+                "Expected artifacts ${pythonStyleList(PublishedCoordinates.ARTIFACT_IDS.sorted())}, " +
+                    "found ${pythonStyleList(artifacts.sorted())}",
             )
         }
         if (versions.size != 1) {
-            error("Expected one shared version, found ${pythonStyleList(versions)}")
+            error("Expected one shared version, found ${pythonStyleList(versions.sorted())}")
         }
         return coordinates.map { "${it.group}:${it.artifact}:${it.version}" }.sorted()
     }

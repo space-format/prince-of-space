@@ -68,7 +68,7 @@ Use **JDK 21+** to run Gradle here: the **Error Prone** compiler plugin needs a 
 
 CI runs tests, Spotless, Checkstyle, SpotBugs, Error Prone, and dependency health. Keep `./gradlew build` green locally.
 
-Two release guards run as Gradle tasks, in the Java 21 CI leg and in the release workflow:
+Two release guards run as Gradle tasks: **`verifyReadmeCoordinateSync`** in the Java 21 CI leg, and **`verifyStagedPublications`** in that leg and in the release workflow before the Central upload.
 
 | Gradle task | What it asserts |
 |-------------|-----------------|
