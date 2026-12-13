@@ -1,7 +1,11 @@
 import java.io.File
 import java.nio.charset.StandardCharsets
 
+import io.princeofspace.gradle.ReadmeCoordinateSync
+import io.princeofspace.gradle.ReadmeCoordinateSyncCheck
+import io.princeofspace.gradle.ReadmeCoordinates
 import io.princeofspace.gradle.SpringBenchmarkReadmeInsert
+import io.princeofspace.gradle.StagedPublicationGuard
 
 import net.ltgt.gradle.errorprone.CheckSeverity
 import org.gradle.api.tasks.testing.Test
@@ -179,55 +183,19 @@ tasks.register("syncReadmeVersions") {
         "Rewrite README Maven/Gradle coordinates from the latest published group and version in gradle.properties."
     val readmeFile = File(rootProject.rootDir, "README.md")
     // Snapshot at configuration time so doLast does not capture Project (configuration cache).
-    val readmeCoordsGroup =
-        providers.gradleProperty("readmeMavenCoordinatesGroup").orElse("io.github.agustafson.princeofspace")
-    val readmeCoordsVersion =
-        providers.gradleProperty("readmeMavenCoordinatesVersion").orElse(version.toString())
+    val readmeCoordsGroup = ReadmeCoordinates.group(providers)
+    val readmeCoordsVersion = ReadmeCoordinates.version(providers).orElse(version.toString())
     onlyIf {
         val ci = System.getenv("CI") == "true"
         val allowInCi = System.getenv("RUN_README_SYNC") == "true"
         !ci || allowInCi
     }
     doLast {
-        val group = readmeCoordsGroup.get()
-        val v = readmeCoordsVersion.get()
-        var text = readmeFile.readText(StandardCharsets.UTF_8)
-        // Keep the transfer notice intact; only published coordinates and their display labels follow this property.
-        val migratedGroups =
-            listOf("io.github.agustafson.princeofspace", "io.github.space-format.prince-of-space")
-        val groupPattern = "(?:${migratedGroups.joinToString("|") { Regex.escape(it) }})"
-        val coordinate = Regex("($groupPattern)(:prince-of-space-[a-z-]+:)([^\\s`\"]+)")
-        text = coordinate.replace(text) { mr -> "${group}${mr.groupValues[2]}$v" }
-        val mavenXmlCoord =
-            Regex(
-                "(<groupId>)$groupPattern(</groupId>\\s*<artifactId>prince-of-space-[a-z-]+</artifactId>\\s*<version>)([^<]+)(</version>)",
-                setOf(RegexOption.MULTILINE),
-            )
-        text = mavenXmlCoord.replace(text) { mr -> "${mr.groupValues[1]}$group${mr.groupValues[2]}$v${mr.groupValues[4]}" }
-        val groupUrl =
-            Regex(
-                "(https://(?:img\\.shields\\.io/maven-central/v|central\\.sonatype\\.com/(?:artifact|namespace))/)$groupPattern(?=/|\\)|[?#\\s])",
-            )
-        text = groupUrl.replace(text) { mr -> "${mr.groupValues[1]}$group" }
-        val namespaceGroupLabel =
-            Regex("(\\[`)$groupPattern(`\\]\\(https://central\\.sonatype\\.com/namespace/)")
-        text = namespaceGroupLabel.replace(text) { mr -> "${mr.groupValues[1]}$group${mr.groupValues[2]}" }
-        val artifactGroupLabel = Regex("(Group ID: \\*\\*`)$groupPattern(`\\*\\*\\.)")
-        text = artifactGroupLabel.replace(text) { mr -> "${mr.groupValues[1]}$group${mr.groupValues[2]}" }
-        // Native Spotless DSL examples don't carry a groupId/artifactId, so they need their own patterns.
-        val princeOfSpaceGradleDsl = Regex("(princeOfSpace\\(\")([^\"]+)(\"\\))")
-        text = princeOfSpaceGradleDsl.replace(text) { mr -> "${mr.groupValues[1]}$v${mr.groupValues[3]}" }
-        val princeOfSpaceMavenDsl =
-            Regex(
-                "(<princeOfSpace>\\s*<version>)([^<]+)(</version>\\s*</princeOfSpace>)",
-                setOf(RegexOption.MULTILINE),
-            )
-        text = princeOfSpaceMavenDsl.replace(text) { mr -> "${mr.groupValues[1]}$v${mr.groupValues[3]}" }
-        // Link label is [`gradle.properties`] — there is no bare "gradle.properties](" substring.
-        val quickStart =
-            Regex("(\\]\\(gradle\\.properties\\):\\*\\* )`[^`]+`")
-        text = quickStart.replace(text) { mr -> "${mr.groupValues[1]}`$v`" }
-        readmeFile.writeText(text, StandardCharsets.UTF_8)
+        val text = readmeFile.readText(StandardCharsets.UTF_8)
+        readmeFile.writeText(
+            ReadmeCoordinateSync.apply(text, readmeCoordsGroup.get(), readmeCoordsVersion.get()),
+            StandardCharsets.UTF_8,
+        )
     }
 }
 
@@ -271,6 +239,43 @@ tasks.register("refreshSpringBenchmarkReadme") {
     group = "documentation"
     description =
         "Run :formatter-benchmark:run (needs PRINCE_BENCH_ROOT), then sync README perf block and coordinates."
+}
+
+tasks.register("verifyReadmeCoordinateSync") {
+    group = "verification"
+    description =
+        "Assert the README coordinate sync rewrites every published coordinate and preserves the project move notice."
+    val fixture = layout.projectDirectory.file("scripts/fixtures/readme-coordinate-sync.md")
+    val coordinatesVersion = ReadmeCoordinates.version(providers)
+    val versionProperty = ReadmeCoordinates.VERSION_PROPERTY
+    // No CI/RUN_README_SYNC guard: syncReadmeVersions is skipped in CI unless that variable is set,
+    // and inheriting the guard would let this check pass without ever running.
+    doLast {
+        val version =
+            coordinatesVersion.orNull ?: throw GradleException("gradle.properties is missing $versionProperty")
+        ReadmeCoordinateSyncCheck.verify(fixture.asFile.readText(StandardCharsets.UTF_8), version)
+        logger.lifecycle("README sync updates coordinates and preserves the move notice.")
+    }
+}
+
+tasks.register("verifyStagedPublications") {
+    group = "verification"
+    description =
+        "Assert the staging directory holds exactly one POM per published artifact, under one group and one version."
+    val stagingDir = layout.buildDirectory.dir(providers.gradleProperty("stagedPublicationsDir").orElse("staging-deploy"))
+    // Ordering only, never a dependency: a verify-only invocation must not trigger a build or a
+    // signing step, which the release workflow's verify step has no GPG environment for.
+    mustRunAfter(
+        ":core:publishAllPublicationsToStagingRepository",
+        ":core-bundled:publishAllPublicationsToStagingRepository",
+        ":spotless:publishAllPublicationsToStagingRepository",
+        ":cli:publishAllPublicationsToStagingRepository",
+    )
+    doLast {
+        val coordinates = StagedPublicationGuard.verifyStaged(stagingDir.get().asFile)
+        logger.lifecycle("Verified one staged publication for each artifact:")
+        coordinates.forEach { logger.lifecycle(it) }
+    }
 }
 
 tasks.named("assemble") {

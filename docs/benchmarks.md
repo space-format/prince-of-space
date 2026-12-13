@@ -46,6 +46,8 @@ checkout; use a disposable clone or set `PRINCE_BENCH_SKIP_PRETTIER=true`.
   changes on `main` / `master`.
 - **`syncReadmePerfSection`** replaces the `<!-- sync:perf:start -->` … `<!-- sync:perf:end -->` block using the
   checked-in report file.
+- **`./gradlew verifyReadmeCoordinateSync`** runs the same coordinate rewrites in memory against
+  **`scripts/fixtures/readme-coordinate-sync.md`**, so CI checks the sync without ever writing **`README.md`**.
 
 ## Future work
 

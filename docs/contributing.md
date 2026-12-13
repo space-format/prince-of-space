@@ -68,6 +68,13 @@ Use **JDK 21+** to run Gradle here: the **Error Prone** compiler plugin needs a 
 
 CI runs tests, Spotless, Checkstyle, SpotBugs, Error Prone, and dependency health. Keep `./gradlew build` green locally.
 
+Two release guards run as Gradle tasks, in the Java 21 CI leg and in the release workflow:
+
+| Gradle task | What it asserts |
+|-------------|-----------------|
+| `./gradlew verifyReadmeCoordinateSync` | The README coordinate sync rewrites every published coordinate, badge, namespace link and label on `scripts/fixtures/readme-coordinate-sync.md`, and leaves the project-move notice untouched. It works in memory and never writes `README.md`. |
+| `./gradlew verifyStagedPublications` | The staging directory holds exactly one POM per published artifact, all under the target group and one shared version. Point it somewhere else with `-PstagedPublicationsDir=<path under build/>`; it orders itself after `publishAllPublicationsToStagingRepository` but never triggers a build or a signing step. |
+
 ### GitHub Actions pushes to `main` (README sync, benchmark refresh, release housekeeping)
 
 Workflows that commit back to the repo use **`permissions: contents: write`** and checkout with `token: ${{ secrets.GH_ACTIONS_PUSH_TOKEN || github.token }}` (the PAT is used when the secret exists).
