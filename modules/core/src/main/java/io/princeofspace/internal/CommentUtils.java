@@ -63,6 +63,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Predicate;
+import org.jspecify.annotations.Nullable;
 
 /** Static comment-oriented AST helpers used by visitor delegates. */
 final class CommentUtils {
@@ -393,30 +394,33 @@ final class CommentUtils {
 
     /**
      * Start of the boundary gap before an argument: the end of the previous argument, or the
-     * argument-list opening for the first one. Derived from the adjacent delimiter tokens so a
-     * wide call stays O(1) per argument; the argument-list scan remains the fallback for ASTs
-     * without token data.
+     * argument-list opening for the first one; null when the argument position cannot be
+     * established. Derived from the adjacent delimiter tokens so a wide call stays O(1) per
+     * argument; the argument-list scan remains the fallback for ASTs without token data.
      */
+    @Nullable
     @SuppressWarnings({IDENTITY_COMPARISON, PMD_IDENTITY_COMPARISON})
     private static Position boundaryGapStart(Node owner, NodeWithArguments<?> call, Node argument) {
         JavaToken first = argument.getTokenRange().map(range -> range.getBegin()).orElse(null);
         JavaToken delimiter = first == null ? null : previousCodeToken(first).orElse(null);
-        // The delimiter must sit inside the owner's own token span: the comma of an enclosing
-        // argument list also precedes a scoped receiver, which is not this call's argument.
-        boolean delimiterInOwner = delimiter != null && delimiter.getRange().isPresent()
-                && owner.getTokenRange()
-                        .flatMap(TokenRange::toRange)
-                        .map(range -> range.contains(delimiter.getRange().orElseThrow()))
-                        .orElse(false);
-        if (delimiterInOwner && delimiter.getText().equals(",")) {
-            Optional<Position> previousEnd =
-                    previousCodeToken(delimiter).flatMap(JavaToken::getRange).map(range -> range.end);
-            if (previousEnd.isPresent()) {
-                return previousEnd.orElseThrow();
+        if (delimiter != null && delimiter.getRange().isPresent()) {
+            // The delimiter must sit inside the owner's own token span: the comma of an
+            // enclosing argument list also precedes a scoped receiver, which is not this
+            // call's argument.
+            boolean delimiterInOwner = owner.getTokenRange()
+                    .flatMap(TokenRange::toRange)
+                    .map(range -> range.contains(delimiter.getRange().orElseThrow()))
+                    .orElse(false);
+            if (delimiterInOwner && delimiter.getText().equals(",")) {
+                Optional<Position> previousEnd =
+                        previousCodeToken(delimiter).flatMap(JavaToken::getRange).map(range -> range.end);
+                if (previousEnd.isPresent()) {
+                    return previousEnd.orElseThrow();
+                }
+                // The token endpoint is unavailable; the AST scan below still has node ranges.
+            } else if (delimiterInOwner && delimiter.getText().equals("(")) {
+                return argumentOpening(owner, call).orElse(null);
             }
-            // The token endpoint is unavailable; the AST scan below still has node ranges.
-        } else if (delimiterInOwner && delimiter.getText().equals("(")) {
-            return argumentOpening(owner, call).orElse(null);
         }
         Position start = argumentOpening(owner, call).orElse(null);
         for (Expression candidate : call.getArguments()) {
