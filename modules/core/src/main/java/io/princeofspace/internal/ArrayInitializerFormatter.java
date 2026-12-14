@@ -100,13 +100,11 @@ final class ArrayInitializerFormatter {
     }
 
     /**
-     * Deduplicate mirrored trailing line comments throughout {@code root}'s initializer subtrees so a
-     * comment-printing width measured before printing equals the same width measured after the tall
-     * output is re-parsed one value per line. {@link PrincePrettyPrinterVisitor} consults this at the
-     * break-after-{@code =} decision, which runs before {@link #format} performs the same removal at
-     * print time; without it the shared row comment is counted once per value on the first pass and
-     * once on later passes, flipping the brace decision and costing a third convergence pass (#189).
-     * The print path keeps the same owners, so normalizing early cannot change the emitted layout.
+     * Deduplicate mirrored trailing line comments throughout {@code root}'s initializer subtrees.
+     * JavaParser attributes a row's shared trailing comment to every value on the row; this removal
+     * - identical to the one {@link #format} performs at print time, which keeps the same last
+     * owner - makes the comment-printing width used by the break-after-{@code =} decision measure
+     * the row comment once instead of once per value (#189).
      */
     static void normalizeMirroredTrailingComments(ArrayInitializerExpr root) {
         root.walk(ArrayInitializerExpr.class, init -> removeMirroredTrailingComments(init.getValues()));

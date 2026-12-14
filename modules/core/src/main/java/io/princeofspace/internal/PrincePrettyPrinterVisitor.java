@@ -1542,10 +1542,10 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
             return true;
         }
         if (init instanceof ArrayInitializerExpr array) {
-            // JavaParser attributes a row's shared trailing line comment to every value on the row,
-            // so the comment-printing width below shrinks once the tall output is re-parsed one
-            // value per line. Normalizing to what printing keeps makes pass 1 and the re-parse
-            // decide identically, without discarding the stable break for genuinely wide rows.
+            // The width test below prints comments, and JavaParser attributes a row's shared
+            // trailing line comment to every value on the row, inflating it once per value.
+            // Measuring the row comment once, as ArrayInitializerFormatter prints it, lets the
+            // existing rule decide break or hug from the first pass instead of flipping the brace.
             ArrayInitializerFormatter.normalizeMirroredTrailingComments(array);
         }
         boolean inlineWouldOverflow =
