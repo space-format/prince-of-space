@@ -100,15 +100,16 @@ final class ArrayInitializerFormatter {
     }
 
     /**
-     * Whether interior comments (array orphans, or line/block comments owned by any value) force the
-     * tall layout regardless of width. {@link PrincePrettyPrinterVisitor} consults this before
-     * deciding whether to break after {@code =}: a tall initializer never fits one continuation
-     * line, and the flat width behind that heuristic is measured from comment-printing text that
-     * shifts with JavaParser's comment attribution across re-parses, so consulting it there makes
-     * commented initializers oscillate and costs a third convergence pass.
+     * Deduplicate mirrored trailing line comments throughout {@code root}'s initializer subtrees so a
+     * comment-printing width measured before printing equals the same width measured after the tall
+     * output is re-parsed one value per line. {@link PrincePrettyPrinterVisitor} consults this at the
+     * break-after-{@code =} decision, which runs before {@link #format} performs the same removal at
+     * print time; without it the shared row comment is counted once per value on the first pass and
+     * once on later passes, flipping the brace decision and costing a third convergence pass (#189).
+     * The print path keeps the same owners, so normalizing early cannot change the emitted layout.
      */
-    static boolean hasInteriorComments(ArrayInitializerExpr n) {
-        return !n.getOrphanComments().isEmpty() || anyValueHasLeadingLineOrBlockComment(n.getValues());
+    static void normalizeMirroredTrailingComments(ArrayInitializerExpr root) {
+        root.walk(ArrayInitializerExpr.class, init -> removeMirroredTrailingComments(init.getValues()));
     }
 
     private static boolean anyValueHasLeadingLineOrBlockComment(NodeList<Expression> values) {

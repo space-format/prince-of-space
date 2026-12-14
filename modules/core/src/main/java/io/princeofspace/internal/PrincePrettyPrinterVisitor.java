@@ -1541,10 +1541,12 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         if (CommentUtils.hasLeadingLineOrBlockComment(init) || CommentUtils.initializerPrefixBreaksLine(init)) {
             return true;
         }
-        if (init instanceof ArrayInitializerExpr array && ArrayInitializerFormatter.hasInteriorComments(array)) {
-            // Interior comments force the tall layout, so the flat-width break test below can only
-            // misfire: its comment-printing width is not stable across the convergence re-parses.
-            return false;
+        if (init instanceof ArrayInitializerExpr array) {
+            // JavaParser attributes a row's shared trailing line comment to every value on the row,
+            // so the comment-printing width below shrinks once the tall output is re-parsed one
+            // value per line. Normalizing to what printing keeps makes pass 1 and the re-parse
+            // decide identically, without discarding the stable break for genuinely wide rows.
+            ArrayInitializerFormatter.normalizeMirroredTrailingComments(array);
         }
         boolean inlineWouldOverflow =
                 ctx.column() + 1 + WidthMeasurer.flatWidth(init, fmt) > fmt.lineLength();
