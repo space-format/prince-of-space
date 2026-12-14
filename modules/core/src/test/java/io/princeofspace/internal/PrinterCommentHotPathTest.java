@@ -1,6 +1,7 @@
 package io.princeofspace.internal;
 
 import com.github.javaparser.StaticJavaParser;
+import com.github.javaparser.ast.comments.BlockComment;
 import com.github.javaparser.ast.comments.Comment;
 import com.github.javaparser.ast.expr.Expression;
 import com.github.javaparser.ast.expr.MethodCallExpr;
@@ -309,6 +310,33 @@ class PrinterCommentHotPathTest {
         assertThat(CommentUtils.takeExpressionBoundaryComments(argument)).isEmpty();
     }
 
+    @Test
+    void boundary_previousTokenWithoutRangeFallsBackToArgumentScan() {
+        // The previous argument keeps its AST range but its token endpoint is unavailable,
+        // so the comma shortcut must fall through to the argument-list scan instead of
+        // reporting an empty gap.
+        MethodCallExpr call = (MethodCallExpr) StaticJavaParser.parseExpression("call(1, /* label */ 2)");
+        Comment comment = call.getAllContainedComments().get(0);
+        call.getArgument(0).getTokenRange().orElseThrow().getBegin().setRange(null);
+
+        assertThat(CommentUtils.takeExpressionBoundaryComments(call.getArgument(1))).containsExactly(comment);
+        assertThat(call.getAllContainedComments()).isEmpty();
+    }
+
+    @Test
+    void boundary_scopedReceiverAfterEnclosingCommaIsNotAnArgument() {
+        // A scoped receiver after an enclosing comma is not this call's argument: the comma
+        // sits outside the owner's token span, so no gap may be derived from it and the
+        // enclosing comma's comment must stay with the outer argument.
+        MethodCallExpr outer = (MethodCallExpr) StaticJavaParser.parseExpression("call(a, /* z */ x.y())");
+        MethodCallExpr inner = (MethodCallExpr) outer.getArgument(1);
+        Expression scope = inner.getScope().orElseThrow();
+        scope.setComment(new BlockComment(" own "));
+
+        assertThat(CommentUtils.takeExpressionBoundaryComments(scope)).isEmpty();
+        assertThat(inner.getComment().orElseThrow().getContent()).contains("z");
+    }
+
     // --- chainHasLineOrBlockComments: chain wrapping decisions ---
 
     @Test
@@ -479,9 +507,14 @@ class PrinterCommentHotPathTest {
         }
         src.append(";\n    }\n}\n");
         String out = formatter.format(src.toString());
-        for (int i = 1; i <= links; i++) {
-            assertThat(out).contains(".s" + i + "()");
+        // Wrapped layout: the base sits alone on the return line and every selector,
+        // starting with .s0(), gets its own 12-space-indented line.
+        assertThat(out).contains("        return b\n");
+        assertThat(out).doesNotContain("return b.s0()");
+        for (int i = 0; i <= links; i++) {
+            assertThat(out).contains("\n            .s" + i + "()");
         }
+        assertThat(out).contains(".s" + links + "();\n");
         assertThat(formatter.format(out)).isEqualTo(out);
     }
 

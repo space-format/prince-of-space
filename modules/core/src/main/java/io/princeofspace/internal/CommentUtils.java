@@ -401,10 +401,21 @@ final class CommentUtils {
     private static Position boundaryGapStart(Node owner, NodeWithArguments<?> call, Node argument) {
         JavaToken first = argument.getTokenRange().map(range -> range.getBegin()).orElse(null);
         JavaToken delimiter = first == null ? null : previousCodeToken(first).orElse(null);
-        if (delimiter != null && delimiter.getText().equals(",")) {
-            return previousCodeToken(delimiter).flatMap(JavaToken::getRange).map(range -> range.end).orElse(null);
-        }
-        if (delimiter != null && delimiter.getText().equals("(")) {
+        // The delimiter must sit inside the owner's own token span: the comma of an enclosing
+        // argument list also precedes a scoped receiver, which is not this call's argument.
+        boolean delimiterInOwner = delimiter != null && delimiter.getRange().isPresent()
+                && owner.getTokenRange()
+                        .flatMap(TokenRange::toRange)
+                        .map(range -> range.contains(delimiter.getRange().orElseThrow()))
+                        .orElse(false);
+        if (delimiterInOwner && delimiter.getText().equals(",")) {
+            Optional<Position> previousEnd =
+                    previousCodeToken(delimiter).flatMap(JavaToken::getRange).map(range -> range.end);
+            if (previousEnd.isPresent()) {
+                return previousEnd.orElseThrow();
+            }
+            // The token endpoint is unavailable; the AST scan below still has node ranges.
+        } else if (delimiterInOwner && delimiter.getText().equals("(")) {
             return argumentOpening(owner, call).orElse(null);
         }
         Position start = argumentOpening(owner, call).orElse(null);
@@ -1695,12 +1706,35 @@ final class CommentUtils {
             return false;
         }
         // The outermost call's subtree contains the base, every inner call and every selector
-        // name, and getAllContainedComments covers descendants' own and orphan comments plus
-        // comments attached across enclosing punctuation, so one walk of it replaces
-        // re-walking each link's ever-growing prefix. A source-position window is not sound
-        // here: a comment before an enclosing '(' can be attached inside the chain while
-        // sitting outside the chain's token span.
-        return hasAnyLineOrBlockComment(outermost);
+        // name, so one ownership search replaces re-walking each link's ever-growing prefix.
+        // getAllContainedComments is not used here: it copies every retained comment once per
+        // ancestor, which stays quadratic when comments remain attached along the chain. A
+        // source-position window is not sound either: a comment before an enclosing '(' can be
+        // attached inside the chain while sitting outside the chain's token span.
+        return containsAttachedLineOrBlockComment(outermost);
+    }
+
+    /**
+     * True when the node's own comment, one of its orphan comments, or any descendant's own or
+     * orphan comment is a line/block comment. Covers the same closure as
+     * {@link #hasAnyLineOrBlockComment(Node)} but short-circuits on the first hit and never
+     * copies comment lists.
+     */
+    private static boolean containsAttachedLineOrBlockComment(Node node) {
+        if (node.getComment().isPresent() && isLineOrBlock(node.getComment().get())) {
+            return true;
+        }
+        for (Comment orphan : node.getOrphanComments()) {
+            if (isLineOrBlock(orphan)) {
+                return true;
+            }
+        }
+        for (Node child : node.getChildNodes()) {
+            if (containsAttachedLineOrBlockComment(child)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
