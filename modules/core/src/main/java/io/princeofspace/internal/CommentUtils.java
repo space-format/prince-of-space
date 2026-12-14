@@ -376,18 +376,29 @@ final class CommentUtils {
         if (!(owner instanceof NodeWithArguments<?> call) || argument.getBegin().isEmpty()) {
             return List.of();
         }
-        if (owner.getOrphanComments().isEmpty() && !hasAnyLineOrBlockComment(argument)) {
-            return List.of();
-        }
         Position start = argumentOpening(owner, call).orElse(null);
+        Position begin = argument.getBegin().orElseThrow();
+        boolean found = false;
         for (Expression candidate : call.getArguments()) {
             if (candidate == argument) {
-                return start == null ? List.of()
-                        : takeCommentsBetween(owner, start, argument.getBegin().orElseThrow());
+                found = true;
+                break;
             }
             start = candidate.getEnd().orElse(null);
         }
-        return List.of();
+        if (!found || start == null) {
+            return List.of();
+        }
+        // The source comment index proves in O(log C) whether any comment can start inside the
+        // boundary gap. When none can, takeCommentsBetween would return nothing whatever the
+        // argument subtree holds, so the subtree walk is skipped without losing comments.
+        if (!sourceGapMayContainComments(owner, start, begin)) {
+            return List.of();
+        }
+        if (owner.getOrphanComments().isEmpty() && !hasAnyLineOrBlockComment(argument)) {
+            return List.of();
+        }
+        return takeCommentsBetween(owner, start, begin);
     }
 
     /** Removes initializer-prefix mirrors before a declaration type or name can print them. */
@@ -1207,6 +1218,9 @@ final class CommentUtils {
                 && c.get().getRange().get().begin.line <= nodeBegin) {
             return true;
         }
+        if (!beforeNodeFirstLineMayContainComments(node, nodeBegin)) {
+            return false;
+        }
         for (Comment nested : node.getAllContainedComments()) {
             if ((nested instanceof LineComment || nested instanceof BlockComment)
                     && nested.getRange().isPresent()
@@ -1646,17 +1660,61 @@ final class CommentUtils {
 
     /** Returns true when any part of a call chain contains line/block comments. */
     static boolean chainHasLineOrBlockComments(Expression base, List<MethodCallExpr> calls) {
-        if (hasAnyLineOrBlockComment(base)) {
-            return true;
-        }
         for (MethodCallExpr mc : calls) {
             if (hasReceiverDotComments(mc) || mc.containsData(CHAIN_DOT_SUFFIX)
-                    || mc.getName().containsData(SELECTOR_PREFIX) || mc.getName().containsData(SELECTOR_SUFFIX)
-                    || hasAnyLineOrBlockComment(mc) || hasAnyLineOrBlockComment(mc.getName())) {
+                    || mc.getName().containsData(SELECTOR_PREFIX) || mc.getName().containsData(SELECTOR_SUFFIX)) {
                 return true;
             }
         }
-        return false;
+        if (calls.isEmpty()) {
+            return hasAnyLineOrBlockComment(base);
+        }
+        MethodCallExpr outermost = calls.get(calls.size() - 1);
+        if (!chainSourceRangeMayContainComments(base, outermost)) {
+            return false;
+        }
+        // The outermost call's subtree contains the base, every inner call and every selector
+        // name, and getAllContainedComments covers descendants' own and orphan comments, so one
+        // walk of it replaces re-walking each link's ever-growing prefix.
+        return hasAnyLineOrBlockComment(outermost);
+    }
+
+    /**
+     * True when a source comment may sit immediately before the chain or anywhere inside its
+     * range. The window starts at the code token before the base because a leading comment
+     * attaches before the base's begin position, and ends past the code token after the chain
+     * because a trailing orphan comment of the chain may sit there.
+     */
+    private static boolean chainSourceRangeMayContainComments(Expression base, MethodCallExpr outermost) {
+        JavaToken first = base.getTokenRange().map(range -> range.getBegin()).orElse(null);
+        JavaToken last = outermost.getTokenRange().map(range -> range.getEnd()).orElse(null);
+        if (first == null || last == null) {
+            return true;
+        }
+        Position lower = previousCodeToken(first).flatMap(JavaToken::getRange).map(range -> range.end).orElse(null);
+        Position upper = nextCodeToken(last).flatMap(JavaToken::getRange)
+                .map(range -> new Position(range.end.line + 1, 1)).orElse(null);
+        if (lower == null || upper == null) {
+            return true;
+        }
+        return sourceGapMayContainComments(outermost, lower, upper);
+    }
+
+    /**
+     * True when a comment may sit between the code token before the node and the end of the
+     * node's first line: the only region where a contained comment starting on or before that
+     * line can attach, since anything after the first line begins too late to qualify.
+     */
+    private static boolean beforeNodeFirstLineMayContainComments(Node node, int nodeBeginLine) {
+        JavaToken first = node.getTokenRange().map(range -> range.getBegin()).orElse(null);
+        if (first == null) {
+            return true;
+        }
+        Position lower = previousCodeToken(first).flatMap(JavaToken::getRange).map(range -> range.end).orElse(null);
+        if (lower == null) {
+            return true;
+        }
+        return sourceGapMayContainComments(node, lower, new Position(nodeBeginLine + 1, 1));
     }
 
     /** Returns true when any argument is a lambda with a block body. */
