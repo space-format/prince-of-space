@@ -99,6 +99,18 @@ final class ArrayInitializerFormatter {
         }
     }
 
+    /**
+     * Whether interior comments (array orphans, or line/block comments owned by any value) force the
+     * tall layout regardless of width. {@link PrincePrettyPrinterVisitor} consults this before
+     * deciding whether to break after {@code =}: a tall initializer never fits one continuation
+     * line, and the flat width behind that heuristic is measured from comment-printing text that
+     * shifts with JavaParser's comment attribution across re-parses, so consulting it there makes
+     * commented initializers oscillate and costs a third convergence pass.
+     */
+    static boolean hasInteriorComments(ArrayInitializerExpr n) {
+        return !n.getOrphanComments().isEmpty() || anyValueHasLeadingLineOrBlockComment(n.getValues());
+    }
+
     private static boolean anyValueHasLeadingLineOrBlockComment(NodeList<Expression> values) {
         for (Expression v : values) {
             Optional<Comment> c = v.getComment();

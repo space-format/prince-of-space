@@ -1541,6 +1541,11 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         if (CommentUtils.hasLeadingLineOrBlockComment(init) || CommentUtils.initializerPrefixBreaksLine(init)) {
             return true;
         }
+        if (init instanceof ArrayInitializerExpr array && ArrayInitializerFormatter.hasInteriorComments(array)) {
+            // Interior comments force the tall layout, so the flat-width break test below can only
+            // misfire: its comment-printing width is not stable across the convergence re-parses.
+            return false;
+        }
         boolean inlineWouldOverflow =
                 ctx.column() + 1 + WidthMeasurer.flatWidth(init, fmt) > fmt.lineLength();
         int continuationRhsBudget =
