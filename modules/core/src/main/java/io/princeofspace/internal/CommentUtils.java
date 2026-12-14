@@ -63,7 +63,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Predicate;
-import org.jspecify.annotations.Nullable;
 
 /** Static comment-oriented AST helpers used by visitor delegates. */
 final class CommentUtils {
