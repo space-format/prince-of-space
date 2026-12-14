@@ -376,29 +376,45 @@ final class CommentUtils {
         if (!(owner instanceof NodeWithArguments<?> call) || argument.getBegin().isEmpty()) {
             return List.of();
         }
-        Position start = argumentOpening(owner, call).orElse(null);
         Position begin = argument.getBegin().orElseThrow();
-        boolean found = false;
-        for (Expression candidate : call.getArguments()) {
-            if (candidate == argument) {
-                found = true;
-                break;
-            }
-            start = candidate.getEnd().orElse(null);
-        }
-        if (!found || start == null) {
+        Position start = boundaryGapStart(owner, call, argument);
+        if (start == null) {
             return List.of();
         }
         // The source comment index proves in O(log C) whether any comment can start inside the
         // boundary gap. When none can, takeCommentsBetween would return nothing whatever the
         // argument subtree holds, so the subtree walk is skipped without losing comments.
-        if (!sourceGapMayContainComments(owner, start, begin)) {
-            return List.of();
-        }
-        if (owner.getOrphanComments().isEmpty() && !hasAnyLineOrBlockComment(argument)) {
+        if (!sourceGapMayContainComments(owner, start, begin)
+                || (owner.getOrphanComments().isEmpty() && !hasAnyLineOrBlockComment(argument))) {
             return List.of();
         }
         return takeCommentsBetween(owner, start, begin);
+    }
+
+    /**
+     * Start of the boundary gap before an argument: the end of the previous argument, or the
+     * argument-list opening for the first one. Derived from the adjacent delimiter tokens so a
+     * wide call stays O(1) per argument; the argument-list scan remains the fallback for ASTs
+     * without token data.
+     */
+    @SuppressWarnings({IDENTITY_COMPARISON, PMD_IDENTITY_COMPARISON})
+    private static Position boundaryGapStart(Node owner, NodeWithArguments<?> call, Node argument) {
+        JavaToken first = argument.getTokenRange().map(range -> range.getBegin()).orElse(null);
+        JavaToken delimiter = first == null ? null : previousCodeToken(first).orElse(null);
+        if (delimiter != null && delimiter.getText().equals(",")) {
+            return previousCodeToken(delimiter).flatMap(JavaToken::getRange).map(range -> range.end).orElse(null);
+        }
+        if (delimiter != null && delimiter.getText().equals("(")) {
+            return argumentOpening(owner, call).orElse(null);
+        }
+        Position start = argumentOpening(owner, call).orElse(null);
+        for (Expression candidate : call.getArguments()) {
+            if (candidate == argument) {
+                return start;
+            }
+            start = candidate.getEnd().orElse(null);
+        }
+        return null;
     }
 
     /** Removes initializer-prefix mirrors before a declaration type or name can print them. */
@@ -1670,34 +1686,21 @@ final class CommentUtils {
             return hasAnyLineOrBlockComment(base);
         }
         MethodCallExpr outermost = calls.get(calls.size() - 1);
-        if (!chainSourceRangeMayContainComments(base, outermost)) {
+        CompilationUnit unit = outermost.findCompilationUnit().orElse(null);
+        if (unit != null && unit.containsData(SOURCE_COMMENT_STARTS)
+                && unit.getData(SOURCE_COMMENT_STARTS).isEmpty()) {
+            // The unit index holds every source comment position, so an empty index proves
+            // that nothing can be attached anywhere in the chain, wherever normalization
+            // moved it. Node.findData only checks the node itself, so go via the unit.
             return false;
         }
         // The outermost call's subtree contains the base, every inner call and every selector
-        // name, and getAllContainedComments covers descendants' own and orphan comments, so one
-        // walk of it replaces re-walking each link's ever-growing prefix.
+        // name, and getAllContainedComments covers descendants' own and orphan comments plus
+        // comments attached across enclosing punctuation, so one walk of it replaces
+        // re-walking each link's ever-growing prefix. A source-position window is not sound
+        // here: a comment before an enclosing '(' can be attached inside the chain while
+        // sitting outside the chain's token span.
         return hasAnyLineOrBlockComment(outermost);
-    }
-
-    /**
-     * True when a source comment may sit immediately before the chain or anywhere inside its
-     * range. The window starts at the code token before the base because a leading comment
-     * attaches before the base's begin position, and ends past the code token after the chain
-     * because a trailing orphan comment of the chain may sit there.
-     */
-    private static boolean chainSourceRangeMayContainComments(Expression base, MethodCallExpr outermost) {
-        JavaToken first = base.getTokenRange().map(range -> range.getBegin()).orElse(null);
-        JavaToken last = outermost.getTokenRange().map(range -> range.getEnd()).orElse(null);
-        if (first == null || last == null) {
-            return true;
-        }
-        Position lower = previousCodeToken(first).flatMap(JavaToken::getRange).map(range -> range.end).orElse(null);
-        Position upper = nextCodeToken(last).flatMap(JavaToken::getRange)
-                .map(range -> new Position(range.end.line + 1, 1)).orElse(null);
-        if (lower == null || upper == null) {
-            return true;
-        }
-        return sourceGapMayContainComments(outermost, lower, upper);
     }
 
     /**

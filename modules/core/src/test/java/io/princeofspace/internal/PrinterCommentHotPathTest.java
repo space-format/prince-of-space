@@ -1,5 +1,10 @@
 package io.princeofspace.internal;
 
+import com.github.javaparser.StaticJavaParser;
+import com.github.javaparser.ast.comments.Comment;
+import com.github.javaparser.ast.expr.Expression;
+import com.github.javaparser.ast.expr.MethodCallExpr;
+import com.github.javaparser.ast.expr.NameExpr;
 import io.princeofspace.Formatter;
 import io.princeofspace.model.FormatterConfig;
 import org.junit.jupiter.api.Test;
@@ -282,6 +287,28 @@ class PrinterCommentHotPathTest {
                 """);
     }
 
+    @Test
+    void boundary_unavailableSourceIndexStillTakesAndDetachesComment() {
+        // Parsed without a compilation unit, so the source comment index is unavailable
+        // and every fast path must stay conservative.
+        MethodCallExpr call = (MethodCallExpr) StaticJavaParser.parseExpression("call(1, /* label */ 2)");
+        Comment comment = call.getAllContainedComments().get(0);
+        assertThat(comment.getRange()).isPresent();
+
+        assertThat(CommentUtils.takeExpressionBoundaryComments(call.getArgument(1))).containsExactly(comment);
+        assertThat(call.getAllContainedComments()).isEmpty();
+    }
+
+    @Test
+    void boundary_argumentWithoutRangeReturnsEmpty() {
+        MethodCallExpr call = new MethodCallExpr("call");
+        call.addArgument(new NameExpr("a"));
+        Expression argument = call.getArgument(0);
+        assertThat(argument.getBegin()).isEmpty();
+
+        assertThat(CommentUtils.takeExpressionBoundaryComments(argument)).isEmpty();
+    }
+
     // --- chainHasLineOrBlockComments: chain wrapping decisions ---
 
     @Test
@@ -406,7 +433,45 @@ class PrinterCommentHotPathTest {
     }
 
     @Test
-    void chain_longPlainChainFormatsAndIsIdempotent() {
+    void chain_longPlainChainReachesPredicateAndStaysInlineAtWideWidth() {
+        // At a width that fits the whole chain, mustWrapChain cannot short-circuit and
+        // chainHasLineOrBlockComments itself decides the inline layout.
+        Formatter wide = new Formatter(FormatterConfig.builder().lineLength(4000).build());
+        int links = 60;
+        StringBuilder src = new StringBuilder("class T {\n    Object m(B b) {\n        return b");
+        StringBuilder expected = new StringBuilder("class T {\n    Object m(B b) {\n        return b");
+        for (int i = 1; i <= links; i++) {
+            src.append("\n                .s").append(i).append("()");
+            expected.append(".s").append(i).append("()");
+        }
+        src.append(";\n    }\n}\n");
+        expected.append(";\n    }\n}\n");
+        String out = wide.format(src.toString());
+        assertThat(out).isEqualTo(expected.toString());
+        assertThat(wide.format(out)).isEqualTo(out);
+    }
+
+    @Test
+    void chain_longCommentedChainReachesPredicateAtWideWidth() {
+        // The comments are captured away from the chain subtree before printing, so the
+        // predicate runs at this width and still decides inline; every comment survives.
+        Formatter wide = new Formatter(FormatterConfig.builder().lineLength(4000).build());
+        int links = 20;
+        StringBuilder src = new StringBuilder("class T {\n    Object m(B b) {\n        return b");
+        StringBuilder expected = new StringBuilder("class T {\n    Object m(B b) {\n        return b");
+        for (int i = 1; i <= links; i++) {
+            src.append("\n                .s").append(i).append("(/* k").append(i).append(" */ x)");
+            expected.append(".s").append(i).append("(/* k").append(i).append(" */ x)");
+        }
+        src.append(";\n    }\n}\n");
+        expected.append(";\n    }\n}\n");
+        String out = wide.format(src.toString());
+        assertThat(out).isEqualTo(expected.toString());
+        assertThat(wide.format(out)).isEqualTo(out);
+    }
+
+    @Test
+    void chain_longPlainChainWrapsAtDefaultWidth() {
         int links = 120;
         StringBuilder src = new StringBuilder("class T {\n    Object m(B b) {\n        return b.s0()");
         for (int i = 1; i <= links; i++) {
@@ -421,19 +486,30 @@ class PrinterCommentHotPathTest {
     }
 
     @Test
-    void chain_longCommentedChainKeepsEveryComment() {
-        int links = 40;
-        StringBuilder src = new StringBuilder("class T {\n    Object m(B b) {\n        return b.s0()");
-        for (int i = 1; i <= links; i++) {
-            src.append("\n                /* k").append(i).append(" */ .s").append(i).append("()");
-        }
-        src.append(";\n    }\n}\n");
-        String out = formatter.format(src.toString());
-        for (int i = 1; i <= links; i++) {
-            assertThat(out).contains("/* k" + i + " */");
-            assertThat(out).contains(".s" + i + "()");
-        }
-        assertThat(formatter.format(out)).isEqualTo(out);
+    void chain_parenLeadingCommentAttachedInsideKeepsWrappedBaseLayout() {
+        // The multiline comment sits before the enclosing '(' but is attached inside the
+        // argument chain: a source-position window around the chain misses it, so the
+        // predicate must consult the attached tree and keep the base wrapped layout.
+        assertFormatsTo(
+                """
+                class T {
+                    Object m() {
+                        return new Box /* note
+                 */ (b.a().b());
+                    }
+                }
+                """,
+                """
+                class T {
+                    Object m() {
+                        return new Box(b
+                            .a()
+                            /* note
+                 */
+                            .b());
+                    }
+                }
+                """);
     }
 
     // --- hasLineOrBlockCommentPrintedBeforeNode: blank-line decisions ---
@@ -505,6 +581,59 @@ class PrinterCommentHotPathTest {
                         int a = 1;
                         // note
                         int b = 2;
+                    }
+                }
+                """);
+    }
+
+    @Test
+    void blankLine_beforeMultilineLeadingCommentIsSuppressed() {
+        assertFormatsTo(
+                """
+                class T {
+                    void m() {
+                        int a = 1;
+
+                        /* note
+                 */
+                        int b = 2;
+                    }
+                }
+                """,
+                """
+                class T {
+                    void m() {
+                        int a = 1;
+                        /* note
+                 */
+                        int b = 2;
+                    }
+                }
+                """);
+    }
+
+    @Test
+    void blankLine_beforeDescendantFirstLineCommentIsSuppressed() {
+        // The comment attaches to a descendant of the statement and starts on the
+        // statement's first line, so only the contained-comment walk can decide this.
+        assertFormatsTo(
+                """
+                class T {
+                    void m() {
+                        int a = 1;
+
+                        Object o = new Foo() { /* c */ void f() {} };
+                    }
+                }
+                """,
+                """
+                class T {
+                    void m() {
+                        int a = 1;
+                        Object o = new Foo() {
+                            /* c */
+                            void f() {}
+                        };
                     }
                 }
                 """);
