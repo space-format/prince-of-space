@@ -165,7 +165,7 @@ requirements. Review documentation for correctness, not stylistic rewrites.
     code_guidelines: {
       enabled: true,
       filePatterns: [
-        ".claude/CLAUDE.md",
+        "AGENTS.md",
         "docs/contributing.md",
         "docs/architecture.md",
         "docs/canonical-formatting-rules.md",
