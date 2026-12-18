@@ -1,11 +1,4 @@
----
-description: Prince of Space project context — build, docs, and coding rules for AI agents
-alwaysApply: true
----
-
-# Prince of Space — Cursor AI Agent Instructions
-
-This mirrors `.claude/CLAUDE.md` for Cursor. Project-specific automation also lives under `.cursor/` (rules, optional hooks).
+# Prince of Space - AI Agent Instructions
 
 ## What is this project?
 
@@ -39,7 +32,7 @@ Always run `:core:test` after any change to `modules/core/`. A clean `./gradlew 
 ## Version control and showroom goldens
 
 - Whenever you create **new tracked files** (sources, tests, `examples/` goldens, IDE plugin files, `package-lock.json`, and so on), **stage them explicitly** with `git add` and confirm `git status` is clean for intended changes before committing. Do not leave new files untracked.
-- Showroom inputs are **`examples/inputs/<level>/FormatterShowcase.java` only**. After editing any of those files, refresh goldens with: `REGENERATE_SHOWROOM=true ./gradlew :core:test --tests RegenerateShowroomGoldens`. See `docs/showroom-scenarios.md`.
+- Showroom inputs are **`examples/inputs/<level>/FormatterShowcase.java` only**. After editing any of those files, refresh goldens with: `REGENERATE_SHOWROOM=true ./gradlew :core:test --tests RegenerateShowroomGoldens`. Then re-generate the comparison viewer: `python3 scripts/generate-compare.py`. See `docs/showroom-scenarios.md`.
 
 ## Key rules (detail in `docs/architecture.md`)
 
@@ -48,7 +41,7 @@ Always run `:core:test` after any change to `modules/core/`. A clean `./gradlew 
 - Tests for package-private classes live in the same package as the class (`src/test/java/io/princeofspace/internal/`).
 - Every test touching `Formatter` must assert idempotency: `format(format(x)) == format(x)`.
 - For any formatter behavior change or bugfix, treat `docs/canonical-formatting-rules.md` as the canonical contract. If behavior changes intentionally, update that document in the same PR.
-- **Keep rules and documentation aligned (formatter output changes):** In the same PR, update (1) `docs/canonical-formatting-rules.md` for any intentional normative (Rule 1–10) change, (2) `docs/formatting-rules.md` if user-facing explanations or examples should change, (3) `docs/technical-decision-register.md` for policy or new/removed public knobs, (4) tests and showroom goldens as needed. The canonical file wins if other prose conflicts. You may reference rules in code comments (for example `R3: …`) but those references must stay accurate.
+- **Keep rules and documentation aligned:** For any change to **output shape**, update in the same PR: `docs/canonical-formatting-rules.md` (normative Rule 1–10), `docs/formatting-rules.md` if the user-facing story or examples need to change, and `docs/technical-decision-register.md` for policy or public-knob decisions. Keep tests and showroom goldens in sync. The canonical file wins if other docs disagree. Code comments may cite rules (e.g. `R3: …`) but must stay accurate.
 - Never use dynamic dependency versions (for example `latest.release`, version ranges, or `+`).
 - Declare dependency coordinates and versions in `gradle/libs.versions.toml`; Gradle build scripts should reference `libs.*` entries rather than hardcoding module/version strings.
 - Keep each section in `gradle/libs.versions.toml` alphabetically ordered by key.
