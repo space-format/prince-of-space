@@ -94,9 +94,11 @@ public class FormatterShowcase implements Comparable<FormatterShowcase>, java.io
     public String categorize(int value) {
         if (value < 0) return "negative";
         else if (value == 0) return "zero";
-        else if (value < 10) return "small";
+        else // Group positive single-digit values together.
+        if (value < 10) return "small";
         else if (value < 100) return "medium";
-        else return "large";
+        else // The remaining values have at least three digits.
+            return "large";
     }
 
     // Scenario 11: Nested generics and long method calls
@@ -115,6 +117,7 @@ public class FormatterShowcase implements Comparable<FormatterShowcase>, java.io
 
     // Scenario 13: Annotation placement
     @Override @SuppressWarnings("unchecked")
+    /** Compares showcases by their legacy field. */
     public int compareTo(FormatterShowcase other) {
         return this.legacyField.compareTo(other.legacyField);
     }
@@ -606,7 +609,8 @@ public class FormatterShowcase implements Comparable<FormatterShowcase>, java.io
         switch (scenario65StatusCode) {
             case 100: // Continue
                 return 1;
-            case 200:
+            case 200: // OK
+            case 204: // No Content
                 return 2;
             case 404:
                 return 4;

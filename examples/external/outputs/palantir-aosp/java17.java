@@ -160,9 +160,11 @@ public class FormatterShowcase
     public String categorize(int value) {
         if (value < 0) return "negative";
         else if (value == 0) return "zero";
-        else if (value < 10) return "small";
+        else // Group positive single-digit values together.
+        if (value < 10) return "small";
         else if (value < 100) return "medium";
-        else return "large";
+        else // The remaining values have at least three digits.
+        return "large";
     }
 
     // Scenario 11: Nested generics and long method calls
@@ -192,6 +194,7 @@ public class FormatterShowcase
 
     @Override
     @SuppressWarnings("unchecked")
+    /** Compares showcases by their legacy field. */
     public int compareTo(FormatterShowcase other) {
         return this.legacyField.compareTo(other.legacyField);
     }
@@ -1010,7 +1013,8 @@ public class FormatterShowcase
         switch (scenario65StatusCode) {
             case 100:
                 return 1;
-            case 200:
+            case 200: // OK
+            case 204: // No Content
                 return 2;
             case 404:
                 return 4;
@@ -1411,6 +1415,17 @@ public class FormatterShowcase
             "gamma", "delta" // third
         };
         return separators;
+    }
+
+    // Scenario 87: Trailing comments on nested method-chain receivers
+    public String scenario87ReceiverComments(String input) {
+        return String //
+                .valueOf(input)
+                .concat(
+                        String // retain the suffix
+                                .valueOf("!")
+                                .trim())
+                .trim();
     }
 
     // Scenario 88: Blank lines in block comments after quoted comment markers
