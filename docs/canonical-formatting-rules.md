@@ -117,6 +117,8 @@ For wrapped argument/parameter-like lists:
 - Preserve blank lines inside text blocks, including those beside literal braces.
 - Outside text blocks, collapse multiple blank lines to at most one.
 - Outside text blocks, remove blank lines immediately after an opening brace or before a closing brace.
+- Between two consecutive fields, print one blank line if the source has a blank line before the second field or its leading comments, otherwise none. Print it above those comments (TDR-038).
+- Separate all other adjacent members of a type body with exactly one blank line, whatever the source has.
 
 ### Rule 10: Comments and annotation safety
 
