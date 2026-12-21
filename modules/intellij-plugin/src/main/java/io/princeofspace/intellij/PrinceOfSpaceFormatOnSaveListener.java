@@ -1,12 +1,13 @@
 package io.princeofspace.intellij;
 
+import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.fileEditor.FileDocumentManager;
 import com.intellij.openapi.fileEditor.FileDocumentManagerListener;
+import com.intellij.openapi.progress.ProcessCanceledException;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.project.ProjectLocator;
 import com.intellij.openapi.vfs.VirtualFile;
-import com.intellij.psi.PsiDocumentManager;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiJavaFile;
 import com.intellij.psi.PsiManager;
@@ -19,6 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@link PrinceOfSpaceProjectSettings#isFormatOnSave()} is enabled for that project.
  */
 public final class PrinceOfSpaceFormatOnSaveListener implements FileDocumentManagerListener {
+    private static final Logger LOG = Logger.getInstance(PrinceOfSpaceFormatOnSaveListener.class);
 
     /**
      * Documents currently being formatted. Keyed by {@link Document} identity so the guard catches
@@ -45,13 +47,14 @@ public final class PrinceOfSpaceFormatOnSaveListener implements FileDocumentMana
             if (!PrinceOfSpaceProjectSettings.getInstance(project).isFormatOnSave()) {
                 return;
             }
-            PsiFile psiFile = PsiManager.getInstance(project).findFile(vf);
-            if (!(psiFile instanceof PsiJavaFile javaFile)) {
-                return;
+            try {
+                PsiFile psiFile = PsiManager.getInstance(project).findFile(vf);
+                if (psiFile instanceof PsiJavaFile javaFile) {
+                    PrinceFormatRunner.formatOnSave(project, javaFile, document);
+                }
+            } catch (ProcessCanceledException ex) {
+                LOG.warn("Prince of Space skipped formatting on save for " + vf.getPath() + ": cancelled");
             }
-            // Commit PSI to match editor; then format (may replace document text).
-            PsiDocumentManager.getInstance(project).commitDocument(document);
-            PrinceFormatRunner.format(project, javaFile, document, false);
         } finally {
             IN_PROGRESS.remove(document);
         }
