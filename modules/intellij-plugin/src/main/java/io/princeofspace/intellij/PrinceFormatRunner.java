@@ -22,7 +22,6 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 
 /** Shared formatting logic for the manual action and format-on-save. */
@@ -31,33 +30,26 @@ public final class PrinceFormatRunner {
     private static final Logger LOG = Logger.getInstance(PrinceFormatRunner.class);
     private static final Duration SAVE_TIMEOUT = Duration.ofSeconds(1);
     private static final PrinceFormattingWork WORK = new PrinceFormattingWork(AppExecutorUtil.getAppExecutorService());
-    private static final AtomicBoolean MANUAL_PENDING = new AtomicBoolean();
 
     private PrinceFormatRunner() {}
 
     static void formatManually(Project project, PsiJavaFile javaFile, Document document) {
-        if (project.isDisposed() || !MANUAL_PENDING.compareAndSet(false, true)) {
+        if (project.isDisposed()) {
+            return;
+        }
+        Snapshot snapshot = snapshot(project, javaFile, document);
+        var job = WORK.trySubmit(snapshot::format);
+        if (job == null) {
+            LOG.warn("Prince of Space skipped manual formatting for " + snapshot.path() + ": formatter busy");
             return;
         }
         boolean queued = false;
         try {
-            Snapshot snapshot = snapshot(project, javaFile, document);
-            var job = WORK.trySubmit(snapshot::format);
-            if (job == null) {
-                LOG.warn("Prince of Space skipped manual formatting for " + snapshot.path() + ": formatter busy");
-                return;
-            }
-            try {
-                new ManualTask(project, document, snapshot, job).queue();
-                queued = true;
-            } finally {
-                if (!queued) {
-                    job.cancel(true);
-                }
-            }
+            new ManualTask(project, document, snapshot, job).queue();
+            queued = true;
         } finally {
             if (!queued) {
-                MANUAL_PENDING.set(false);
+                job.cancel(true);
             }
         }
     }
@@ -184,7 +176,6 @@ public final class PrinceFormatRunner {
         @Override
         public void onFinished() {
             job.cancel(true);
-            MANUAL_PENDING.set(false);
         }
 
         private boolean mayApply() {
