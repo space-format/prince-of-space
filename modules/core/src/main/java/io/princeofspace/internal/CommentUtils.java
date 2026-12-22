@@ -474,9 +474,9 @@ final class CommentUtils {
      * node it formats, and every detached clone it prints, carries positions parsed
      * from the pass's unit, and the pass controls the timeline between indexing and
      * printing, so its inventory answers without re-deriving it per pair. Outside a
-     * pass nothing establishes that a unit's snapshot still matches its tree — nodes
-     * and comments can move between units or appear after indexing — so the pair keeps
-     * the legacy parent scan and no inventory is consulted.
+     * pass nothing establishes that a unit's snapshot still matches its tree - nodes
+     * and comments can move between units or appear after indexing - so the pair keeps
+     * the parent-subtree scan and no inventory is consulted.
      */
     private static boolean scopedGapMayContainComments(Position start, Position end) {
         CompilationUnit scoped = PRINT_SCOPE_UNIT.get();
@@ -1284,6 +1284,7 @@ final class CommentUtils {
     }
 
     /** Returns true when there is a comment between two sibling nodes by range. */
+    @SuppressWarnings({IDENTITY_COMPARISON, PMD_IDENTITY_COMPARISON})
     static boolean hasCommentBetweenNodes(Node previous, Node current) {
         if (previous.getRange().isEmpty() || current.getRange().isEmpty()) {
             return false;
@@ -1308,7 +1309,7 @@ final class CommentUtils {
                 }
                 if (!tokensAdjacent(prior, next)) {
                     // A failed adjacency check leaves the span between the neighbors
-                    // unproven — a token missing from the stream, or absent, shifted or
+                    // unproven - a token missing from the stream, or absent, shifted or
                     // overlapping coordinates; only the parent scan can judge such a gap.
                     spansContinuous = false;
                 }
@@ -1318,18 +1319,18 @@ final class CommentUtils {
                 // forward relink that skips a token breaks the match here; the mismatch is
                 // recorded and the positive scan continues.
                 var back = next.getPreviousToken();
-                if (back.isEmpty() || back.orElseThrow() != prior) { // NOPMD CompareObjectsWithEquals — identity is the proof
+                if (back.isEmpty() || back.orElseThrow() != prior) {
                     reciprocal = false;
                 }
                 if (!nextBegin.isBefore(end)) {
                     // First token at or past current's declared begin: the walk stops on
-                    // the baseline's coordinate rule. The stop comes before any comment
+                    // the parent scan's coordinate rule. The stop comes before any comment
                     // check, because the parent scan excludes a comment at or beyond the
                     // boundary, so a token-only comment there must not become a positive.
                     // Exact coordinate plus identity, recorded once, authorize the covered
                     // negative below.
                     landedExact = currentBegin.isPresent()
-                            && next == currentBegin.orElseThrow() // NOPMD CompareObjectsWithEquals — identity is the proof
+                            && next == currentBegin.orElseThrow()
                             && nextBegin.equals(end);
                     break;
                 }
@@ -1339,7 +1340,7 @@ final class CommentUtils {
                 prior = next;
                 token = next.getNextToken();
             }
-            // The covered negative requires the legacy walk to have reached current's
+            // The covered negative requires the token walk to have reached current's
             // declared begin exactly: the landing token must be current's actual begin
             // token (identity) at exactly the declared begin coordinate, never a token
             // past it. Identity authorizes the negative, it never stops the scan.
@@ -1347,14 +1348,14 @@ final class CommentUtils {
             // Continuity: every visited token's previous link must be the token the walk
             // came from, and every visited token must start exactly one character after
             // the token before it, or on the next line when that token is the line
-            // terminator — so the walked links agree in both directions and a token
+            // terminator - so the walked links agree in both directions and a token
             // removed through the public deleteToken API leaves a span hole that is
             // caught here. The indexed source-comment inventory rules out an AST-only
             // positive: a same-span public replaceToken leaves no hole, so only the
             // parsed comment positions can tell whether a comment still claims this gap;
-            // where the inventory is absent the pair keeps the legacy parent scan.
-            // Anything unproven — synthetic nodes without token data, a copied range,
-            // missing or shifted token positions, a stream that ends before current —
+            // where the inventory is absent the pair keeps the parent-subtree scan.
+            // Anything unproven - synthetic nodes without token data, a copied range,
+            // missing or shifted token positions, a stream that ends before current -
             // falls through to the parent-subtree scan below.
             if (landedExact && reciprocal && spansContinuous
                     && endTokenRange.isPresent()
@@ -1383,8 +1384,8 @@ final class CommentUtils {
      * True when {@code b} directly follows {@code a} in the source: it starts exactly one
      * character after {@code a} ends on the same line, or starts the next line at column 1
      * when {@code a} is the line terminator. Anything else leaves the span between them
-     * unproven — a token missing between them, for example one removed through the public
-     * {@code deleteToken} API, or absent, shifted or overlapping coordinates — and only
+     * unproven - a token missing between them, for example one removed through the public
+     * {@code deleteToken} API, or absent, shifted or overlapping coordinates - and only
      * the parent scan can judge it.
      */
     private static boolean tokensAdjacent(JavaToken a, JavaToken b) {

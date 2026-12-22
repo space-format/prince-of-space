@@ -235,7 +235,7 @@ class CommentUtilsTest {
         JavaToken rightNeighbor = commentToken.getNextToken().orElseThrow();
         JavaToken leftNeighbor = commentToken.getPreviousToken().orElseThrow();
         var field = JavaToken.class.getDeclaredField("nextToken");
-        field.setAccessible(true); // NOPMD AvoidAccessibilityAlteration — simulates a corrupted token stream
+        field.setAccessible(true); // NOPMD AvoidAccessibilityAlteration - simulates a corrupted token stream
         field.set(leftNeighbor, rightNeighbor);
 
         assertInIndexedScope(unitFor(block), first, second, true);
@@ -262,7 +262,7 @@ class CommentUtilsTest {
     void hasCommentBetweenNodes_keepsScanningPastShiftedBeginTokenIdentity() {
         // A shifted node boundary makes the begin token sit before the declared begin:
         // identity must not stop the walk there, or a token-only comment between the two
-        // positions escapes the positive scan the baseline performs. The comment's AST
+        // positions escapes the token walk's positive scan. The comment's AST
         // node is detached so only the token stream can find it.
         BlockStmt block = StaticJavaParser.parseBlock("{ int a = 1; int /* gap */ b = 2; }");
         Statement first = block.getStatement(0);
@@ -293,7 +293,7 @@ class CommentUtilsTest {
     @Test
     void hasCommentBetweenNodes_rejectsCommentTokenAtOrPastDeclaredBegin() {
         // A token-only comment sitting at or beyond current's declared begin is excluded
-        // by the baseline parent scan, so the walk must stop at the boundary coordinate
+        // by the parent-subtree scan, so the walk must stop at the boundary coordinate
         // instead of accepting it as a positive; the negative stays unauthorized because
         // the landing token is not current's begin.
         BlockStmt block = StaticJavaParser.parseBlock("{ int a = 1; /* gap */ int b = 2; }");
@@ -328,7 +328,7 @@ class CommentUtilsTest {
     void hasCommentBetweenNodes_rejectsStaleIndexedDestinationOutsidePrintScope() {
         // A destination indexed before an AST-only orphan is added keeps an empty
         // snapshot: outside the printing pass nothing establishes that the snapshot
-        // still matches the tree, so the pair must keep the legacy parent scan, which
+        // still matches the tree, so the pair must keep the parent-subtree scan, which
         // finds the comment in the gap.
         CompilationUnit source = StaticJavaParser.parse(
                 "class A { void m() { int a = 1; int b = 2; } }");
@@ -438,7 +438,7 @@ class CommentUtilsTest {
         Statement second = parent.getStatement(1);
         JavaToken gapToken = first.getTokenRange().orElseThrow().getEnd().getNextToken().orElseThrow();
         var field = JavaToken.class.getDeclaredField("previousToken");
-        field.setAccessible(true); // NOPMD AvoidAccessibilityAlteration — simulates a corrupted token stream
+        field.setAccessible(true); // NOPMD AvoidAccessibilityAlteration - simulates a corrupted token stream
         field.set(gapToken, second.getTokenRange().orElseThrow().getEnd());
 
         assertShortcutDenied(unit, parent, first, second);
