@@ -15,8 +15,8 @@ once. Releases never publish both groups.
 1. Before transferring the repository, publish the final patch under
    `io.github.agustafson.princeofspace`.
 2. Transfer the repository to the organization, then merge the single-group
-   migration change. It updates the Gradle `group`, publication metadata, release
-   workflow, and checks to `io.github.space-format.prince-of-space`. Keep Java
+   migration change. It updates the Gradle `group`, publication metadata, and
+   release workflow to `io.github.space-format.prince-of-space`. Keep Java
    packages under `io.princeofspace.*` unchanged.
 3. Verify the new namespace in Sonatype Central, then publish the first release
    under the new group only. Do not publish until the migration change is merged
@@ -206,7 +206,7 @@ The workflow will:
 6. Poll until the bundle is **VALIDATED** (checksums, signatures, POM requirements)
 7. Publish the deployment (artifacts available on Maven Central within ~15 minutes)
 8. Push a `vX.Y.Z` git tag, create a GitHub Release using Nyx-generated release notes, and attach those three files
-9. Commit Nyx-generated `CHANGELOG.md` updates, bump `gradle.properties` `version=` to the next patch `-SNAPSHOT`, set **`readmeMavenCoordinatesVersion=`** to the version just shipped to Central, run `syncReadmeVersions`, and push (best-effort; warns on branch protection)
+9. Commit Nyx-generated `CHANGELOG.md` updates, bump `gradle.properties` `version=` to the next patch `-SNAPSHOT`, set **`readmeMavenCoordinatesGroup=`** to the configured project group and **`readmeMavenCoordinatesVersion=`** to the version just shipped to Central, run `syncReadmeVersions`, and push (best-effort; warns on branch protection)
 
 Publishing the IntelliJ plugin to the **JetBrains Marketplace** and the VS Code extension to the **Visual Studio Marketplace** / Open VSX is still **manual** unless you add separate publishing steps and credentials.
 
@@ -229,9 +229,10 @@ patch SNAPSHOT (e.g. after shipping `v0.1.0`, main gets `version=0.1.1-SNAPSHOT`
 **one `chore:` commit per release** — predictable churn. It does **not** drive CI
 inference; **Nyx + tags + conventional commits** do.
 
-The **`readmeMavenCoordinatesVersion=`** line tracks the **last version published to Maven Central**
-and feeds **`syncReadmeVersions`** so `README.md` Quick Start stays copy-pastable for integrators
-(the workflow sets it to the release version when bumping the SNAPSHOT line).
+The **`readmeMavenCoordinatesGroup=`** and **`readmeMavenCoordinatesVersion=`** lines track the
+**group and version of the last Maven Central release**. `syncReadmeVersions` uses both to keep
+`README.md` Quick Start copy-pastable. During the migration, the group remains the old group until
+the first new-GAV release; the release workflow then sets it from the configured project group.
 
 If `git push` for that commit fails (e.g. branch protection), allow the GitHub Actions app
 to push to `main` or adjust protection rules.

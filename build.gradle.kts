@@ -176,10 +176,12 @@ tasks.register("assembleWithDocs") {
 tasks.register("syncReadmeVersions") {
     group = "documentation"
     description =
-        "Rewrite README and docs/older-releases.md Maven/Gradle coordinates to match readmeMavenCoordinatesVersion in gradle.properties (latest Central release copy-paste)."
+        "Rewrite README and docs/older-releases.md Maven/Gradle coordinates from the latest published group and version in gradle.properties."
     val readmeFile = File(rootProject.rootDir, "README.md")
     val olderReleasesFile = File(rootProject.rootDir, "docs/older-releases.md")
     // Snapshot at configuration time so doLast does not capture Project (configuration cache).
+    val readmeCoordsGroup =
+        providers.gradleProperty("readmeMavenCoordinatesGroup").orElse("io.github.agustafson.princeofspace")
     val readmeCoordsVersion =
         providers.gradleProperty("readmeMavenCoordinatesVersion").orElse(version.toString())
     onlyIf {
@@ -188,18 +190,32 @@ tasks.register("syncReadmeVersions") {
         !ci || allowInCi
     }
     doLast {
+        val group = readmeCoordsGroup.get()
         val v = readmeCoordsVersion.get()
         fun rewrite(text: String): String {
             var result = text
-            val coord =
-                Regex("(io\\.github\\.agustafson\\.princeofspace:prince-of-space-[a-z-]+:)([^\\s`\"]+)")
-            result = coord.replace(result) { mr -> "${mr.groupValues[1]}$v" }
+            // Keep the transfer notice intact; only published coordinates and their display labels follow this property.
+            val migratedGroups =
+                listOf("io.github.agustafson.princeofspace", "io.github.space-format.prince-of-space")
+            val groupPattern = "(?:${migratedGroups.joinToString("|") { Regex.escape(it) }})"
+            val coordinate = Regex("($groupPattern)(:prince-of-space-[a-z-]+:)([^\\s`\"]+)")
+            result = coordinate.replace(result) { mr -> "${group}${mr.groupValues[2]}$v" }
             val mavenXmlCoord =
                 Regex(
-                    "(<groupId>io\\.github\\.agustafson\\.princeofspace</groupId>\\s*<artifactId>prince-of-space-[a-z-]+</artifactId>\\s*<version>)([^<]+)(</version>)",
+                    "(<groupId>)$groupPattern(</groupId>\\s*<artifactId>prince-of-space-[a-z-]+</artifactId>\\s*<version>)([^<]+)(</version>)",
                     setOf(RegexOption.MULTILINE),
                 )
-            result = mavenXmlCoord.replace(result) { mr -> "${mr.groupValues[1]}$v${mr.groupValues[3]}" }
+            result = mavenXmlCoord.replace(result) { mr -> "${mr.groupValues[1]}$group${mr.groupValues[2]}$v${mr.groupValues[4]}" }
+            val groupUrl =
+                Regex(
+                    "(https://(?:img\\.shields\\.io/maven-central/v|central\\.sonatype\\.com/(?:artifact|namespace))/)$groupPattern(?=/|\\)|[?#\\s])",
+                )
+            result = groupUrl.replace(result) { mr -> "${mr.groupValues[1]}$group" }
+            val namespaceGroupLabel =
+                Regex("(\\[`)$groupPattern(`\\]\\(https://central\\.sonatype\\.com/namespace/)")
+            result = namespaceGroupLabel.replace(result) { mr -> "${mr.groupValues[1]}$group${mr.groupValues[2]}" }
+            val artifactGroupLabel = Regex("(Group ID: \\*\\*`)$groupPattern(`\\*\\*\\.)")
+            result = artifactGroupLabel.replace(result) { mr -> "${mr.groupValues[1]}$group${mr.groupValues[2]}" }
             // Native Spotless DSL examples don't carry a groupId/artifactId, so they need their own patterns.
             val princeOfSpaceGradleDsl = Regex("(princeOfSpace\\(\")([^\"]+)(\"\\))")
             result = princeOfSpaceGradleDsl.replace(result) { mr -> "${mr.groupValues[1]}$v${mr.groupValues[3]}" }
