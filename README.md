@@ -4,11 +4,11 @@
 
 <img src="docs/images/prince-of-space.jpg" alt="Prince of Space" align="right" width="140">
 
-[![Maven Central](https://img.shields.io/maven-central/v/io.github.agustafson.princeofspace/prince-of-space-core.svg?label=Maven%20Central)](https://central.sonatype.com/artifact/io.github.agustafson.princeofspace/prince-of-space-core)
+[![Maven Central](https://img.shields.io/maven-central/v/io.github.space-format.prince-of-space/prince-of-space-core.svg?label=Maven%20Central)](https://central.sonatype.com/artifact/io.github.space-format.prince-of-space/prince-of-space-core)
 [![CI](https://github.com/space-format/prince-of-space/actions/workflows/ci.yml/badge.svg)](https://github.com/space-format/prince-of-space/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-A simple, configurable Java code formatter which produces well-arranged code. ([`io.github.agustafson.princeofspace`](https://central.sonatype.com/namespace/io.github.agustafson.princeofspace)).
+A simple, configurable Java code formatter which produces well-arranged code. ([`io.github.space-format.prince-of-space`](https://central.sonatype.com/namespace/io.github.space-format.prince-of-space)).
 
 > *Named after the hilariously bad 1959 Japanese sci-fi film featured in [Mystery Science Theater 3000](https://www.imdb.com/title/tt0094517/) — specifically [Season 8, Episode 16](https://mst3k.fandom.com/wiki/MST3K_816_-_Prince_of_Space).
 
@@ -52,7 +52,7 @@ Numeric and enum defaults match the public `FormatterConfig.DEFAULT_*` constants
 
 ```kotlin
 dependencies {
-    implementation("io.github.agustafson.princeofspace:prince-of-space-core:2.4.1")
+    implementation("io.github.space-format.prince-of-space:prince-of-space-core:2.4.2")
 }
 ```
 
@@ -68,9 +68,9 @@ String formatted = formatter.format(sourceCode);
 
 ```xml
 <dependency>
-    <groupId>io.github.agustafson.princeofspace</groupId>
+    <groupId>io.github.space-format.prince-of-space</groupId>
     <artifactId>prince-of-space-core</artifactId>
-    <version>2.4.1</version>
+    <version>2.4.2</version>
 </dependency>
 ```
 
@@ -82,7 +82,7 @@ As of [Spotless Gradle plugin 8.9.0](https://github.com/diffplug/spotless/releas
 spotless {
     java {
         target("src/**/*.java")
-        princeOfSpace("2.4.1") {
+        princeOfSpace("2.4.2") {
             indentSize(4)
             lineLength(120)
             // wrapStyle("balanced"), closingParenOnNewLine(true), trailingCommas(false), javaLanguageLevel(17) also available
@@ -105,7 +105,7 @@ As of [Spotless Maven plugin 3.9.0](https://github.com/diffplug/spotless/release
   <configuration>
     <java>
       <princeOfSpace>
-        <version>2.4.1</version>
+        <version>2.4.2</version>
       </princeOfSpace>
     </java>
   </configuration>
@@ -184,14 +184,14 @@ if (result instanceof FormatResult.Success success) {
 
 ## Artifacts (Maven Central)
 
-Group ID: **`io.github.agustafson.princeofspace`**. Published versions appear on [Maven Central](https://central.sonatype.com/namespace/io.github.agustafson.princeofspace). Quick Start coordinates are synced from **`readmeMavenCoordinatesGroup`** and **`readmeMavenCoordinatesVersion`** in `gradle.properties` (the latest Central release; run `./gradlew syncReadmeVersions` after changing them). Development builds use `group=` and `version=` in the same file and do not appear in README snippets.
+Group ID: **`io.github.space-format.prince-of-space`**. Published versions appear on [Maven Central](https://central.sonatype.com/namespace/io.github.space-format.prince-of-space). Quick Start coordinates are synced from **`readmeMavenCoordinatesGroup`** and **`readmeMavenCoordinatesVersion`** in `gradle.properties` (the latest Central release; run `./gradlew syncReadmeVersions` after changing them). Development builds use `group=` and `version=` in the same file and do not appear in README snippets.
 
 | Artifact | Coordinate | When to use |
 |----------|------------|-------------|
-| `prince-of-space-core` | `io.github.agustafson.princeofspace:prince-of-space-core:2.4.1` | Default — small footprint; JavaParser + SLF4J as normal transitives |
-| `prince-of-space-bundled` | `io.github.agustafson.princeofspace:prince-of-space-bundled:2.4.1` | Single fat JAR, dependencies relocated — no classpath clashes |
-| `prince-of-space-spotless` | `io.github.agustafson.princeofspace:prince-of-space-spotless:2.4.1` | Spotless `FormatterStep` (`PrinceOfSpaceStep`) for **Gradle only** — for Spotless Gradle plugin versions older than 8.9.0, or programmatic `FormatterConfig` composition; see [docs/older-releases.md](docs/older-releases.md). Not usable from Maven POM configuration. |
-| `prince-of-space-cli` | `io.github.agustafson.princeofspace:prince-of-space-cli:2.4.1` | Self-contained CLI jar (`java -jar ... --stdin`); used by the `nativeCmd` fallback for Spotless Maven plugin versions older than 3.9.0 (see [docs/older-releases.md](docs/older-releases.md)). Same artifact is also attached to [GitHub Releases](https://github.com/space-format/prince-of-space/releases) |
+| `prince-of-space-core` | `io.github.space-format.prince-of-space:prince-of-space-core:2.4.2` | Default — small footprint; JavaParser + SLF4J as normal transitives |
+| `prince-of-space-bundled` | `io.github.space-format.prince-of-space:prince-of-space-bundled:2.4.2` | Single fat JAR, dependencies relocated — no classpath clashes |
+| `prince-of-space-spotless` | `io.github.space-format.prince-of-space:prince-of-space-spotless:2.4.2` | Spotless `FormatterStep` (`PrinceOfSpaceStep`) for **Gradle only** — for Spotless Gradle plugin versions older than 8.9.0, or programmatic `FormatterConfig` composition; see [docs/older-releases.md](docs/older-releases.md). Not usable from Maven POM configuration. |
+| `prince-of-space-cli` | `io.github.space-format.prince-of-space:prince-of-space-cli:2.4.2` | Self-contained CLI jar (`java -jar ... --stdin`); used by the `nativeCmd` fallback for Spotless Maven plugin versions older than 3.9.0 (see [docs/older-releases.md](docs/older-releases.md)). Same artifact is also attached to [GitHub Releases](https://github.com/space-format/prince-of-space/releases) |
 
 ## Examples
 
