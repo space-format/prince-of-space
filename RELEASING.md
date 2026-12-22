@@ -15,8 +15,8 @@ once. Releases never publish both groups.
 1. Before transferring the repository, publish the final patch under
    `io.github.agustafson.princeofspace`.
 2. Transfer the repository to the organization, then merge the single-group
-   migration change. It updates the Gradle `group`, publication metadata, release
-   workflow, and checks to `io.github.space-format.prince-of-space`. Keep Java
+   migration change. It updates the Gradle `group`, publication metadata, and
+   release workflow to `io.github.space-format.prince-of-space`. Keep Java
    packages under `io.princeofspace.*` unchanged.
 3. Verify the new namespace in Sonatype Central, then publish the first release
    under the new group only. Do not publish until the migration change is merged
