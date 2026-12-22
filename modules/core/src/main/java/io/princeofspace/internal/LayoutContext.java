@@ -56,6 +56,17 @@ record LayoutContext(FormatterConfig fmt, SourcePrinter printer, PrincePrettyPri
         return printer.getCursor().column;
     }
 
+    /**
+     * Returns the column the next printed character lands on. Right after a line break
+     * {@link #column()} reads 0 while the block indent is still lazy, and inside a wrapped
+     * {@code (...)} scope {@link #printCont()} prints nothing, so a width test made there must
+     * materialize the pending indent first (R4).
+     */
+    int columnAfterIndent() {
+        printer.print("");
+        return column();
+    }
+
     // ── indentation ───────────────────────────────────────────────────────────
 
     /** Increases indentation level by one unit. */

@@ -444,7 +444,8 @@ final class CommentUtils {
         return takeCommentsBetween(root, start, end, CommentUtils::isLineOrBlock);
     }
 
-    private static List<Comment> takeCommentsBetween(Node root, Position start, Position end,
+    /** Comments after {@code start} and before {@code end} that belong to {@code root}; detaches nothing. */
+    private static List<Comment> commentsBetween(Node root, Position start, Position end,
             Predicate<Comment> include) {
         if (!sourceGapMayContainComments(root, start, end)) {
             return List.of();
@@ -457,6 +458,12 @@ final class CommentUtils {
                 || !comment.getBegin().orElseThrow().isAfter(start)
                 || !comment.getEnd().orElseThrow().isBefore(end));
         comments.sort(Comparator.comparing(comment -> comment.getBegin().orElseThrow()));
+        return comments;
+    }
+
+    private static List<Comment> takeCommentsBetween(Node root, Position start, Position end,
+            Predicate<Comment> include) {
+        List<Comment> comments = commentsBetween(root, start, end, include);
         for (Comment comment : comments) {
             removeMirroredCommentOwners(root, comment);
         }
@@ -1167,6 +1174,50 @@ final class CommentUtils {
             }
         }
         return false;
+    }
+
+    /** Returns true for the statement kinds whose visit prints a semicolon suffix. */
+    static boolean isSemicolonSuffixStatement(Node node) {
+        return node instanceof ExpressionStmt || node instanceof ReturnStmt || node instanceof ThrowStmt
+                || node instanceof ExplicitConstructorInvocationStmt;
+    }
+
+    /**
+     * Returns true when {@code trailing}, the comments after {@code node}'s semicolon, print before
+     * the statement instead of after it: not a switch arrow's statement, nothing else to print
+     * inside it, and no block comment among them.
+     */
+    static boolean printsSemicolonSuffixBeforeStatement(Node node, List<Comment> trailing) {
+        boolean arrow = node.getParentNode().filter(SwitchEntry.class::isInstance)
+                .map(SwitchEntry.class::cast)
+                .map(entry -> entry.getType() != SwitchEntry.Type.STATEMENT_GROUP)
+                .orElse(false);
+        return !arrow && !hasCommentInside(node) && trailing.stream().noneMatch(BlockComment.class::isInstance);
+    }
+
+    /**
+     * Returns true when a block statement's own trailing line comments will print above it
+     * ({@link #printsSemicolonSuffixBeforeStatement}). Re-parsed, they lead the statement and the
+     * blank-line rule already drops the blank before it, so dropping it now saves a pass (#189).
+     */
+    static boolean printsTrailingLineCommentBeforeStatement(Statement statement) {
+        if (!isSemicolonSuffixStatement(statement)) {
+            return false;
+        }
+        List<Comment> trailing = lookTrailingComments(statement);
+        return !trailing.isEmpty() && printsSemicolonSuffixBeforeStatement(statement, trailing);
+    }
+
+    /** Same comments as {@link #takeTrailingComments}, without detaching any owner. */
+    private static List<Comment> lookTrailingComments(Node node) {
+        if (node.containsData(SEMICOLON_SUFFIX)) {
+            return node.getData(SEMICOLON_SUFFIX);
+        }
+        if (node.getEnd().isEmpty()) {
+            return List.of();
+        }
+        Position end = node.getEnd().orElseThrow();
+        return commentsBetween(node, end, new Position(end.line + 1, 1), CommentUtils::isLineOrBlock);
     }
 
     /** Returns true when a lambda node owns a line/block comment. */
