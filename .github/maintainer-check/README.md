@@ -58,10 +58,10 @@ Two workflows cooperate; only the second is privileged.
 
 **The collector is deliberately unprivileged.** `pull_request` and
 `pull_request_review` run the pull request's *own* workflow version in the
-merge-ref context — so a pull request can change what the collector runs — and pull
-requests from forks or Dependabot receive no secrets at all. The collector therefore
-holds no permissions and no secrets: it only writes the pull request number into an
-artifact of its own run.
+merge-ref context — so a pull request can change what the collector runs — pull
+requests from forks receive no secrets at all, and Dependabot ones receive only
+Dependabot secrets. The collector therefore holds no permissions and no secrets: it
+only writes the pull request number into an artifact of its own run.
 
 **The publisher runs only from the default branch.** It is triggered by
 `workflow_run` after the collector completes, which always uses the default-branch
