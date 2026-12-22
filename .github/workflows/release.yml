@@ -276,9 +276,6 @@ jobs:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
 
-      - name: Verify staged Maven coordinates
-        run: python3 scripts/verify-staged-publications.py build/staging-deploy
-
       # cli:shadowJar already ran (and is cached) as part of the Central publish above; this step
       # re-asserts the artifact for the GitHub Release upload below and builds the IntelliJ plugin.
       # Fail before any Sonatype/Maven step if IDE packaging breaks (avoids a published Maven

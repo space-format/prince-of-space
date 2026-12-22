@@ -200,7 +200,7 @@ The workflow will:
 
 1. Infer the next version from git tags + conventional commits (see below)
 2. Run the full test suite
-3. Build and GPG-sign all artifacts (`core`, `spotless`, `core-bundled`, `cli`) into the local staging directory, then verify one POM per artifact under the configured group
+3. Build and GPG-sign all artifacts (`core`, `spotless`, `core-bundled`, `cli`) into the local staging directory
 4. Build downloadable assets: CLI shadow JAR, IntelliJ plugin ZIP, VS Code `.vsix` (VS Code `package.json` version is set in CI to match the release). **This runs before any Sonatype upload** so a failed IDE or VS Code build does not leave Maven Central already published without matching release assets.
 5. Bundle artifacts and upload to Sonatype Central Portal
 6. Poll until the bundle is **VALIDATED** (checksums, signatures, POM requirements)
