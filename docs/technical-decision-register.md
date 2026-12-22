@@ -322,3 +322,11 @@ Use it as the primary source of *why* design choices exist.
 - **Rationale:** Publishing both GAVs doubles the publication surface and Central credential setup for a temporary state. Sequential releases retain the existing coordinates until the new namespace is live, without adding a second main artifact publication path.
 - **Consequences:** The Gradle root group and staged Maven POMs use the new group after migration. README coordinates track the latest published group separately from the build group until the new-GAV release; the one-time relocation release remains a later step.
 - **Related docs:** `README.md`, `RELEASING.md`, `docs/architecture.md`, `gradle.properties`, `build.gradle.kts`, `.github/workflows/release.yml`
+
+### TDR-037: Dependabot auto-merge runs on `pull_request`
+- **Date:** 2026-12-22
+- **Status:** Accepted
+- **Decision:** Trigger `.github/workflows/dependabot-auto-merge.yml` on `pull_request` instead of `pull_request_target`, and store `GH_ACTIONS_PUSH_TOKEN` as a Dependabot secret as well as an Actions secret.
+- **Rationale:** GitHub's default Actions event policy blocks `pull_request_target` in public repositories, so every run ended in `startup_failure` before any job started, on Dependabot pull requests too. Allowing the event again would need a repository Actions policy outside version control that weakens that default; GitHub recommends `pull_request` when it is enough. Dependabot-triggered `pull_request` runs can raise `GITHUB_TOKEN` permissions with the `permissions` key but read only Dependabot secrets, so the approving token needs a Dependabot copy.
+- **Consequences:** Non-Dependabot pull requests start the workflow and skip its job. A Dependabot pull request runs the workflow version from its own merge commit rather than from the default branch. Dependabot pull-request runs can now read the Dependabot copy of the maintainer token when a workflow references it; TDR-035's publisher key is unaffected because it is an environment secret bound to the default branch. Rotating the token means updating both secrets.
+- **Related docs:** `docs/contributing.md`, `.github/workflows/dependabot-auto-merge.yml`, TDR-035

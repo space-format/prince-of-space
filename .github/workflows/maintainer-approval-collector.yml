@@ -2,11 +2,12 @@ name: Maintainer approval collector
 
 # Unprivileged bridge for the trusted publisher (.github/workflows/
 # maintainer-approval.yml). pull_request and pull_request_review run the pull
-# request's own workflow version in the untrusted merge-ref context, and pull
-# requests from forks or Dependabot receive no secrets at all — so this
-# workflow holds no secrets and no permissions. It only records which pull
-# request changed; the trusted publisher, triggered by workflow_run from the
-# default branch, does the privileged work. See .github/maintainer-check/
+# request's own workflow version in the untrusted merge-ref context, pull
+# requests from forks receive no secrets at all, and Dependabot ones receive
+# only Dependabot secrets, so this workflow references no secrets and holds
+# no permissions. It only records which pull request changed; the trusted
+# publisher, triggered by workflow_run from the default branch, does the
+# privileged work. See .github/maintainer-check/
 # README.md and TDR-035.
 
 on:
