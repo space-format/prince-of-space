@@ -10,9 +10,9 @@ import com.intellij.openapi.progress.Task;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.Messages;
 import com.intellij.openapi.vfs.VirtualFile;
+import com.intellij.openapi.wm.StatusBar;
 import com.intellij.psi.PsiDocumentManager;
 import com.intellij.psi.PsiJavaFile;
-import com.intellij.util.concurrency.AppExecutorUtil;
 import io.princeofspace.Formatter;
 import io.princeofspace.FormatterException;
 import io.princeofspace.model.FormatterConfig;
@@ -28,8 +28,6 @@ import java.util.function.BooleanSupplier;
 public final class PrinceFormatRunner {
 
     private static final Logger LOG = Logger.getInstance(PrinceFormatRunner.class);
-    private static final Duration SAVE_TIMEOUT = Duration.ofSeconds(1);
-    private static final PrinceFormattingWork WORK = new PrinceFormattingWork(AppExecutorUtil.getAppExecutorService());
 
     private PrinceFormatRunner() {}
 
@@ -38,8 +36,9 @@ public final class PrinceFormatRunner {
             return;
         }
         Snapshot snapshot = snapshot(project, javaFile, document);
-        var job = WORK.trySubmit(snapshot::format);
+        var job = PrinceFormattingWork.forProject(project).trySubmit(snapshot::format);
         if (job == null) {
+            StatusBar.Info.set("Prince of Space is busy formatting this project. Try again later.", project);
             LOG.warn("Prince of Space skipped manual formatting for " + snapshot.path() + ": formatter busy");
             return;
         }
@@ -54,16 +53,16 @@ public final class PrinceFormatRunner {
         }
     }
 
-    static void formatOnSave(Project project, PsiJavaFile javaFile, Document document) {
+    static void formatOnSave(Project project, PsiJavaFile javaFile, Document document, Duration timeout) {
         ProgressManager.checkCanceled();
         Snapshot snapshot = snapshot(project, javaFile, document);
-        var job = WORK.trySubmit(snapshot::format);
+        var job = PrinceFormattingWork.forProject(project).trySubmit(snapshot::format);
         if (job == null) {
             logSaveSkip(snapshot, "formatter busy");
             return;
         }
         try {
-            String formatted = PrinceFormattingWork.await(job, ProgressManager::checkCanceled, SAVE_TIMEOUT);
+            String formatted = PrinceFormattingWork.await(job, ProgressManager::checkCanceled, timeout);
             apply(project, document, snapshot, formatted, () -> {
                 ProgressManager.checkCanceled();
                 return !project.isDisposed();

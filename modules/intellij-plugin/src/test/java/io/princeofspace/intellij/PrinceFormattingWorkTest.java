@@ -1,9 +1,12 @@
 package io.princeofspace.intellij;
 
 import com.intellij.openapi.progress.ProcessCanceledException;
+import com.intellij.openapi.util.UserDataHolderBase;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
+import java.awt.event.InvocationEvent;
+import java.lang.ref.WeakReference;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -17,6 +20,26 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Timeout(value = 15, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 final class PrinceFormattingWorkTest {
+
+    @Test
+    void saveAllSharesOneDeadlineAndTheNextEventStartsFresh() {
+        var event = new InvocationEvent(this, () -> {});
+        var batch = new PrinceOfSpaceFormatOnSaveListener.SaveBatch(new WeakReference<>(event), 0);
+
+        assertThat(batch.remaining(event, TimeUnit.MILLISECONDS.toNanos(900))).isEqualTo(Duration.ofMillis(100));
+        assertThat(batch.remaining(event, TimeUnit.SECONDS.toNanos(1))).isEqualTo(Duration.ZERO);
+        var next = new InvocationEvent(this, () -> {});
+        assertThat(batch.remaining(next, TimeUnit.SECONDS.toNanos(2))).isEqualTo(Duration.ofSeconds(1));
+    }
+
+    @Test
+    void manualAndSaveRequestsShareOnlyTheirOwnProjectWorker() {
+        var project = new UserDataHolderBase();
+        var worker = PrinceFormattingWork.forProject(project);
+
+        assertThat(PrinceFormattingWork.forProject(project)).isSameAs(worker);
+        assertThat(PrinceFormattingWork.forProject(new UserDataHolderBase())).isNotSameAs(worker);
+    }
 
     @Test
     void timeoutAndCancellationDoNotWaitForAnInterruptIgnoringFormatter() throws Exception {

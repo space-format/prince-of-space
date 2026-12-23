@@ -1,5 +1,8 @@
 package io.princeofspace.intellij;
 
+import com.intellij.openapi.util.NotNullLazyKey;
+import com.intellij.openapi.util.UserDataHolder;
+import com.intellij.util.concurrency.AppExecutorUtil;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Duration;
@@ -15,6 +18,13 @@ import java.util.concurrent.atomic.AtomicReference;
 final class PrinceFormattingWork {
     private static final long CANCEL_POLL_MILLIS = 25;
     private static final long CANCEL_POLL_NANOS = TimeUnit.MILLISECONDS.toNanos(CANCEL_POLL_MILLIS);
+
+    private static final NotNullLazyKey<PrinceFormattingWork, UserDataHolder> WORK = NotNullLazyKey.createLazyKey(
+            "prince.formatting.work", ignored -> new PrinceFormattingWork(AppExecutorUtil.getAppExecutorService()));
+
+    static PrinceFormattingWork forProject(UserDataHolder project) {
+        return WORK.getValue(project);
+    }
 
     private final Executor executor;
     private final AtomicReference<@Nullable Object> occupied = new AtomicReference<>();
