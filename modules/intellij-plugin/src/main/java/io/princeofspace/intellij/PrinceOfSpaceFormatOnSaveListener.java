@@ -1,6 +1,5 @@
 package io.princeofspace.intellij;
 
-import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.fileEditor.FileDocumentManager;
 import com.intellij.openapi.fileEditor.FileDocumentManagerListener;
@@ -19,7 +18,6 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@link PrinceOfSpaceProjectSettings#isFormatOnSave()} is enabled for that project.
  */
 public final class PrinceOfSpaceFormatOnSaveListener implements FileDocumentManagerListener {
-    private static final Logger LOG = Logger.getInstance(PrinceOfSpaceFormatOnSaveListener.class);
 
     /**
      * Documents currently being formatted. Keyed by {@link Document} identity so the guard catches
