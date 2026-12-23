@@ -1,0 +1,66 @@
+name: Bug report
+description: Wrong output, a crash, or a file that fails to parse.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this. A few lines of Java that show the problem help the most.
+        For a security problem, please [report it privately](https://github.com/space-format/prince-of-space/security/advisories/new) instead.
+  - type: dropdown
+    id: integration
+    attributes:
+      label: Where do you run Prince of Space?
+      options:
+        - Spotless Gradle plugin
+        - Spotless Maven plugin
+        - Command line
+        - IntelliJ plugin
+        - VS Code extension
+        - Java library
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Prince of Space version
+      description: With Spotless, add the Spotless version too.
+      placeholder: 2.4.2, Spotless Gradle 8.9.0
+    validations:
+      required: true
+  - type: input
+    id: java-level
+    attributes:
+      label: Java language level
+      description: Your `javaLanguageLevel` setting. It is 17 unless you set it, and newer syntax fails to parse until you raise it.
+      placeholder: "17"
+    validations:
+      required: true
+  - type: input
+    id: options
+    attributes:
+      label: Other options you changed
+      description: Leave empty if you use the defaults.
+      placeholder: wrapStyle=narrow, lineLength=100
+  - type: textarea
+    id: input
+    attributes:
+      label: Java input
+      description: The smallest piece of code that shows the problem.
+      render: java
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What you got
+      description: The formatted output, or the full error message.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
