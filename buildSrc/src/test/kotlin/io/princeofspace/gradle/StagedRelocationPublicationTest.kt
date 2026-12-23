@@ -60,9 +60,11 @@ class StagedRelocationPublicationTest {
         val staging = temporaryDirectory()
         RelocationPomStager.stage(staging.toFile(), "2.4.2")
 
-        assertFailsWith<IllegalStateException> {
-            StagedPublicationGuard.verifyNormal(staging.toFile(), "2.4.2")
-        }
+        val failure =
+            assertFailsWith<IllegalStateException> {
+                StagedPublicationGuard.verifyNormal(staging.toFile(), "2.4.2")
+            }
+        assertTrue(failure.message.orEmpty().contains("Expected only $newGroup"))
     }
 
     @Test
@@ -75,9 +77,16 @@ class StagedRelocationPublicationTest {
         assertTrue(changed != text)
         Files.writeString(pom, changed)
 
-        assertFailsWith<IllegalStateException> {
-            StagedPublicationGuard.verifyRelocation(staging.toFile(), "2.4.2")
-        }
+        val failure =
+            assertFailsWith<IllegalStateException> {
+                StagedPublicationGuard.verifyRelocation(staging.toFile(), "2.4.2")
+            }
+        val artifactId = pom.fileName.toString().removeSuffix("-2.4.2.pom")
+        assertTrue(
+            failure.message.orEmpty().contains(
+                "$oldGroup:$artifactId:2.4.2 relocates to $newGroup:$artifactId:2.4.3 instead of $newGroup:$artifactId:2.4.2",
+            ),
+        )
     }
 
     private fun temporaryDirectory(): Path = temporaryFolder.newFolder().toPath()

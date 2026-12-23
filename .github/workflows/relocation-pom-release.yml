@@ -114,6 +114,20 @@ jobs:
           RELOCATION_VERSION: ${{ inputs.relocation_version }}
         run: ./gradlew verifyRelocationPoms --no-daemon -PrelocationVersion="$RELOCATION_VERSION"
 
+      - name: Create Maven checksums
+        if: ${{ !inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          mapfile -d '' FILES < <(find build/relocation-staging -type f \( -name '*.pom' -o -name '*.pom.asc' \) -print0 | sort -z)
+          if [[ "${#FILES[@]}" -ne 8 ]]; then
+            echo "::error::Expected four POMs and four signatures before checksum generation, found ${#FILES[@]} files."
+            exit 1
+          fi
+          for file in "${FILES[@]}"; do
+            md5sum "$file" | awk '{print $1}' > "${file}.md5"
+            sha1sum "$file" | awk '{print $1}' > "${file}.sha1"
+          done
+
       - name: Bundle relocation POMs
         if: ${{ !inputs.dry_run }}
         run: |
