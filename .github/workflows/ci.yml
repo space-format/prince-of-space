@@ -40,6 +40,10 @@ jobs:
       - name: Build and test
         run: ./gradlew build --no-daemon
 
+      - name: Test Gradle release guards
+        if: matrix.java-version == 17
+        run: ./gradlew -p buildSrc test --no-daemon
+
   legacy-comment-compatibility:
     name: Legacy comment compilers
     runs-on: ubuntu-latest

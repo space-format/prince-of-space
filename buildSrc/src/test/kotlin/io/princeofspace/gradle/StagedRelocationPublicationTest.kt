@@ -1,0 +1,103 @@
+package io.princeofspace.gradle
+
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
+
+class StagedRelocationPublicationTest {
+    @Rule
+    @JvmField
+    val temporaryFolder = TemporaryFolder(File("build/tmp"))
+    private val newGroup = "io.github.space-format.prince-of-space"
+    private val oldGroup = "io.github.agustafson.princeofspace"
+    private val artifactIds =
+        setOf(
+            "prince-of-space-core",
+            "prince-of-space-bundled",
+            "prince-of-space-spotless",
+            "prince-of-space-cli",
+        )
+
+    @Test
+    fun acceptsNormalPublicationsUnderTheNewGroup() {
+        val staging = temporaryDirectory()
+        writePoms(staging, newGroup, "2.4.2")
+
+        val coordinates = StagedPublicationGuard.verifyNormal(staging.toFile(), "2.4.2")
+
+        assertEquals(
+            artifactIds.map { "$newGroup:$it:2.4.2" }.sorted(),
+            coordinates,
+        )
+    }
+
+    @Test
+    fun acceptsOnlyPOMsThatRedirectTheOldGroupToTheNewRelease() {
+        val staging = temporaryDirectory()
+        RelocationPomStager.stage(staging.toFile(), "2.4.2")
+
+        val coordinates = StagedPublicationGuard.verifyRelocation(staging.toFile(), "2.4.2")
+
+        assertEquals(
+            artifactIds.map { "$oldGroup:$it:2.4.2 -> $newGroup:$it:2.4.2" }.sorted(),
+            coordinates,
+        )
+        assertTrue(
+            Files.walk(staging).use { paths ->
+                paths.filter { Files.isRegularFile(it) }.allMatch { it.fileName.toString().endsWith(".pom") }
+            },
+        )
+    }
+
+    @Test
+    fun normalReleaseValidationStillRejectsRelocationPoms() {
+        val staging = temporaryDirectory()
+        RelocationPomStager.stage(staging.toFile(), "2.4.2")
+
+        assertFailsWith<IllegalStateException> {
+            StagedPublicationGuard.verifyNormal(staging.toFile(), "2.4.2")
+        }
+    }
+
+    @Test
+    fun relocationValidationRejectsAPomPointingAtAnotherVersion() {
+        val staging = temporaryDirectory()
+        RelocationPomStager.stage(staging.toFile(), "2.4.2")
+        val pom = Files.walk(staging).use { paths -> paths.filter { it.fileName.toString().endsWith(".pom") }.findFirst().orElseThrow() }
+        val text = Files.readString(pom)
+        val changed = Regex("<version>2\\.4\\.2</version>(?=\\s*</relocation>)").replaceFirst(text, "<version>2.4.3</version>")
+        assertTrue(changed != text)
+        Files.writeString(pom, changed)
+
+        assertFailsWith<IllegalStateException> {
+            StagedPublicationGuard.verifyRelocation(staging.toFile(), "2.4.2")
+        }
+    }
+
+    private fun temporaryDirectory(): Path = temporaryFolder.newFolder().toPath()
+
+    private fun writePoms(staging: Path, group: String, version: String) {
+        for (artifactId in artifactIds) {
+            val artifactDirectory = staging.resolve(group.replace('.', '/')).resolve(artifactId).resolve(version)
+            Files.createDirectories(artifactDirectory)
+            Files.writeString(
+                artifactDirectory.resolve("$artifactId-$version.pom"),
+                """<?xml version="1.0" encoding="UTF-8"?>
+                   |<project xmlns="http://maven.apache.org/POM/4.0.0">
+                   |  <modelVersion>4.0.0</modelVersion>
+                   |  <groupId>$group</groupId>
+                   |  <artifactId>$artifactId</artifactId>
+                   |  <version>$version</version>
+                   |  <packaging>jar</packaging>
+                   |</project>
+                   |""".trimMargin(),
+            )
+        }
+    }
+}

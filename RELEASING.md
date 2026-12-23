@@ -27,6 +27,25 @@ once. Releases never publish both groups.
    not rewritten. Do not schedule further old-group releases or a six-month
    tombstone.
 
+For the one-time relocation release, use **Actions → Relocation POM release**,
+entering the version already published under the new group. The workflow refuses to
+continue unless all four new-group POMs return HTTP 200 and the corresponding old-group
+POMs are absent. Its default **Dry run** stages and validates only the four POMs; it
+neither signs nor publishes them. To publish, uncheck **Dry run** and approve the
+`release` environment. The workflow signs and bundles only the old-group POMs, submits
+them to Sonatype Central, and does not create a tag, GitHub Release, binaries, or a
+snapshot-version commit. The existing **Release** workflow remains for normal new-group
+releases and runs the strict new-group staging guard.
+
+A local, no-signing dry run for the released `2.4.2` version is:
+
+```bash
+./gradlew stageRelocationPoms verifyRelocationPoms -PrelocationVersion=2.4.2
+```
+
+After a real relocation release, verify that old-coordinate consumers receive the
+relocation warning and resolve the matching new-group artifacts.
+
 Obtain the required maintainer approval separately for each transfer and release.
 
 ## Prerequisites (one-time setup)

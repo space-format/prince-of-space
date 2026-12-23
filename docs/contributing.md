@@ -66,7 +66,9 @@ Use **JDK 21+** to run Gradle here: the **Error Prone** compiler plugin needs a 
 
 ## PR checks
 
-CI runs tests, Spotless, Checkstyle, SpotBugs, Error Prone, and dependency health. Keep `./gradlew build` green locally.
+CI runs tests, Spotless, Checkstyle, SpotBugs, Error Prone, dependency health, and the
+Gradle build-logic test suite. Keep `./gradlew build` green locally; when changing
+`buildSrc`, also run `./gradlew -p buildSrc test --no-daemon`.
 
 ### GitHub Actions pushes to `main` (README sync, benchmark refresh, release housekeeping)
 
