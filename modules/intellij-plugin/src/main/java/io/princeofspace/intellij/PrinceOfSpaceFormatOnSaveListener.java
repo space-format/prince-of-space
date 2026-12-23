@@ -40,7 +40,7 @@ public final class PrinceOfSpaceFormatOnSaveListener implements FileDocumentMana
     // Keep only a weak reference so a completed event cannot retain its editor.
     record SaveBatch(WeakReference<AWTEvent> event, long started) {
         Duration remaining(AWTEvent current, long now) {
-            if (current == null || current != event.get()) {
+            if (current == null || !event.refersTo(current)) {
                 return SAVE_TIMEOUT;
             }
             return SAVE_TIMEOUT.minusNanos(now - started);
