@@ -27,6 +27,8 @@ class InternalArchitectureTest {
                     "io.princeofspace.internal.PrincePrettyPrinterVisitor",
                     "io.princeofspace.internal.LayoutContext",
                     "io.princeofspace.internal.CommentUtils",
+                    // The private enum has compiler-generated public values() and valueOf() methods.
+                    "io.princeofspace.internal.CommentUtils$GapResult",
                     "io.princeofspace.internal.UnicodeEscapes$DecodedSource",
                     "io.princeofspace.internal.UnicodeEscapes$Ambiguity",
                     "io.princeofspace.internal.LayoutContext$SilentCloseable");

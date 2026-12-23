@@ -12,6 +12,7 @@ import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 import com.github.javaparser.ast.comments.BlockComment;
 import com.github.javaparser.ast.comments.Comment;
 import com.github.javaparser.ast.comments.LineComment;
+import com.github.javaparser.ast.expr.BinaryExpr;
 import com.github.javaparser.ast.expr.Expression;
 import com.github.javaparser.ast.expr.LambdaExpr;
 import com.github.javaparser.ast.expr.MethodCallExpr;
@@ -19,6 +20,8 @@ import com.github.javaparser.ast.expr.NameExpr;
 import com.github.javaparser.ast.stmt.BlockStmt;
 import com.github.javaparser.ast.stmt.ExpressionStmt;
 import com.github.javaparser.ast.stmt.Statement;
+import io.princeofspace.model.FormatterConfig;
+import io.princeofspace.testing.CountingBinaryExpr;
 import io.princeofspace.testing.CountingBlockStmt;
 import org.junit.jupiter.api.Test;
 
@@ -520,6 +523,39 @@ class CommentUtilsTest {
         } finally {
             CommentUtils.endSourceUnitScope();
         }
+    }
+
+    @Test
+    void printerSkipsOperandScanOnlyWithIndexedSource() {
+        PrettyPrinter printer = new PrettyPrinter(FormatterConfig.defaults());
+        CompilationUnit unit = StaticJavaParser.parse("class C { int sum() { return a + b; } }");
+        BinaryExpr original = unit.findFirst(BinaryExpr.class).orElseThrow();
+        CountingBinaryExpr sum = new CountingBinaryExpr(original);
+        assertThat(original.replace(sum)).isTrue();
+
+        String output = printer.print(unit);
+        int unindexedScans = sum.scans();
+        CommentUtils.indexSourceCommentStarts(unit);
+        int beforePrint = sum.scans();
+        assertThat(printer.print(unit)).isEqualTo(output);
+        assertThat(sum.scans() - beforePrint).isLessThan(unindexedScans);
+    }
+
+    @Test
+    void nestedPrintRestoresOuterSourceScope() {
+        CompilationUnit outer = StaticJavaParser.parse("class C { void m() { a(); b(); } }");
+        CountingBlockStmt parent = countingParent(outer.findFirst(BlockStmt.class).orElseThrow());
+        CommentUtils.indexSourceCommentStarts(outer);
+        CommentUtils.beginSourceUnitScope(outer);
+        try {
+            new PrettyPrinter(FormatterConfig.defaults()).print(StaticJavaParser.parse("class Inner {}"));
+            assertThat(CommentUtils.hasCommentBetweenNodes(parent.getStatement(0), parent.getStatement(1))).isFalse();
+            assertThat(parent.scans()).isZero();
+        } finally {
+            CommentUtils.endSourceUnitScope();
+        }
+        assertThat(CommentUtils.hasCommentBetweenNodes(parent.getStatement(0), parent.getStatement(1))).isFalse();
+        assertThat(parent.scans()).isOne();
     }
 
     @Test

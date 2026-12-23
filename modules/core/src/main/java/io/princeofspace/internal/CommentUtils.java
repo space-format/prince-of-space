@@ -45,6 +45,7 @@ import com.github.javaparser.ast.stmt.ThrowStmt;
 import com.github.javaparser.ast.type.ClassOrInterfaceType;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -479,11 +480,8 @@ final class CommentUtils {
      * the parent-subtree scan and no inventory is consulted.
      */
     private static boolean scopedGapMayContainComments(Position start, Position end) {
-        CompilationUnit scoped = PRINT_SCOPE_UNIT.get();
-        if (scoped == null) {
-            return true;
-        }
-        return inventoryMayContainComments(scoped, start, end);
+        var units = PRINT_SCOPE_UNITS.get();
+        return units == null || inventoryMayContainComments(units.peek(), start, end);
     }
 
     private static boolean inventoryMayContainComments(@Nullable CompilationUnit unit, Position start, Position end) {
@@ -495,16 +493,25 @@ final class CommentUtils {
         return next != null && next.isBefore(end);
     }
 
-    private static final ThreadLocal<CompilationUnit> PRINT_SCOPE_UNIT = new ThreadLocal<>();
+    private static final ThreadLocal<ArrayDeque<CompilationUnit>> PRINT_SCOPE_UNITS = new ThreadLocal<>();
 
     /** Establishes the printing pass's unit as the provenance for per-pair lookups. */
     static void beginSourceUnitScope(CompilationUnit unit) {
-        PRINT_SCOPE_UNIT.set(unit);
+        var units = PRINT_SCOPE_UNITS.get();
+        if (units == null) {
+            units = new ArrayDeque<>();
+            PRINT_SCOPE_UNITS.set(units);
+        }
+        units.push(unit);
     }
 
     /** Ends the printing pass's provenance scope. */
     static void endSourceUnitScope() {
-        PRINT_SCOPE_UNIT.remove();
+        var units = Objects.requireNonNull(PRINT_SCOPE_UNITS.get());
+        units.pop();
+        if (units.isEmpty()) {
+            PRINT_SCOPE_UNITS.remove();
+        }
     }
 
     /** Assigns opening and trailing comments to the call boundary that prints them. */
@@ -1284,86 +1291,62 @@ final class CommentUtils {
     }
 
     /** Returns true when there is a comment between two sibling nodes by range. */
-    @SuppressWarnings({IDENTITY_COMPARISON, PMD_IDENTITY_COMPARISON})
     static boolean hasCommentBetweenNodes(Node previous, Node current) {
         if (previous.getRange().isEmpty() || current.getRange().isEmpty()) {
             return false;
         }
         Position start = previous.getRange().orElseThrow().end;
         Position end = current.getRange().orElseThrow().begin;
-        if (previous.getTokenRange().isPresent()) {
-            var endToken = previous.getTokenRange().orElseThrow().getEnd();
-            var endTokenRange = endToken.getRange();
-            Optional<JavaToken> currentBegin = current.getTokenRange().map(TokenRange::getBegin);
-            var token = endToken.getNextToken();
-            boolean reciprocal = true;
-            boolean spansContinuous = true;
-            boolean landedExact = false;
-            JavaToken prior = endToken;
-            while (token.isPresent()) {
-                var next = token.orElseThrow();
-                var nextRange = next.getRange();
-                if (nextRange.isEmpty()) {
-                    // Incomplete token data: cannot prove the walk covered the gap.
-                    break;
-                }
-                if (!tokensAdjacent(prior, next)) {
-                    // A failed adjacency check leaves the span between the neighbors
-                    // unproven - a token missing from the stream, or absent, shifted or
-                    // overlapping coordinates; only the parent scan can judge such a gap.
-                    spansContinuous = false;
-                }
-                Position nextBegin = nextRange.orElseThrow().begin;
-                // Reciprocal links, checked once per visited token in the forward pass:
-                // this token's previous link must be the token the walk came from, so a
-                // forward relink that skips a token breaks the match here; the mismatch is
-                // recorded and the positive scan continues.
-                var back = next.getPreviousToken();
-                if (back.isEmpty() || back.orElseThrow() != prior) {
-                    reciprocal = false;
-                }
-                if (!nextBegin.isBefore(end)) {
-                    // First token at or past current's declared begin: the walk stops on
-                    // the parent scan's coordinate rule. The stop comes before any comment
-                    // check, because the parent scan excludes a comment at or beyond the
-                    // boundary, so a token-only comment there must not become a positive.
-                    // Exact coordinate plus identity, recorded once, authorize the covered
-                    // negative below.
-                    landedExact = currentBegin.isPresent()
-                            && next == currentBegin.orElseThrow()
-                            && nextBegin.equals(end);
-                    break;
-                }
-                if (next.getCategory().isComment()) {
-                    return true;
-                }
-                prior = next;
-                token = next.getNextToken();
-            }
-            // The covered negative requires the token walk to have reached current's
-            // declared begin exactly: the landing token must be current's actual begin
-            // token (identity) at exactly the declared begin coordinate, never a token
-            // past it. Identity authorizes the negative, it never stops the scan.
-            // Endpoints: previous's last token must end exactly at previous's range end.
-            // Continuity: every visited token's previous link must be the token the walk
-            // came from, and every visited token must start exactly one character after
-            // the token before it, or on the next line when that token is the line
-            // terminator - so the walked links agree in both directions and a token
-            // removed through the public deleteToken API leaves a span hole that is
-            // caught here. The indexed source-comment inventory rules out an AST-only
-            // positive: a same-span public replaceToken leaves no hole, so only the
-            // parsed comment positions can tell whether a comment still claims this gap;
-            // where the inventory is absent the pair keeps the parent-subtree scan.
-            // Anything unproven - synthetic nodes without token data, a copied range,
-            // missing or shifted token positions, a stream that ends before current -
-            // falls through to the parent-subtree scan below.
-            if (landedExact && reciprocal && spansContinuous
-                    && endTokenRange.isPresent()
-                    && endTokenRange.orElseThrow().end.equals(start)
-                    && !scopedGapMayContainComments(start, end)) {
-                return false;
-            }
+        return switch (walkCommentGap(previous, current, start, end)) {
+            case COMMENT_FOUND -> true;
+            case GAP_CLEAR -> false;
+            case INCONCLUSIVE -> parentHasCommentInGap(current, start, end);
+        };
+    }
+
+    private enum GapResult {
+        COMMENT_FOUND,
+        GAP_CLEAR,
+        INCONCLUSIVE
+    }
+
+    @SuppressWarnings({IDENTITY_COMPARISON, PMD_IDENTITY_COMPARISON})
+    private static GapResult walkCommentGap(Node previous, Node current, Position start, Position end) {
+        if (previous.getTokenRange().isEmpty()) {
+            return GapResult.INCONCLUSIVE;
         }
+        JavaToken prior = previous.getTokenRange().orElseThrow().getEnd();
+        boolean continuous = prior.getRange().map(range -> range.end.equals(start)).orElse(false);
+        Optional<JavaToken> currentBegin = current.getTokenRange().map(TokenRange::getBegin);
+        var token = prior.getNextToken();
+        while (token.isPresent()) {
+            JavaToken next = token.orElseThrow();
+            var range = next.getRange();
+            if (range.isEmpty()) {
+                return GapResult.INCONCLUSIVE;
+            }
+            // Broken links or spans rule out a clear gap. Keep looking for positive evidence.
+            continuous = continuous && next.getPreviousToken().orElse(null) == prior && tokensAdjacent(prior, next);
+            Position begin = range.orElseThrow().begin;
+            if (!begin.isBefore(end)) {
+                // Stop before checking the boundary token. A same-span replacement can hide
+                // a source comment, so even an exact landing needs the indexed inventory.
+                if (continuous && begin.equals(end) && next == currentBegin.orElse(null)
+                        && !scopedGapMayContainComments(start, end)) {
+                    return GapResult.GAP_CLEAR;
+                }
+                return GapResult.INCONCLUSIVE;
+            }
+            if (next.getCategory().isComment()) {
+                return GapResult.COMMENT_FOUND;
+            }
+            prior = next;
+            token = next.getNextToken();
+        }
+        return GapResult.INCONCLUSIVE;
+    }
+
+    private static boolean parentHasCommentInGap(Node current, Position start, Position end) {
         Optional<Node> parent = current.getParentNode();
         if (parent.isEmpty()) {
             return false;
