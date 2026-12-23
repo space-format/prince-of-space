@@ -85,6 +85,11 @@ afterEvaluate {
             dependsOn(prepareExternalCompareWork)
         }
     }
+    // Every run restages the raw showcase inputs, so the format checks here can only fail. `./gradlew spotlessCheck` at
+    // the root selects this task by name, so it must not lead to them; setEnforceCheck(false) only covers `check`.
+    tasks.named("spotlessCheck") {
+        setDependsOn(emptyList<Any>())
+    }
 }
 
 val copyExternalCompareOutputs by tasks.registering(Exec::class) {
