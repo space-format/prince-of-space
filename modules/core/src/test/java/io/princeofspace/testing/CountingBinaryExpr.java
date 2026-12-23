@@ -5,7 +5,7 @@ import com.github.javaparser.ast.expr.BinaryExpr;
 
 import java.util.List;
 
-/** Counts parent scans while the printer visits a parsed binary expression. */
+/** Counts every comment enumeration on this node, including those recursing from ancestors. */
 public final class CountingBinaryExpr extends BinaryExpr {
 
     private int scanCount;

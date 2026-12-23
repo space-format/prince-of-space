@@ -526,19 +526,34 @@ class CommentUtilsTest {
     }
 
     @Test
-    void printerSkipsOperandScanOnlyWithIndexedSource() {
+    void printerSkipsOperandScanWhenGapProven() {
         PrettyPrinter printer = new PrettyPrinter(FormatterConfig.defaults());
         CompilationUnit unit = StaticJavaParser.parse("class C { int sum() { return a + b; } }");
         BinaryExpr original = unit.findFirst(BinaryExpr.class).orElseThrow();
         CountingBinaryExpr sum = new CountingBinaryExpr(original);
         assertThat(original.replace(sum)).isTrue();
-
-        String output = printer.print(unit);
-        int unindexedScans = sum.scans();
         CommentUtils.indexSourceCommentStarts(unit);
-        int beforePrint = sum.scans();
+
+        int beforeProven = sum.scans();
+        String output = printer.print(unit);
+        int provenScans = sum.scans() - beforeProven;
+
+        // Deny only the gap walk on the right operand while keeping the indexed unit intact,
+        // so ancestor enumerations stay equal and only the operand gap fallback adds a scan.
+        Expression right = sum.getRight();
+        TokenRange rightRange = right.getTokenRange().orElseThrow();
+        JavaToken realBegin = rightRange.getBegin();
+        JavaToken lookalike = new JavaToken(
+                realBegin.getRange().orElseThrow(),
+                com.github.javaparser.TokenTypes.spaceTokenKind(),
+                realBegin.getText(),
+                null,
+                null);
+        right.setTokenRange(new TokenRange(lookalike, rightRange.getEnd()));
+
+        int beforeControl = sum.scans();
         assertThat(printer.print(unit)).isEqualTo(output);
-        assertThat(sum.scans() - beforePrint).isLessThan(unindexedScans);
+        assertThat(sum.scans() - beforeControl).isEqualTo(provenScans + 1);
     }
 
     @Test
