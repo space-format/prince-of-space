@@ -322,3 +322,11 @@ Use it as the primary source of *why* design choices exist.
 - **Rationale:** Publishing both GAVs doubles the publication surface and Central credential setup for a temporary state. Sequential releases retain the existing coordinates until the new namespace is live, without adding a second main artifact publication path.
 - **Consequences:** The Gradle root group and staged Maven POMs use the new group after migration. README coordinates track the latest published group separately from the build group until the new-GAV release; the one-time relocation release remains a later step.
 - **Related docs:** `README.md`, `RELEASING.md`, `docs/architecture.md`, `gradle.properties`, `build.gradle.kts`, `.github/workflows/release.yml`
+
+### TDR-037: Verify Dependabot updates on the default branch
+- **Date:** 2026-12-22
+- **Status:** Accepted
+- **Decision:** Reuse the TDR-035 collector. The auto-merge publisher listens for successful `pull_request` runs triggered by Dependabot in this repository. It reads the PR number from GitHub’s run data and checks the live PR, base branch, head repository and SHA, bot authorship and commit signature. It never checks out PR code or reads collector artifacts.
+- **Rationale:** The repository blocked `pull_request_target` at startup. A privileged `pull_request` job would run the proposed workflow revision, including changes to its own actions. A default-branch `workflow_run` publisher keeps approval credentials separate from those changes.
+- **Consequences:** Only single-commit updates qualify. Every dependency in the signed commit metadata must be a patch update unless all changed files are workflows. Other updates require manual review. The publisher binds the review and merge request to the verified SHA. Keep `GH_ACTIONS_PUSH_TOKEN` in Actions only. After merging, validate approval and auto-merge on the next eligible update.
+- **Related docs:** `docs/contributing.md`, `.github/workflows/dependabot-auto-merge.yml`, TDR-035

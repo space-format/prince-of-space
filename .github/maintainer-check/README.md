@@ -58,10 +58,12 @@ Two workflows cooperate; only the second is privileged.
 
 **The collector is deliberately unprivileged.** `pull_request` and
 `pull_request_review` run the pull request's *own* workflow version in the
-merge-ref context — so a pull request can change what the collector runs — and pull
-requests from forks or Dependabot receive no secrets at all. The collector therefore
-holds no permissions and no secrets: it only writes the pull request number into an
-artifact of its own run.
+merge-ref context, so a pull request can change what the collector runs.
+Fork PRs normally lack Actions secrets. Runs triggered by Dependabot receive
+only Dependabot secrets. The collector requests no permissions and references
+no secrets. It records the pull request number for the maintainer check.
+Dependabot auto-merge also listens for collector completion and uses only
+GitHub's run data and API responses (TDR-037).
 
 **The publisher runs only from the default branch.** It is triggered by
 `workflow_run` after the collector completes, which always uses the default-branch
