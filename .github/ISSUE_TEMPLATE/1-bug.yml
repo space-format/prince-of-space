@@ -32,7 +32,7 @@ body:
     id: java-level
     attributes:
       label: Java language level
-      description: Your `javaLanguageLevel` setting. It is 17 unless you set it, and newer syntax fails to parse until you raise it.
+      description: Your `javaLanguageLevel` setting. It is 17 unless you set it, except in the IntelliJ plugin, which follows your project's level. Newer syntax fails to parse until you raise it.
       placeholder: "17"
     validations:
       required: true
