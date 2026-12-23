@@ -11,6 +11,7 @@
     <extensions defaultExtensionNs="com.intellij">
         <applicationService serviceImplementation="io.princeofspace.intellij.PrinceOfSpaceGlobalSettings"/>
         <projectService serviceImplementation="io.princeofspace.intellij.PrinceOfSpaceProjectSettings"/>
+        <projectService serviceImplementation="io.princeofspace.intellij.PrinceFormattingWork"/>
         <projectConfigurable
                 parentId="tools"
                 instance="io.princeofspace.intellij.PrinceOfSpaceConfigurable"

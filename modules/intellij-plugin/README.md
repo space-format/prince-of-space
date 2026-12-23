@@ -12,7 +12,7 @@ Uses the IntelliJ Platform Gradle plugin (Community baseline in `build.gradle.kt
 
 Manual formatting runs in a cancellable background task and leaves newer editor changes alone. If a formatter is already running in the same project, the status bar asks you to retry. Other projects can still format independently.
 
-Format on save includes successful results in the same save. Save All shares a one-second formatting wait budget across files. When the budget runs out or the project formatter is busy, the plugin logs the skip and lets IntelliJ save the original text. IntelliJ retains control over cancellation of the save itself.
+Format on save includes successful results in the same save. Each file, including each file in Save All, gets up to one second of formatting wait. When that runs out or the project formatter is busy, the plugin logs the skip and lets IntelliJ save the original text. IntelliJ retains control over cancellation of the save itself.
 
 **Settings storage:** options are persisted in `.idea/prince-of-space.xml` (project component storage), so they can be committed with `.idea/` when your team shares IDE metadata. Older plugin versions used workspace-scoped storage only; migrate by re-saving settings in the project if needed.
 

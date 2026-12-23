@@ -1,12 +1,9 @@
 package io.princeofspace.intellij;
 
 import com.intellij.openapi.progress.ProcessCanceledException;
-import com.intellij.openapi.util.UserDataHolderBase;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
-import java.awt.event.InvocationEvent;
-import java.lang.ref.WeakReference;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -22,23 +19,23 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 final class PrinceFormattingWorkTest {
 
     @Test
-    void saveAllSharesOneDeadlineAndTheNextEventStartsFresh() {
-        var event = new InvocationEvent(this, () -> {});
-        var batch = new PrinceOfSpaceFormatOnSaveListener.SaveBatch(new WeakReference<>(event), 0);
+    void separateWorkersDoNotBlockEachOther() throws Exception {
+        var firstScheduled = new LinkedBlockingQueue<Runnable>();
+        var firstWorker = new PrinceFormattingWork(firstScheduled::add);
+        var secondScheduled = new LinkedBlockingQueue<Runnable>();
+        var secondWorker = new PrinceFormattingWork(secondScheduled::add);
 
-        assertThat(batch.remaining(event, TimeUnit.MILLISECONDS.toNanos(900))).isEqualTo(Duration.ofMillis(100));
-        assertThat(batch.remaining(event, TimeUnit.SECONDS.toNanos(1))).isEqualTo(Duration.ZERO);
-        var next = new InvocationEvent(this, () -> {});
-        assertThat(batch.remaining(next, TimeUnit.SECONDS.toNanos(2))).isEqualTo(Duration.ofSeconds(1));
-    }
+        var held = firstWorker.trySubmit(() -> "first");
+        assertThat(held).isNotNull();
+        assertThat(firstWorker.trySubmit(() -> "blocked")).isNull();
 
-    @Test
-    void manualAndSaveRequestsShareOnlyTheirOwnProjectWorker() {
-        var project = new UserDataHolderBase();
-        var worker = PrinceFormattingWork.forProject(project);
+        var other = secondWorker.trySubmit(() -> "second");
+        assertThat(other).isNotNull();
+        secondScheduled.remove().run();
+        assertThat(PrinceFormattingWork.await(other, () -> {}, Duration.ofSeconds(1))).isEqualTo("second");
 
-        assertThat(PrinceFormattingWork.forProject(project)).isSameAs(worker);
-        assertThat(PrinceFormattingWork.forProject(new UserDataHolderBase())).isNotSameAs(worker);
+        firstScheduled.remove().run();
+        assertThat(PrinceFormattingWork.await(held, () -> {}, Duration.ofSeconds(1))).isEqualTo("first");
     }
 
     @Test

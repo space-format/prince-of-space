@@ -28,6 +28,7 @@ import java.util.function.BooleanSupplier;
 public final class PrinceFormatRunner {
 
     private static final Logger LOG = Logger.getInstance(PrinceFormatRunner.class);
+    private static final Duration SAVE_TIMEOUT = Duration.ofSeconds(1);
 
     private PrinceFormatRunner() {}
 
@@ -53,7 +54,7 @@ public final class PrinceFormatRunner {
         }
     }
 
-    static void formatOnSave(Project project, PsiJavaFile javaFile, Document document, Duration timeout) {
+    static void formatOnSave(Project project, PsiJavaFile javaFile, Document document) {
         ProgressManager.checkCanceled();
         Snapshot snapshot = snapshot(project, javaFile, document);
         var job = PrinceFormattingWork.forProject(project).trySubmit(snapshot::format);
@@ -62,7 +63,7 @@ public final class PrinceFormatRunner {
             return;
         }
         try {
-            String formatted = PrinceFormattingWork.await(job, ProgressManager::checkCanceled, timeout);
+            String formatted = PrinceFormattingWork.await(job, ProgressManager::checkCanceled, SAVE_TIMEOUT);
             apply(project, document, snapshot, formatted, () -> {
                 ProgressManager.checkCanceled();
                 return !project.isDisposed();
