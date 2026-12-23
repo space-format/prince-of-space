@@ -9,9 +9,9 @@ name: Maintainer approval
 # events arrive through the unprivileged collector workflow
 # (.github/workflows/maintainer-approval-collector.yml), because
 # pull_request_review runs the pull request's own workflow version in the
-# untrusted merge-ref context, fork pulls receive no secrets at all, and
-# Dependabot pulls receive only Dependabot secrets. See
-# .github/maintainer-check/README.md and TDR-035.
+# untrusted merge-ref context. Fork PRs normally lack Actions secrets, and
+# runs triggered by Dependabot receive only Dependabot secrets.
+# See .github/maintainer-check/README.md and TDR-035.
 
 on:
   workflow_run:

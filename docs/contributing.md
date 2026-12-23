@@ -72,7 +72,7 @@ CI runs tests, Spotless, Checkstyle, SpotBugs, Error Prone, and dependency healt
 
 Workflows that commit back to the repo use **`permissions: contents: write`** and checkout with `token: ${{ secrets.GH_ACTIONS_PUSH_TOKEN || github.token }}` (the PAT is used when the secret exists).
 
-**Why `GITHUB_TOKEN` is not enough on a protected `main`:** The default token authenticates as **`github-actions[bot]`**. That identity does **not** inherit *your* admin bypass, and rulesets do not list a generic “GitHub Actions” actor. Pushes can fail with `GH013: Repository rule violations` even with **Read and write** enabled. The same identity restriction also means **`GITHUB_TOKEN` can never submit an approving review** — GitHub blocks Actions-authenticated tokens from approving any PR, including ones the workflow itself is acting on, specifically to stop a workflow from rubber-stamping its own merge. The current classic branch-protection rule on `main` requires an approving review (see `dependabot-auto-merge.yml`), so only a real-user PAT like `GH_ACTIONS_PUSH_TOKEN` can supply it.
+**Why `GITHUB_TOKEN` is not enough on a protected `main`:** The default token authenticates as **`github-actions[bot]`**. That identity does **not** inherit *your* admin bypass, and rulesets do not list a generic “GitHub Actions” actor. Pushes can fail with `GH013: Repository rule violations` even with **Read and write** enabled. Dependabot auto-merge uses a maintainer PAT because the approving account must satisfy the repository’s code-owner review requirement.
 
 Use the two steps below when you need **direct pushes** to `main` from automation, or an approving review for Dependabot auto-merge.
 
@@ -89,13 +89,15 @@ These substeps use **your GitHub account** (or a dedicated **machine user** — 
     - **Contents:** **Read and write** (required for `git push`).
     - **Pull requests:** **Read and write** (required to approve Dependabot PRs — see below).
     - Leave everything else **No access** unless you know you need it (least privilege).
-5. **Expiration:** choose something you can rotate (e.g. 90 days or 1 year). Put a calendar reminder to regenerate and update both secrets before expiry.
+5. **Expiration:** choose something you can rotate (e.g. 90 days or 1 year). Put a calendar reminder to regenerate and update the secret before expiry.
 6. **Generate** and **copy the token once** (GitHub will not show it again).
 7. In the repo: **Settings → Secrets and variables → Actions → New repository secret**.
     - **Name:** `GH_ACTIONS_PUSH_TOKEN` (must match exactly — workflows reference this name).
     - **Value:** paste the token → **Add secret**.
-8. In the repo: **Settings → Secrets and variables → Dependabot → New repository secret**, with the same name and the same token.
-   `dependabot-auto-merge.yml` runs on `pull_request`, and runs Dependabot triggers can read only Dependabot secrets, so without this copy the approval step fails (TDR-037).
+
+Keep this PAT in Actions only. Remove any Dependabot copy and rotate the PAT if
+it was shared. The default-branch auto-merge publisher reads the Actions secret
+only after verifying the update (TDR-037).
 
 After the next workflow run, checkout uses this token, so **git operations run as the PAT owner’s account** (committer/app identity depends on git config in the workflow; your README workflows set `user.name` / `user.email` for `github-actions[bot]` for display only — the **authentication** is still the PAT).
 
