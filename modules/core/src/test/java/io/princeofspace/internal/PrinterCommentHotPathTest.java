@@ -17,9 +17,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@code prepareSemicolonSuffix}, {@code takeExpressionBoundaryComments},
  * {@code chainHasLineOrBlockComments} and {@code hasLineOrBlockCommentPrintedBeforeNode}.
  *
- * <p>Every exact-output case pins formatter behavior captured on the unoptimized base and
- * checks idempotency, so a scan-avoiding fast path that drops, moves or re-orders a
- * comment fails here.
+ * <p>Exact-output cases pin comment placement and blank lines and check idempotency, so a
+ * scan-avoiding shortcut that drops, moves or reorders a comment fails here.
  */
 @SuppressWarnings("PMD.AvoidDuplicateLiterals")
 class PrinterCommentHotPathTest {
