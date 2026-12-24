@@ -899,6 +899,37 @@ class CommentPreservationTest {
         assertThat(JAVA_25.format(out)).isEqualTo(out);
     }
 
+    // Intent: canonical Rule 10, each source comment is emitted once. A parser that attaches this
+    // shape's comment to several nodes makes the printer repeat it (the shape is from the JDK's Proxy).
+    @Test
+    void lineCommentBetweenParameters_isPrintedOnce() {
+        String input = """
+                class T {
+                    private static Object newProxyInstance(Class<?> caller, // null if no SecurityManager
+                            Constructor<?> cons, InvocationHandler h) {
+                        return cons;
+                    }
+                }
+                """;
+        String expected = """
+                class T {
+                  private static Object newProxyInstance(
+                      // null if no SecurityManager
+                      Class<?> caller,
+                      Constructor<?> cons,
+                      InvocationHandler h
+                  ) {
+                    return cons;
+                  }
+                }
+                """;
+
+        String out = JAVA_25.format(input);
+
+        assertThat(out).isEqualTo(expected);
+        assertThat(JAVA_25.format(out)).isEqualTo(out);
+    }
+
     private static String formatAndAssertFenceFixedPoint(String input) {
         String out = JAVA_25.format(input);
         assertThat(out).containsOnlyOnce("// spotless:off").containsOnlyOnce("// spotless:on");
