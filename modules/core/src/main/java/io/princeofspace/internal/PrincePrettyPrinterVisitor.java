@@ -240,9 +240,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         printOrphanCommentsBeforeThisChildNode(node);
         printComment(node.getComment(), arg);
         node.removeComment();
-        boolean arrow = node.getParentNode().orElse(null) instanceof SwitchEntry entry
-                && entry.getType() != SwitchEntry.Type.STATEMENT_GROUP;
-        if (arrow || CommentUtils.hasCommentInside(node) || trailing.stream().anyMatch(BlockComment.class::isInstance)) {
+        if (!CommentUtils.printsSemicolonSuffixBeforeStatement(node, trailing)) {
             return trailing;
         }
         for (Comment comment : trailing) {
@@ -783,10 +781,10 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                         }
                         boolean hasInterveningComment =
                                 CommentUtils.hasCommentBetweenStatements(containedComments, prev, s);
-                        boolean currentStatementPrintsCommentBeforeCode =
-                                CommentUtils.hasLineOrBlockCommentPrintedBeforeNode(s);
+                        // A trailing line comment that will move above the statement counts too.
                         if (!hasInterveningComment
-                                && !currentStatementPrintsCommentBeforeCode) {
+                                && !(CommentUtils.hasLineOrBlockCommentPrintedBeforeNode(s)
+                                        || CommentUtils.printsTrailingLineCommentBeforeStatement(s))) {
                             printer.println();
                         }
                     }
@@ -1295,7 +1293,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         printOrphanCommentsBeforeThisChildNode(n);
         printComment(n.getComment(), arg);
         int flat =
-                ctx.column()
+                ctx.columnAfterIndent()
                         + WidthMeasurer.flatWidth(n.getCondition(), fmt)
                         + TERNARY_OPERATOR_WIDTH
                         + WidthMeasurer.flatWidth(n.getThenExpr(), fmt)
@@ -1546,6 +1544,13 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         if (CommentUtils.hasLeadingLineOrBlockComment(init) || CommentUtils.initializerPrefixBreaksLine(init)) {
             return true;
         }
+        if (init instanceof ArrayInitializerExpr array) {
+            // The width test below prints comments, and JavaParser attributes a row's shared
+            // trailing line comment to every value on the row, inflating it once per value.
+            // Measuring the row comment once, as ArrayInitializerFormatter prints it, lets the
+            // existing rule decide break or hug from the first pass instead of flipping the brace.
+            ArrayInitializerFormatter.normalizeMirroredTrailingComments(array);
+        }
         boolean inlineWouldOverflow =
                 ctx.column() + 1 + WidthMeasurer.flatWidth(init, fmt) > fmt.lineLength();
         int continuationRhsBudget =
@@ -1607,10 +1612,10 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                         }
                         boolean hasInterveningComment =
                                 CommentUtils.hasCommentBetweenStatements(blockContainedComments, prev, s);
-                        boolean currentStatementPrintsCommentBeforeCode =
-                                CommentUtils.hasLineOrBlockCommentPrintedBeforeNode(s);
+                        // A trailing line comment that will move above the statement counts too.
                         if (!hasInterveningComment
-                                && !currentStatementPrintsCommentBeforeCode) {
+                                && !(CommentUtils.hasLineOrBlockCommentPrintedBeforeNode(s)
+                                        || CommentUtils.printsTrailingLineCommentBeforeStatement(s))) {
                             printer.println();
                         }
                     }

@@ -99,6 +99,17 @@ final class ArrayInitializerFormatter {
         }
     }
 
+    /**
+     * Deduplicate mirrored trailing line comments throughout {@code root}'s initializer subtrees.
+     * JavaParser attributes a row's shared trailing comment to every value on the row; this removal
+     * - identical to the one {@link #format} performs at print time, which keeps the same last
+     * owner - makes the comment-printing width used by the break-after-{@code =} decision measure
+     * the row comment once instead of once per value (#189).
+     */
+    static void normalizeMirroredTrailingComments(ArrayInitializerExpr root) {
+        root.walk(ArrayInitializerExpr.class, init -> removeMirroredTrailingComments(init.getValues()));
+    }
+
     private static boolean anyValueHasLeadingLineOrBlockComment(NodeList<Expression> values) {
         for (Expression v : values) {
             Optional<Comment> c = v.getComment();
