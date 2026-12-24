@@ -245,7 +245,7 @@ Use it as the primary source of *why* design choices exist.
 ### TDR-027: README Maven coordinates track last Central release, not dev SNAPSHOT
 - **Date:** 2026-05-03
 - **Status:** Accepted
-- **Decision:** Keep **`readmeMavenCoordinatesGroup=`** and **`readmeMavenCoordinatesVersion=`** in `gradle.properties` as the group and version **`syncReadmeVersions`** writes into `README.md`. After each successful publish, the release workflow sets them to the published group and **`RELEASE_VERSION`** while bumping **`version=`** to the next `-SNAPSHOT`.
+- **Decision:** Keep **`readmeMavenCoordinatesGroup=`** and **`readmeMavenCoordinatesVersion=`** in `gradle.properties` as the group and version **`syncReadmeVersions`** writes into `README.md`. After each successful publish, the release workflow sets them to the published group and **`RELEASE_VERSION`** while bumping **`version=`** to the next `-SNAPSHOT`. The README's two built-in Spotless examples instead take **`readmeSpotlessBuiltInVersion=`**, which releases leave unchanged because those steps hardcode the old Maven group (TDR-036).
 - **Rationale:** Local development uses a SNAPSHOT **`version=`** line and a development **`group=`**. Showing those in Quick Start misleads copy-paste integrators. Keeping the README on the latest published GAV separates it from the next line under development without coupling Nyx inference to docs.
 - **Consequences:** Release housekeeping updates both properties; `.github/workflows/sync-readme-versions.yml` continues to trigger on `gradle.properties` edits.
 - **Related docs:** `README.md`, `RELEASING.md`, `docs/benchmarks.md`, `build.gradle.kts` (`syncReadmeVersions`)

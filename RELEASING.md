@@ -265,6 +265,11 @@ The **`readmeMavenCoordinatesGroup=`** and **`readmeMavenCoordinatesVersion=`** 
 `README.md` Quick Start copy-pastable. During the migration, the group remains the old group until
 the first new-GAV release; the release workflow then sets it from the configured project group.
 
+The two built-in Spotless examples in `README.md` (`princeOfSpace("…")` and `<princeOfSpace>`)
+follow **`readmeSpotlessBuiltInVersion=`** instead. The release workflow does not change it: those
+Spotless steps resolve only the old group `io.github.agustafson.princeofspace`, which ends at the
+2.4.2 relocation POMs, so raise it by hand only once a released Spotless resolves the new group.
+
 If `git push` for that commit fails (e.g. branch protection), allow the GitHub Actions app
 to push to `main` or adjust protection rules.
 

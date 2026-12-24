@@ -179,7 +179,7 @@ tasks.register("assembleWithDocs") {
 tasks.register("syncReadmeVersions") {
     group = "documentation"
     description =
-        "Rewrite README and docs/older-releases.md Maven/Gradle coordinates from the latest published group and version in gradle.properties."
+        "Rewrite README and docs/older-releases.md Maven/Gradle coordinates and Spotless example versions from gradle.properties."
     val readmeFile = File(rootProject.rootDir, "README.md")
     val olderReleasesFile = File(rootProject.rootDir, "docs/older-releases.md")
     // Snapshot at configuration time so doLast does not capture Project (configuration cache).
@@ -187,6 +187,8 @@ tasks.register("syncReadmeVersions") {
         providers.gradleProperty("readmeMavenCoordinatesGroup").orElse("io.github.agustafson.princeofspace")
     val readmeCoordsVersion =
         providers.gradleProperty("readmeMavenCoordinatesVersion").orElse(version.toString())
+    // No fallback to the release version: built-in Spotless steps hardcode the old Maven group, so it must not leak here.
+    val readmeSpotlessBuiltInVersion = providers.gradleProperty("readmeSpotlessBuiltInVersion")
     onlyIf {
         val ci = System.getenv("CI") == "true"
         val allowInCi = System.getenv("RUN_README_SYNC") == "true"
@@ -195,6 +197,7 @@ tasks.register("syncReadmeVersions") {
     doLast {
         val group = readmeCoordsGroup.get()
         val v = readmeCoordsVersion.get()
+        val builtInVersion = readmeSpotlessBuiltInVersion.get()
         fun rewrite(text: String): String {
             var result = text
             // Keep the transfer notice intact; only published coordinates and their display labels follow this property.
@@ -221,13 +224,13 @@ tasks.register("syncReadmeVersions") {
             result = artifactGroupLabel.replace(result) { mr -> "${mr.groupValues[1]}$group${mr.groupValues[2]}" }
             // Native Spotless DSL examples don't carry a groupId/artifactId, so they need their own patterns.
             val princeOfSpaceGradleDsl = Regex("(princeOfSpace\\(\")([^\"]+)(\"\\))")
-            result = princeOfSpaceGradleDsl.replace(result) { mr -> "${mr.groupValues[1]}$v${mr.groupValues[3]}" }
+            result = princeOfSpaceGradleDsl.replace(result) { mr -> "${mr.groupValues[1]}$builtInVersion${mr.groupValues[3]}" }
             val princeOfSpaceMavenDsl =
                 Regex(
                     "(<princeOfSpace>\\s*<version>)([^<]+)(</version>\\s*</princeOfSpace>)",
                     setOf(RegexOption.MULTILINE),
                 )
-            result = princeOfSpaceMavenDsl.replace(result) { mr -> "${mr.groupValues[1]}$v${mr.groupValues[3]}" }
+            result = princeOfSpaceMavenDsl.replace(result) { mr -> "${mr.groupValues[1]}$builtInVersion${mr.groupValues[3]}" }
             // Link label is [`gradle.properties`] — there is no bare "gradle.properties](" substring.
             val quickStart =
                 Regex("(\\]\\(gradle\\.properties\\):\\*\\* )`[^`]+`")
