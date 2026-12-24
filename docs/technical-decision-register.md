@@ -330,3 +330,11 @@ Use it as the primary source of *why* design choices exist.
 - **Rationale:** The repository blocked `pull_request_target` at startup. A privileged `pull_request` job would run the proposed workflow revision, including changes to its own actions. A default-branch `workflow_run` publisher keeps approval credentials separate from those changes.
 - **Consequences:** Only single-commit updates qualify. Every dependency in the signed commit metadata must be a patch update unless all changed files are workflows. Other updates require manual review. The publisher binds the review and merge request to the verified SHA. Keep `GH_ACTIONS_PUSH_TOKEN` in Actions only. After merging, validate approval and auto-merge on the next eligible update.
 - **Related docs:** `docs/contributing.md`, `.github/workflows/dependabot-auto-merge.yml`, TDR-035
+
+### TDR-038: Use JavaParser 3.29.0 comment attribution and accept its output changes
+- **Date:** 2026-12-25
+- **Status:** Accepted
+- **Decision:** Upgrade `javaparser-core` from 3.28.2 to 3.29.0 and accept the changed comment output rather than keeping a private copy of the older comment attribution.
+- **Rationale:** 3.28.2 attributes comments in time quadratic in the number of comments among sibling nodes. 3.29.0 looks them up by position ([javaparser#5162](https://github.com/javaparser/javaparser/pull/5162)). It also attaches a line comment to one node where 3.28.2 could attach it to several and print it repeatedly. A private copy would preserve byte-identical output, including the repeats, at the cost of maintaining parser code across upgrades.
+- **Consequences:** Some files format differently once: repeated comments appear once, and some line comments in declaration headers print in a different place (Rule 10). The upgrade also brings JavaParser's Java 27 language level.
+- **Related docs:** TDR-002, `docs/canonical-formatting-rules.md` (Rule 10)

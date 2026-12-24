@@ -312,13 +312,13 @@ class CommentPreservationTest {
     }
 
     private static final Formatter DEFAULT = new Formatter(FormatterConfig.defaults());
-    private static final Formatter JAVA_25 =
-            new Formatter(
-                    FormatterConfig.builder()
-                            .indentSize(2)
-                            .lineLength(100)
-                            .javaLanguageLevel(JavaLanguageLevel.of(25))
-                            .build());
+    private static final FormatterConfig JAVA_25_CONFIG =
+            FormatterConfig.builder()
+                    .indentSize(2)
+                    .lineLength(100)
+                    .javaLanguageLevel(JavaLanguageLevel.of(25))
+                    .build();
+    private static final Formatter JAVA_25 = new Formatter(JAVA_25_CONFIG);
 
     @ParameterizedTest
     @ValueSource(strings = {"first", "\\" + "uuuu0041"})
@@ -924,8 +924,10 @@ class CommentPreservationTest {
                 }
                 """;
 
+        String firstPass = new Formatter(JAVA_25_CONFIG, true).format(input);
         String out = JAVA_25.format(input);
 
+        assertThat(firstPass).containsOnlyOnce("// null if no SecurityManager");
         assertThat(out).isEqualTo(expected);
         assertThat(JAVA_25.format(out)).isEqualTo(out);
     }
