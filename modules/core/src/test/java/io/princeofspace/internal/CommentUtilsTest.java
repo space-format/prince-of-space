@@ -72,12 +72,16 @@ class CommentUtilsTest {
     }
 
     @Test
-    void hasCommentBetweenStatements_trueWhenCommentSitsBetweenStatements() {
-        BlockStmt block = StaticJavaParser.parseBlock("{ int a = 1;\n // keep spacing\n int b = 2; }");
+    void firstLineInStatementGap_returnsLeadingCommentLine() {
+        BlockStmt block = StaticJavaParser.parseBlock("{ int a = 1;\n\n // keep spacing\n int b = 2; }");
         Statement first = block.getStatement(0);
         Statement second = block.getStatement(1);
+        int previousEndLine = first.getRange().orElseThrow().end.line;
+        int currentStartLine = second.getRange().orElseThrow().begin.line;
 
-        assertThat(CommentUtils.hasCommentBetweenStatements(block, first, second)).isTrue();
+        assertThat(CommentUtils.firstLineInStatementGap(
+                        block.getAllContainedComments(), previousEndLine, currentStartLine))
+                .isEqualTo(previousEndLine + 2);
     }
 
     @Test

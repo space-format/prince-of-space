@@ -116,6 +116,7 @@ For wrapped argument/parameter-like lists:
 - A blank line contains only whitespace. Apply these rules inside ordinary `/* ... */` comments too; lines containing `*` are not blank.
 - Preserve blank lines inside text blocks, including those beside literal braces.
 - Outside text blocks, collapse multiple blank lines to at most one.
+- Within statement blocks, preserve one source blank line before a comment that prints before the next statement, including a trailing line comment that moves above its statement. Do not manufacture a blank line when the comment immediately follows the previous statement.
 - Outside text blocks, remove blank lines immediately after an opening brace or before a closing brace.
 
 ### Rule 10: Comments and annotation safety

@@ -330,3 +330,11 @@ Use it as the primary source of *why* design choices exist.
 - **Rationale:** The repository blocked `pull_request_target` at startup. A privileged `pull_request` job would run the proposed workflow revision, including changes to its own actions. A default-branch `workflow_run` publisher keeps approval credentials separate from those changes.
 - **Consequences:** Only single-commit updates qualify. Every dependency in the signed commit metadata must be a patch update unless all changed files are workflows. Other updates require manual review. The publisher binds the review and merge request to the verified SHA. Keep `GH_ACTIONS_PUSH_TOKEN` in Actions only. After merging, validate approval and auto-merge on the next eligible update.
 - **Related docs:** `docs/contributing.md`, `.github/workflows/dependabot-auto-merge.yml`, TDR-035
+
+### TDR-038: Preserve blank lines before hoisted statement comments
+- **Date:** 2026-12-25
+- **Status:** Accepted
+- **Decision:** Measure a statement gap to the first comment that prints before the next statement, rather than to the statement itself. Preserve one source blank line before that comment in ordinary and lambda blocks, including when a trailing line comment moves above its statement. An immediately adjacent comment still gains no blank line.
+- **Rationale:** The #189 convergence fix dropped the blank line in the first pass to match the old second-pass behavior. That made repeated formatting stable but discarded developer intent and contradicted Rule 9. Measuring to the comment keeps the same blank line before and after re-parsing, so preservation and two-pass convergence hold together.
+- **Consequences:** Comment-adjacent blank lines survive in method and lambda bodies. Rule 9, the user-facing formatting guide, strict convergence tests, and showroom scenario 81 cover the behavior. No configuration option changes.
+- **Related docs:** `docs/canonical-formatting-rules.md` (Rule 9), `docs/formatting-rules.md`, `docs/showroom-scenarios.md` (Scenario 81)

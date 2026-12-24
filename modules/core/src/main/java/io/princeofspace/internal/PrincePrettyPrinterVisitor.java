@@ -770,8 +770,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
             List<Comment> containedComments = null;
             @Nullable Statement prev = null;
             for (Statement s : n.getStatements()) {
-                // R9 + R10: preserve intentional blank lines, but do not manufacture spacing around
-                // comments that are already emitted before the next statement.
+                // R9 + R10: measure the source gap to a leading comment, not past it to the statement.
                 if (prev != null && prev.getRange().isPresent() && s.getRange().isPresent()) {
                     int prevEnd = prev.getRange().get().end.line;
                     int curStart = s.getRange().get().begin.line;
@@ -779,12 +778,8 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                         if (containedComments == null) {
                             containedComments = n.getAllContainedComments();
                         }
-                        boolean hasInterveningComment =
-                                CommentUtils.hasCommentBetweenStatements(containedComments, prev, s);
-                        // A trailing line comment that will move above the statement counts too.
-                        if (!hasInterveningComment
-                                && !(CommentUtils.hasLineOrBlockCommentPrintedBeforeNode(s)
-                                        || CommentUtils.printsTrailingLineCommentBeforeStatement(s))) {
+                        int gapStart = CommentUtils.firstLineInStatementGap(containedComments, prevEnd, curStart);
+                        if (gapStart > prevEnd + 1) {
                             printer.println();
                         }
                     }
@@ -1602,7 +1597,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
             List<Comment> blockContainedComments = null;
             @Nullable Statement prev = null;
             for (Statement s : block.getStatements()) {
-                // Mirror {@link #visit(BlockStmt)} blank-line rules (R9/R10): ignore gaps explained by comments.
+                // Mirror {@link #visit(BlockStmt)} blank-line rules (R9/R10).
                 if (prev != null && prev.getRange().isPresent() && s.getRange().isPresent()) {
                     int prevEnd = prev.getRange().get().end.line;
                     int curStart = s.getRange().get().begin.line;
@@ -1610,12 +1605,9 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                         if (blockContainedComments == null) {
                             blockContainedComments = block.getAllContainedComments();
                         }
-                        boolean hasInterveningComment =
-                                CommentUtils.hasCommentBetweenStatements(blockContainedComments, prev, s);
-                        // A trailing line comment that will move above the statement counts too.
-                        if (!hasInterveningComment
-                                && !(CommentUtils.hasLineOrBlockCommentPrintedBeforeNode(s)
-                                        || CommentUtils.printsTrailingLineCommentBeforeStatement(s))) {
+                        int gapStart =
+                                CommentUtils.firstLineInStatementGap(blockContainedComments, prevEnd, curStart);
+                        if (gapStart > prevEnd + 1) {
                             printer.println();
                         }
                     }

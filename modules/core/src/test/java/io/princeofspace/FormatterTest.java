@@ -1291,7 +1291,7 @@ class FormatterTest {
     }
 
     @Test
-    void idempotency_endOfLineCommentAfterStatement_staysAttachedWithoutExtraBlankLine() {
+    void idempotency_endOfLineCommentAfterStatement_preservesBlankLineBeforeHoistedComment() {
         Formatter f = new Formatter(
                 FormatterConfig.builder()
                         .lineLength(80)
@@ -1312,6 +1312,6 @@ class FormatterTest {
         String once = f.format(input);
         String twice = f.format(once);
         assertThat(twice).isEqualTo(once);
-        assertThat(once).doesNotContain("\n\n        // ignore");
+        assertThat(once).contains("\n\n        // ignore");
     }
 }
