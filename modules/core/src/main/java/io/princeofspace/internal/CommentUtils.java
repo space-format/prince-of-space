@@ -2,6 +2,7 @@ package io.princeofspace.internal;
 
 import com.github.javaparser.JavaToken;
 import com.github.javaparser.Position;
+import com.github.javaparser.TokenRange;
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.DataKey;
 import com.github.javaparser.ast.Node;
@@ -42,7 +43,9 @@ import com.github.javaparser.ast.stmt.SwitchEntry;
 import com.github.javaparser.ast.stmt.SwitchStmt;
 import com.github.javaparser.ast.stmt.ThrowStmt;
 import com.github.javaparser.ast.type.ClassOrInterfaceType;
+import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -464,13 +467,51 @@ final class CommentUtils {
     }
 
     private static boolean sourceGapMayContainComments(Node root, Position start, Position end) {
-        CompilationUnit unit = root.findCompilationUnit().orElse(null);
+        return inventoryMayContainComments(root.findCompilationUnit().orElse(null), start, end);
+    }
+
+    /**
+     * Gap predicate for the token walk. A printing pass establishes ownership: every
+     * node it formats, and every detached clone it prints, carries positions parsed
+     * from the pass's unit, and the pass controls the timeline between indexing and
+     * printing, so its inventory answers without re-deriving it per pair. Outside a
+     * pass nothing establishes that a unit's snapshot still matches its tree - nodes
+     * and comments can move between units or appear after indexing - so the pair keeps
+     * the parent-subtree scan and no inventory is consulted.
+     */
+    private static boolean scopedGapMayContainComments(Position start, Position end) {
+        var units = PRINT_SCOPE_UNITS.get();
+        return units == null || inventoryMayContainComments(units.peek(), start, end);
+    }
+
+    private static boolean inventoryMayContainComments(@Nullable CompilationUnit unit, Position start, Position end) {
         if (unit == null || !unit.containsData(SOURCE_COMMENT_STARTS)) {
             return true;
         }
         // Detached and reparented comments retain their source positions, so this is a superset.
         Position next = unit.getData(SOURCE_COMMENT_STARTS).higher(start);
         return next != null && next.isBefore(end);
+    }
+
+    private static final ThreadLocal<ArrayDeque<CompilationUnit>> PRINT_SCOPE_UNITS = new ThreadLocal<>();
+
+    /** Establishes the printing pass's unit as the provenance for per-pair lookups. */
+    static void beginSourceUnitScope(CompilationUnit unit) {
+        var units = PRINT_SCOPE_UNITS.get();
+        if (units == null) {
+            units = new ArrayDeque<>();
+            PRINT_SCOPE_UNITS.set(units);
+        }
+        units.push(unit);
+    }
+
+    /** Ends the printing pass's provenance scope. */
+    static void endSourceUnitScope() {
+        var units = Objects.requireNonNull(PRINT_SCOPE_UNITS.get());
+        units.pop();
+        if (units.isEmpty()) {
+            PRINT_SCOPE_UNITS.remove();
+        }
     }
 
     /** Assigns opening and trailing comments to the call boundary that prints them. */
@@ -1256,16 +1297,56 @@ final class CommentUtils {
         }
         Position start = previous.getRange().orElseThrow().end;
         Position end = current.getRange().orElseThrow().begin;
-        if (previous.getTokenRange().isPresent()) {
-            var token = previous.getTokenRange().orElseThrow().getEnd().getNextToken();
-            while (token.isPresent() && token.orElseThrow().getRange().isPresent()
-                    && token.orElseThrow().getRange().orElseThrow().begin.isBefore(end)) {
-                if (token.orElseThrow().getCategory().isComment()) {
-                    return true;
-                }
-                token = token.orElseThrow().getNextToken();
-            }
+        return switch (walkCommentGap(previous, current, start, end)) {
+            case COMMENT_FOUND -> true;
+            case GAP_CLEAR -> false;
+            case INCONCLUSIVE -> parentHasCommentInGap(current, start, end);
+        };
+    }
+
+    private enum GapResult {
+        COMMENT_FOUND,
+        GAP_CLEAR,
+        INCONCLUSIVE
+    }
+
+    @SuppressWarnings({IDENTITY_COMPARISON, PMD_IDENTITY_COMPARISON})
+    private static GapResult walkCommentGap(Node previous, Node current, Position start, Position end) {
+        if (previous.getTokenRange().isEmpty()) {
+            return GapResult.INCONCLUSIVE;
         }
+        JavaToken prior = previous.getTokenRange().orElseThrow().getEnd();
+        boolean continuous = prior.getRange().map(range -> range.end.equals(start)).orElse(false);
+        Optional<JavaToken> currentBegin = current.getTokenRange().map(TokenRange::getBegin);
+        var token = prior.getNextToken();
+        while (token.isPresent()) {
+            JavaToken next = token.orElseThrow();
+            var range = next.getRange();
+            if (range.isEmpty()) {
+                return GapResult.INCONCLUSIVE;
+            }
+            // Broken links or spans rule out a clear gap. Keep looking for positive evidence.
+            continuous = continuous && next.getPreviousToken().orElse(null) == prior && tokensAdjacent(prior, next);
+            Position begin = range.orElseThrow().begin;
+            if (!begin.isBefore(end)) {
+                // Stop before checking the boundary token. A same-span replacement can hide
+                // a source comment, so even an exact landing needs the indexed inventory.
+                if (continuous && begin.equals(end) && next == currentBegin.orElse(null)
+                        && !scopedGapMayContainComments(start, end)) {
+                    return GapResult.GAP_CLEAR;
+                }
+                return GapResult.INCONCLUSIVE;
+            }
+            if (next.getCategory().isComment()) {
+                return GapResult.COMMENT_FOUND;
+            }
+            prior = next;
+            token = next.getNextToken();
+        }
+        return GapResult.INCONCLUSIVE;
+    }
+
+    private static boolean parentHasCommentInGap(Node current, Position start, Position end) {
         Optional<Node> parent = current.getParentNode();
         if (parent.isEmpty()) {
             return false;
@@ -1280,6 +1361,30 @@ final class CommentUtils {
             }
         }
         return false;
+    }
+
+    /**
+     * True when {@code b} directly follows {@code a} in the source: it starts exactly one
+     * character after {@code a} ends on the same line, or starts the next line at column 1
+     * when {@code a} is the line terminator. Anything else leaves the span between them
+     * unproven - a token missing between them, for example one removed through the public
+     * {@code deleteToken} API, or absent, shifted or overlapping coordinates - and only
+     * the parent scan can judge it.
+     */
+    private static boolean tokensAdjacent(JavaToken a, JavaToken b) {
+        var aRange = a.getRange();
+        var bRange = b.getRange();
+        if (aRange.isEmpty() || bRange.isEmpty()) {
+            return false;
+        }
+        Position aEnd = aRange.orElseThrow().end;
+        Position bBegin = bRange.orElseThrow().begin;
+        if (bBegin.line == aEnd.line) {
+            return bBegin.column == aEnd.column + 1;
+        }
+        return bBegin.line == aEnd.line + 1
+                && bBegin.column == 1
+                && a.getCategory().isEndOfLine();
     }
 
     /**

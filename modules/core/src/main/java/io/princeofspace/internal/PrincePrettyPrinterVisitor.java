@@ -171,17 +171,22 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
 
     @Override
     public void visit(CompilationUnit n, Void arg) {
-        CommentUtils.collectStatementSemicolonComments(n);
-        CommentUtils.normaliseInitializerPrefixCommentOwners(n);
-        CommentUtils.normaliseAnonymousBodyCommentOwners(n);
-        CommentUtils.normaliseCallCommentOwners(n);
-        CommentUtils.normaliseEmptyFormalParameterComments(n);
-        CommentUtils.normaliseAnnotationCommentOwners(n);
-        CommentUtils.normaliseSwitchEntryComments(n);
-        CommentUtils.normaliseEnclosedExpressionSuffixComments(n);
-        CommentUtils.normaliseOperatorAndIfCommentOwners(n);
-        inlineBlockComments.collect(n);
-        super.visit(n, arg);
+        CommentUtils.beginSourceUnitScope(n);
+        try {
+            CommentUtils.collectStatementSemicolonComments(n);
+            CommentUtils.normaliseInitializerPrefixCommentOwners(n);
+            CommentUtils.normaliseAnonymousBodyCommentOwners(n);
+            CommentUtils.normaliseCallCommentOwners(n);
+            CommentUtils.normaliseEmptyFormalParameterComments(n);
+            CommentUtils.normaliseAnnotationCommentOwners(n);
+            CommentUtils.normaliseSwitchEntryComments(n);
+            CommentUtils.normaliseEnclosedExpressionSuffixComments(n);
+            CommentUtils.normaliseOperatorAndIfCommentOwners(n);
+            inlineBlockComments.collect(n);
+            super.visit(n, arg);
+        } finally {
+            CommentUtils.endSourceUnitScope();
+        }
     }
 
     @Override
