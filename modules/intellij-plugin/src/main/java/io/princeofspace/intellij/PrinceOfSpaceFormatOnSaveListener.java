@@ -6,7 +6,6 @@ import com.intellij.openapi.fileEditor.FileDocumentManagerListener;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.project.ProjectLocator;
 import com.intellij.openapi.vfs.VirtualFile;
-import com.intellij.psi.PsiDocumentManager;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiJavaFile;
 import com.intellij.psi.PsiManager;
@@ -46,12 +45,9 @@ public final class PrinceOfSpaceFormatOnSaveListener implements FileDocumentMana
                 return;
             }
             PsiFile psiFile = PsiManager.getInstance(project).findFile(vf);
-            if (!(psiFile instanceof PsiJavaFile javaFile)) {
-                return;
+            if (psiFile instanceof PsiJavaFile javaFile) {
+                PrinceFormatRunner.formatOnSave(project, javaFile, document);
             }
-            // Commit PSI to match editor; then format (may replace document text).
-            PsiDocumentManager.getInstance(project).commitDocument(document);
-            PrinceFormatRunner.format(project, javaFile, document, false);
         } finally {
             IN_PROGRESS.remove(document);
         }

@@ -31,6 +31,6 @@ public final class PrinceFormatAction extends AnAction {
         if (project == null || editor == null || !(psiFile instanceof PsiJavaFile javaFile)) {
             return;
         }
-        PrinceFormatRunner.format(project, javaFile, editor.getDocument(), true);
+        PrinceFormatRunner.formatManually(project, javaFile, editor.getDocument());
     }
 }
