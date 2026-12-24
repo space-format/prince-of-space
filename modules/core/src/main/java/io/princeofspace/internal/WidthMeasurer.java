@@ -64,8 +64,9 @@ final class WidthMeasurer {
      *
      * <p>Printing a declaration also asks {@code toString()}: {@code getMaximumCommonType} prints the type of
      * every variable in it to find the type they share, which reaches outside the node when a single declarator
-     * is measured here, to its siblings' types. The visitor prints the type it picked with its own accept, so
-     * that compared text never reaches the output and no comment it collected can change the measured width.
+     * is measured here, to its siblings' types. That comparison reads each type's {@code toString()}, comments
+     * included, whichever printer prints the declaration, and a comment in a type can change which common type,
+     * and so which brackets, are emitted. Both paths therefore compare the same text and pick the same type.
      *
      * <p>The two agree only while no other printer is installed on the node's compilation unit, because
      * {@code toString()} would print with that one instead; {@code InternalArchitectureTest} keeps this formatter
@@ -89,7 +90,12 @@ final class WidthMeasurer {
         return node.containsData(Node.LINE_SEPARATOR_KEY)
                 || node.getComment().isPresent()
                 || parentHasOrphanComment
-                || !node.getAllContainedComments().isEmpty();
+                // getAllContainedComments would build and copy a list at every level below the node.
+                || node.findFirst(
+                                Node.class,
+                                below -> below.getComment().isPresent()
+                                        || !below.getOrphanComments().isEmpty())
+                        .isPresent();
     }
 
     /** Flat width of a comma-separated argument list for method-call wrap decisions (block lambdas: header only). */

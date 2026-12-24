@@ -35,14 +35,18 @@ import java.util.stream.Stream;
  *       on several lines.
  *   <li>{@code digest ROOT... --out FILE}: records an output digest and an idempotency flag for every
  *       Java file under the roots, under each wrap style, line length and closing-paren setting.
- *   <li>{@code compare-bench BASELINE CHANGED}: prints per-case timing ratios of two {@code bench} reports.
+ *   <li>{@code compare-bench BASELINE CHANGED}: prints per-case timing ratios of two {@code bench} reports and
+ *       exits with status 1 when an {@code int-array} case is not faster, another case is slower than the noise
+ *       tolerance, an output differs, or the reports are empty or cover different cases.
  *   <li>{@code compare-digest BASELINE CHANGED}: lists differing outputs of two {@code digest} reports and
- *       exits with status 1 when any differ.
+ *       exits with status 1 when any differ or the reports are empty or cover different configurations or files.
  *   <li>{@code format --style S --line-length N [--closing-paren true|false] --in FILE --out FILE}: writes one
  *       file's formatted output, for capturing the exact text a regression test pins.
  * </ul>
  *
- * <p>Run it with {@code ./gradlew :core:widthMeasurementBenchmark -PwidthBenchmarkArgs="<mode> ..."}.
+ * <p>Run it with {@code ./gradlew :core:widthMeasurementBenchmark -PwidthBenchmarkArgs="<mode> ..."}. It uses only
+ * the public API, so the compiled class also times a build that does not contain it: put that build's classes
+ * on the classpath in place of this checkout's.
  * Reports are line-based {@code key=value} records so two runs can be compared without a JSON library.
  * Timings come from one JVM on one computer: they show the direction and size of a change between two
  * runs of this same harness, not absolute performance on other hardware.
@@ -275,7 +279,9 @@ public final class WidthMeasurementBenchmark {
         List<Double> sorted = new ArrayList<>(samples);
         sorted.sort(Double::compare);
         double mean = sorted.stream().mapToDouble(Double::doubleValue).average().orElse(Double.NaN);
-        return new Stats(sorted.get(0), sorted.get(sorted.size() / 2), mean);
+        int upperMiddle = sorted.size() / 2;
+        double median = (sorted.get((sorted.size() - 1) / 2) + sorted.get(upperMiddle)) / 2;
+        return new Stats(sorted.get(0), median, mean);
     }
 
     // ---- digest --------------------------------------------------------------------------------
@@ -405,13 +411,13 @@ public final class WidthMeasurementBenchmark {
         Map<String, Map<String, String>> baseline = benchResults(read(Path.of(args[0])));
         Map<String, Map<String, String>> changed = benchResults(read(Path.of(args[1])));
         System.out.println("case           style     size   base-median  new-median  speedup  base-min  new-min  min-speedup  output");
-        boolean flagged = false;
+        List<String> coverage = coverageProblems("case", baseline, changed);
+        coverage.forEach(System.out::println);
+        boolean flagged = !coverage.isEmpty();
         for (Map.Entry<String, Map<String, String>> entry : baseline.entrySet()) {
             Map<String, String> b = entry.getValue();
             Map<String, String> c = changed.get(entry.getKey());
             if (c == null) {
-                System.out.println("MISSING in changed report: " + entry.getKey());
-                flagged = true;
                 continue;
             }
             double baseMedian = Double.parseDouble(b.get("medianMs"));
@@ -422,11 +428,17 @@ public final class WidthMeasurementBenchmark {
             System.out.printf(Locale.ROOT, "%-14s %-9s %6s %12.3f %12.3f %8.2fx %9.3f %8.3f %11.2fx  %s%n",
                     b.get("case"), b.get("style"), b.get("size"), baseMedian, newMedian, baseMedian / newMedian,
                     baseMin, newMin, baseMin / newMin, output);
-            if (!"identical".equals(output) || newMedian > baseMedian * Double.parseDouble(REGRESSION_TOLERANCE)) {
+            // The wide arrays are what the change speeds up; every other case only has to stay within noise.
+            boolean tooSlow = "int-array".equals(b.get("case"))
+                    ? newMedian >= baseMedian
+                    : newMedian > baseMedian * Double.parseDouble(REGRESSION_TOLERANCE);
+            if (!"identical".equals(output) || tooSlow) {
                 flagged = true;
             }
         }
-        System.out.println(flagged ? "FLAGGED: a case regressed or produced different output" : "OK: no regression, identical output");
+        System.out.println(flagged
+                ? "FLAGGED: missing cases, a case not fast enough, or different output"
+                : "OK: arrays faster, other cases within noise, identical output");
         return flagged ? 1 : 0;
     }
 
@@ -438,14 +450,14 @@ public final class WidthMeasurementBenchmark {
         Map<String, Map<String, Map<String, String>>> baseline = digestResults(read(Path.of(args[0])));
         Map<String, Map<String, Map<String, String>>> changed = digestResults(read(Path.of(args[1])));
         int identical = 0;
-        List<String> problems = new ArrayList<>();
+        List<String> problems = new ArrayList<>(coverageProblems("configuration", baseline, changed));
         for (Map.Entry<String, Map<String, Map<String, String>>> config : baseline.entrySet()) {
             Map<String, Map<String, String>> newFiles = changed.getOrDefault(config.getKey(), Map.of());
+            problems.addAll(coverageProblems(config.getKey() + " file", config.getValue(), newFiles));
             for (Map.Entry<String, Map<String, String>> file : config.getValue().entrySet()) {
                 Map<String, String> b = file.getValue();
                 Map<String, String> c = newFiles.get(file.getKey());
                 if (c == null) {
-                    problems.add(config.getKey() + ": missing in changed report: " + file.getKey());
                     continue;
                 }
                 if (!b.get("status").equals(c.get("status"))) {
@@ -462,15 +474,25 @@ public final class WidthMeasurementBenchmark {
                 }
             }
         }
-        for (String config : changed.keySet()) {
-            if (!baseline.containsKey(config)) {
-                problems.add("configuration missing from baseline report: " + config);
-            }
-        }
         System.out.println("identical outputs: " + identical);
         System.out.println("problems: " + problems.size());
         problems.stream().limit(50).forEach(p -> System.out.println("  " + p));
         return problems.isEmpty() ? 0 : 1;
+    }
+
+    /** Two reports are comparable only when both hold something and hold the same keys. */
+    private static List<String> coverageProblems(String what, Map<String, ?> baseline, Map<String, ?> changed) {
+        List<String> problems = new ArrayList<>();
+        if (baseline.isEmpty() || changed.isEmpty()) {
+            problems.add("no " + what + " to compare in " + (baseline.isEmpty() ? "baseline" : "changed") + " report");
+        }
+        baseline.keySet().stream()
+                .filter(key -> !changed.containsKey(key))
+                .forEach(key -> problems.add(what + " missing in changed report: " + key));
+        changed.keySet().stream()
+                .filter(key -> !baseline.containsKey(key))
+                .forEach(key -> problems.add(what + " missing in baseline report: " + key));
+        return problems;
     }
 
     private static Map<String, Map<String, String>> benchResults(List<ReportLine> lines) {

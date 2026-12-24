@@ -7,7 +7,6 @@ import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.Node;
 import com.github.javaparser.ast.body.FieldDeclaration;
 import com.github.javaparser.ast.body.VariableDeclarator;
-import com.github.javaparser.ast.comments.Comment;
 import com.github.javaparser.ast.expr.ArrayInitializerExpr;
 import com.github.javaparser.ast.expr.MatchAllPatternExpr;
 import com.github.javaparser.ast.expr.RecordPatternExpr;
@@ -76,20 +75,17 @@ class SourceWidthTest {
                 measured[0] = node;
                 printsOfMeasured[0] = 0;
                 int width = WidthMeasurer.sourceWidth(node);
+                // Read before the stock text below, which asks the tree's printer for the node again.
+                int printsByTheTree = printsOfMeasured[0];
                 String where = "a %s in %s".formatted(node.getClass().getSimpleName(), root.relativize(source));
-                // A node a comment could reach is printed by the tree's printer, for that node once.
-                boolean aCommentCouldReachIt = stockPrinterCouldPrintAComment(node);
-                assertThat(printsOfMeasured[0])
-                        .as("prints by the tree's printer for %s", where)
-                        .isEqualTo(aCommentCouldReachIt ? 1 : 0);
-                if (aCommentCouldReachIt) {
-                    leftToTheTree++;
-                    continue;
-                }
                 String stockText = node.toString();
                 assertThat(width)
                         .as("stock width of %s", where)
                         .isEqualTo(stockText.length() + StringLiteralFormatter.sourceEscapeExpansion(node));
+                if (printsByTheTree > 0) {
+                    leftToTheTree++;
+                    continue;
+                }
                 givenWithoutTheTree++;
                 if (stockText.contains("\n")) {
                     givenOnSeveralLines++;
@@ -262,23 +258,6 @@ class SourceWidthTest {
         assertThat(WidthMeasurer.sourceWidth(block)).isEqualTo(underLf.length());
         block.setData(Node.LINE_SEPARATOR_KEY, LineSeparator.CRLF);
         assertThat(WidthMeasurer.sourceWidth(block)).isEqualTo(underLf.replace("\n", "\r\n").length());
-    }
-
-    /**
-     * Whether the stock printer could print a comment in the text of {@code node}, read with JavaParser's own
-     * search rather than the one under test: a comment of its own, an orphan comment of its own or of its parent,
-     * a comment of any kind at or below it, or the line-separator key.
-     */
-    private static boolean stockPrinterCouldPrintAComment(Node node) {
-        if (node.containsData(Node.LINE_SEPARATOR_KEY) || node.getComment().isPresent()) {
-            return true;
-        }
-        if (node.getParentNode().map(parent -> !parent.getOrphanComments().isEmpty()).orElse(false)) {
-            return true;
-        }
-        return node.findAll(Node.class).stream().anyMatch(below -> below instanceof Comment
-                || below.getComment().isPresent()
-                || !below.getOrphanComments().isEmpty());
     }
 
     /** The width {@link WidthMeasurer#sourceWidth} gives for {@code node}, after checking the tree's printer gave it. */

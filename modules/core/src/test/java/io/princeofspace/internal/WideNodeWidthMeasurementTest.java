@@ -103,7 +103,7 @@ class WideNodeWidthMeasurementTest {
         new PrettyPrinter(config(WrapStyle.BALANCED)).print(parse(source.toString(), recordingInto(asked)));
 
         assertThat(Collections.frequency(asked, ArrayInitializerExpr.class.getSimpleName()))
-                .isLessThanOrEqualTo(1);
+                .isEqualTo(1);
     }
 
     /** Kinds of node the tree's printer was asked for while one pass formatted an {@code int[]} of literals. */
