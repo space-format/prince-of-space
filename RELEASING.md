@@ -30,8 +30,8 @@ once. Releases never publish both groups.
 After this change has merged, start a dry run on `main` from GitHub Actions:
 
 1. Open **Actions → Relocation POM release** and click **Run workflow**.
-2. Select `main` and enter the version already published under the new group (`2.4.2`
-   for this relocation).
+2. Select `main` and enter `2.4.2`. The one-time relocation workflow accepts only
+   version `2.4.2`.
 3. Leave **Dry run** checked, then click **Run workflow** to dispatch it.
 
 The dry run confirms all four new-group POMs are available and the corresponding

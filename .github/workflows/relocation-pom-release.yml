@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       relocation_version:
-        description: "Version already published under the new Maven group"
+        description: "Only 2.4.2 is accepted; it must be published under the new Maven group"
         required: true
         type: string
       dry_run:
@@ -42,6 +42,10 @@ jobs:
           set -euo pipefail
           if [[ ! "$RELOCATION_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::Relocation version must be a stable numeric release, got '$RELOCATION_VERSION'."
+            exit 1
+          fi
+          if [[ "$RELOCATION_VERSION" != "2.4.2" ]]; then
+            echo "::error::The one-time relocation release is for 2.4.2 only, got '$RELOCATION_VERSION'."
             exit 1
           fi
 
