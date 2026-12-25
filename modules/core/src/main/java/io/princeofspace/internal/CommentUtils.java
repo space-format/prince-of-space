@@ -1670,7 +1670,10 @@ final class CommentUtils {
         return Optional.empty();
     }
 
-    /** Returns true when any part of a call chain contains line/block comments. */
+    /**
+     * Returns true when any part of a call chain contains line/block comments. {@code calls} is
+     * the chain innermost first, as chainInOrder builds it, and is never empty.
+     */
     static boolean chainHasLineOrBlockComments(List<MethodCallExpr> calls) {
         for (MethodCallExpr mc : calls) {
             if (hasReceiverDotComments(mc) || mc.containsData(CHAIN_DOT_SUFFIX)

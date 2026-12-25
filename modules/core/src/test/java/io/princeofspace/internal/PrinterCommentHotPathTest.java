@@ -187,6 +187,29 @@ class PrinterCommentHotPathTest {
     }
 
     @Test
+    void boundary_keepsLineCommentBeforeComma() {
+        // The comment sits before the comma, so only a gap that starts at the previous
+        // argument's end, not at the comma, can see it.
+        assertFormatsTo(
+                """
+                class T {
+                    void m() {
+                        call(a // before comma
+                                , b);
+                    }
+                }
+                """,
+                """
+                class T {
+                    void m() {
+                        call(a // before comma
+                        , b);
+                    }
+                }
+                """);
+    }
+
+    @Test
     void boundary_keepsCommentBeforeFirstArgument() {
         assertFormatsTo(
                 """
@@ -371,7 +394,7 @@ class PrinterCommentHotPathTest {
     }
 
     @Test
-    void chain_selectorCommentStaysInline() {
+    void chain_argumentBlockCommentStaysInline() {
         assertFormatsTo(
                 """
                 class T {
