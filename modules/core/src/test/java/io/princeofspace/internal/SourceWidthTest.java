@@ -149,7 +149,7 @@ class SourceWidthTest {
             printsOfMeasured[0] = 0;
             int width = WidthMeasurer.sourceWidth(node);
             String kind = node.getClass().getSimpleName();
-            // The source holds no comment, so none of its nodes needs the tree's printer.
+            // Below the parse root no node carries a line separator, so none of them needs the tree's printer.
             assertThat(printsOfMeasured[0]).as("prints by the tree's printer for a %s", kind).isZero();
             assertThat(width)
                     .as("stock width of a %s", kind)
@@ -203,7 +203,7 @@ class SourceWidthTest {
     }
 
     /**
-     * The issue's commented lists: a comment per row, one per element and a free-standing one before the closing
+     * Commented lists: a comment per row, one per element and a free-standing one before the closing
      * brace. The stock printer's text is the expected value for every node below the array.
      */
     @Test
