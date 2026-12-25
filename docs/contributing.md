@@ -155,11 +155,13 @@ Use one command for local docs verification (same entry point CI uses for GitHub
 
 This task runs the Gradle MkDocs plugin (with dependencies from `docs/requirements.txt`) and performs `mkdocs build --strict --site-dir _site`.
 
-To refresh the interactive comparator after output changes, run:
+To build the interactive comparator (and run the four external formatters via Spotless) into `build/compare.html`, run:
 
 ```bash
 ./gradlew generateCompareHtml
 ```
+
+Neither `build/compare.html` nor external formatter outputs are committed to git; the CI `Comparison page` job uploads the page as an artifact on pull requests and the Pages workflow publishes it.
 
 ## Dependency declarations
 

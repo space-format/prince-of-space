@@ -489,7 +489,7 @@ public final class FormatterBenchmark {
                     String.format(
                             Locale.ROOT,
                             "- Eclipse JDT: **%s** (Spotless `eclipse()`; same family as"
-                                    + " `examples/external/outputs/eclipse/`)%n",
+                                    + " `:external-compare`)%n",
                             eclipseVersion));
         }
         versions.append(
@@ -510,7 +510,7 @@ public final class FormatterBenchmark {
                 JVM: **%s**
                 JVM formatter workers (Prince / Google / Palantir / Eclipse): **%d**
 
-                Prince of Space uses `FormatterConfig.defaults()` (line length **120**, wrap **BALANCED**, Java language level **17**). Google Java Format and Palantir Java Format use **AOSP** style to align with `examples/external/outputs/` Spotless comparisons. Eclipse JDT uses Spotless `eclipse()` defaults (`examples/external/outputs/eclipse/`).
+                Prince of Space uses `FormatterConfig.defaults()` (line length **120**, wrap **BALANCED**, Java language level **17**). Google Java Format and Palantir Java Format use **AOSP** style to align with the comparison page's Spotless outputs. Eclipse JDT uses Spotless `eclipse()` defaults (`:external-compare`).
 
                 ## Results
 

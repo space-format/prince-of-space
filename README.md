@@ -199,9 +199,8 @@ The `examples/` directory is the best way to evaluate how options affect real ou
 
 - **`examples/inputs/java{8,17,21,25}/FormatterShowcase.java`** — a single unformatted source file covering 46+ scenarios: constructors, method chains, lambdas, binary operators, generics, switch expressions, records, sealed types, text blocks, and more.
 - **`examples/outputs/java{8,17,21,25}/`** — 6 formatted versions per Java level (24 total), one for each combination of `wrapStyle` and `closingParenOnNewLine`.
-- **`examples/external/outputs/`** — the same showcase passed through [Spotless](https://github.com/diffplug/spotless) with other popular Java formatters (Google Java Format AOSP, Eclipse JDT, Palantir Java Format AOSP, Prettier with prettier-plugin-java), one file per Java level per formatter — useful when comparing formatters.
 
-Open **[`examples/compare.html`](examples/compare.html)** in a browser (or the GitHub Pages copy for this repo) for an interactive side-by-side diff: choose a Java level, then pick any two outputs on the left and right — Prince of Space configurations **or** one of the Spotless-driven alternatives above — to see how they differ on identical input. For a narrated walkthrough focused on Prince of Space options, see **[docs/output-showcase.md](docs/output-showcase.md)**.
+Neither the comparison viewer nor external formatter outputs (Google Java Format AOSP, Eclipse JDT, Palantir Java Format AOSP, Prettier with prettier-plugin-java via [Spotless](https://github.com/diffplug/spotless)) are committed to git. Open the **[published interactive comparator](https://space-format.github.io/prince-of-space/compare.html)** for a side-by-side diff - choose a Java level, then pick any two outputs on the left and right. To build the page locally into `build/compare.html`, run `./gradlew generateCompareHtml` (which also runs the four external formatters into `modules/external-compare/build/external-outputs/`). The CI `Comparison page` job uploads the built page as an artifact on pull requests, and the Pages workflow publishes it. For a narrated walkthrough focused on Prince of Space options, see **[docs/output-showcase.md](docs/output-showcase.md)**.
 
 ## Non-goals
 
@@ -231,7 +230,7 @@ Prince of Space uses `FormatterConfig.defaults()` (line length **120**, wrap **B
 | Palantir Java Format (AOSP) | 2.31 | 0 |
 | Eclipse JDT (Spotless default) | 1.77 | 0 |
 
-Full detail and regeneration: `./gradlew :formatter-benchmark:run` with `PRINCE_BENCH_ROOT` pointing at a checkout. _Prettier throughput leg skipped in this run (`PRINCE_BENCH_SKIP_PRETTIER=true`)._ Eclipse JDT uses the same Spotless `eclipse()` stack as [`examples/external/outputs/eclipse/`](examples/external/outputs/eclipse/) (Equo P2 + Maven Central on first run).
+Full detail and regeneration: `./gradlew :formatter-benchmark:run` with `PRINCE_BENCH_ROOT` pointing at a checkout. _Prettier throughput leg skipped in this run (`PRINCE_BENCH_SKIP_PRETTIER=true`)._ Eclipse JDT uses the same Spotless `eclipse()` stack as the comparison page ([`modules/external-compare`](modules/external-compare/build.gradle.kts)) (Equo P2 + Maven Central on first run).
 
 _Report date: **2026-12-25**._
 
