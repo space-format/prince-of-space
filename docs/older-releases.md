@@ -7,7 +7,7 @@ This page covers setup for older Spotless plugins (Gradle before 8.9.0, Maven be
 Versions 2.4.2 and later are published under the Maven group `io.github.space-format.prince-of-space`. Versions 2.4.1 and earlier exist only under the previous group, `io.github.agustafson.princeofspace`, and are not republished under the new one.
 
 - To stay on 2.4.1 or earlier, use the previous group with the artifact names shown on this page and in the README.
-- To move to 2.4.2 or later, change the group as well as the version. The previous group holds only a redirect for 2.4.2 and nothing later.
+- To move to 2.4.2 or later, change the group as well as the version. The previous group holds only a redirect for 2.4.2 and nothing later. The built-in `princeOfSpace()` Spotless step takes only a version and still downloads from the previous group, so it reaches 2.4.2 through that redirect and nothing later until Spotless changes its coordinate.
 
 ## Manual `PrinceOfSpaceStep` (pre-8.9.0 Spotless, or programmatic `FormatterConfig`)
 
