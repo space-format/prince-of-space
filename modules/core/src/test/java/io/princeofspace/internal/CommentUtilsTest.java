@@ -77,9 +77,8 @@ class CommentUtilsTest {
         Statement first = block.getStatement(0);
         Statement second = block.getStatement(1);
         int previousEndLine = first.getRange().orElseThrow().end.line;
-        int currentStartLine = second.getRange().orElseThrow().begin.line;
 
-        assertThat(CommentUtils.firstLineInStatementGap(block.getAllContainedComments(), first, currentStartLine))
+        assertThat(CommentUtils.firstLineInStatementGap(block, first, second))
                 .isEqualTo(previousEndLine + 2);
     }
 
