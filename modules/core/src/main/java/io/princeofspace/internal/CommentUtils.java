@@ -1159,20 +1159,31 @@ final class CommentUtils {
 
     /**
      * Returns the first source line in a statement gap, including a comment that prints before the
-     * current statement. Measuring to that comment preserves a blank line before it without
-     * manufacturing one when the comment immediately follows the previous statement.
+     * current statement. An unowned comment starting after the previous statement on its last line
+     * starts the gap; a suffix owned by that statement leaves the following blank line after it.
      */
+    @SuppressWarnings({IDENTITY_COMPARISON, PMD_IDENTITY_COMPARISON})
     static int firstLineInStatementGap(
-            List<Comment> blockContainedComments, int previousEndLine, int currentStartLine) {
+            List<Comment> blockContainedComments, Statement previous, int currentStartLine) {
+        Position previousEnd = previous.getRange().orElseThrow().end;
         int firstLine = currentStartLine;
         for (Comment comment : blockContainedComments) {
             if (comment.getRange().isEmpty()) {
                 continue;
             }
-            int line = comment.getRange().get().begin.line;
-            if (line > previousEndLine && line < firstLine) {
-                firstLine = line;
+            Position begin = comment.getRange().get().begin;
+            int line = begin.line;
+            if (line < previousEnd.line || line >= firstLine) {
+                continue;
             }
+            if (line == previousEnd.line) {
+                boolean ownedByPrevious = previous.getComment().orElse(null) == comment
+                        || previous.getOrphanComments().stream().anyMatch(candidate -> candidate == comment);
+                if (!begin.isAfter(previousEnd) || ownedByPrevious) {
+                    continue;
+                }
+            }
+            firstLine = line;
         }
         return firstLine;
     }
