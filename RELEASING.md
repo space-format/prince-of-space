@@ -27,6 +27,37 @@ once. Releases never publish both groups.
    not rewritten. Do not schedule further old-group releases or a six-month
    tombstone.
 
+After this change has merged, start a dry run on `main` from GitHub Actions:
+
+1. Open **Actions → Relocation POM release** and click **Run workflow**.
+2. Select `main` and enter `2.4.2`. The one-time relocation workflow accepts only
+   version `2.4.2`.
+3. Leave **Dry run** checked, then click **Run workflow** to dispatch it.
+
+The dry run confirms all four new-group POMs are available and the corresponding
+old-group paths are absent, then stages and validates the four relocation POMs. It does
+not sign or publish them. Because the job uses the `release` environment for both run
+types, GitHub may request environment approval even for a dry run; the checked input
+still keeps signing and publication steps disabled.
+
+A real run needs separate approval to publish. After approval, repeat the dispatch on
+`main` with the same version, clear **Dry run**, click **Run workflow**, and approve the
+`release` environment if GitHub requests it. The workflow signs and bundles only the
+old-group POMs, submits them to Sonatype Central, and does not create a tag, GitHub
+Release, binaries, or a snapshot-version commit. The `release` environment's
+`SONATYPE_CENTRAL_TOKEN` must belong to an account authorized for the old Maven group;
+do not assume the new-group token has that access. The existing **Release** workflow
+remains for normal new-group releases and runs the strict new-group staging guard.
+
+A local, no-signing dry run for the released `2.4.2` version is:
+
+```bash
+./gradlew stageRelocationPoms verifyRelocationPoms -PrelocationVersion=2.4.2
+```
+
+After a real relocation release, verify that old-coordinate consumers receive the
+relocation warning and resolve the matching new-group artifacts.
+
 Obtain the required maintainer approval separately for each transfer and release.
 
 ## Prerequisites (one-time setup)

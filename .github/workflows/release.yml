@@ -271,7 +271,7 @@ jobs:
         run: |
           ./gradlew \
             :core:build :spotless:build :core-bundled:build :cli:build -x test \
-            publishAllPublicationsToStagingRepository
+            publishAllPublicationsToStagingRepository verifyStagedPublications
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
