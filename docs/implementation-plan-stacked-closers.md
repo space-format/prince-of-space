@@ -342,7 +342,7 @@ Showroom goldens (24 files) regenerate via:
 
 ```
 REGENERATE_SHOWROOM=true ./gradlew :core:test --tests RegenerateShowroomGoldens
-python3 scripts/generate-compare.py
+./gradlew generateCompareHtml
 ```
 
 `WrappingFormattingTest`, `RuleUniformityTest`, and the eval harness
