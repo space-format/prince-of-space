@@ -168,6 +168,11 @@ class StrictConvergenceRegressionsTest {
                         if (x) { a(); } // note
 
                         b();
+
+                        a();
+
+                        /* own line */
+                        b();
                     };
                 }
             }
@@ -194,6 +199,138 @@ class StrictConvergenceRegressionsTest {
                             a();
                         }
 
+                        b();
+
+                        a();
+
+                        /* own line */
+                        b();
+                    };
+                }
+            }
+            """;
+
+    private static final String NESTED_SUFFIX_METHOD = """
+            class C {
+                void m(boolean x) {
+                    try {
+                        a();
+                    } catch (E e) { c(); } // ignored
+
+                    b();
+
+                    if (x) {
+                        a();
+                    } else { c(); } // other
+
+                    b();
+
+                    do {
+                        a();
+                    } while (x); // again
+
+                    b();
+                }
+            }
+            """;
+
+    private static final String EXPECTED_NESTED_SUFFIX_METHOD = """
+            class C {
+                void m(boolean x) {
+                    try {
+                        a();
+                    }// ignored
+                     catch (E e) {
+                        c();
+                    }
+
+                    b();
+
+                    if (x) {
+                        a();
+                    }
+                    // other
+                    else {
+                        c();
+                    }
+
+                    b();
+
+                    do {
+                        a();
+                    } while (// again
+                    x);
+
+                    b();
+                }
+            }
+            """;
+
+    private static final String NESTED_SUFFIX_LAMBDA = """
+            class C {
+                void m(boolean x) {
+                    Runnable r = () -> {
+                        try {
+                            a();
+                        } catch (E e) { c(); } // ignored
+
+                        b();
+
+                        if (x) {
+                            a();
+                        } else { c(); } // other
+
+                        b();
+
+                        do {
+                            a();
+                        } while (x); // again
+
+                        b();
+
+                        a();
+
+                        /* own line */
+                        b();
+                    };
+                }
+            }
+            """;
+
+    private static final String EXPECTED_NESTED_SUFFIX_LAMBDA = """
+            class C {
+                void m(boolean x) {
+                    Runnable r =
+                            () -> {
+                        try {
+                            a();
+                        }// ignored
+                         catch (E e) {
+                            c();
+                        }
+
+                        b();
+
+                        if (x) {
+                            a();
+                        }
+                        // other
+                        else {
+                            c();
+                        }
+
+                        b();
+
+                        do {
+                            a();
+                        } while (// again
+                        x);
+
+                        b();
+
+                        a();
+
+                        /* own line */
                         b();
                     };
                 }
@@ -272,6 +409,22 @@ class StrictConvergenceRegressionsTest {
         assertThat(twoPass).isEqualTo(EXPECTED_COMMENT_OWNERSHIP_LAMBDA);
         assertThat(formatStrict(INLINE_CLOSERS_80, EXPECTED_COMMENT_OWNERSHIP_LAMBDA))
                 .isEqualTo(EXPECTED_COMMENT_OWNERSHIP_LAMBDA);
+    }
+
+    @Test
+    void nestedSuffixComments_inMethod_keepBlankLines() {
+        String output = formatStrict(INLINE_CLOSERS_80, NESTED_SUFFIX_METHOD);
+        assertThat(output).isEqualTo(EXPECTED_NESTED_SUFFIX_METHOD);
+        assertThat(formatStrict(INLINE_CLOSERS_80, EXPECTED_NESTED_SUFFIX_METHOD))
+                .isEqualTo(EXPECTED_NESTED_SUFFIX_METHOD);
+    }
+
+    @Test
+    void nestedSuffixComments_inLambda_keepBlankLines() {
+        String output = formatStrict(INLINE_CLOSERS_80, NESTED_SUFFIX_LAMBDA);
+        assertThat(output).isEqualTo(EXPECTED_NESTED_SUFFIX_LAMBDA);
+        assertThat(formatStrict(INLINE_CLOSERS_80, EXPECTED_NESTED_SUFFIX_LAMBDA))
+                .isEqualTo(EXPECTED_NESTED_SUFFIX_LAMBDA);
     }
 
     @Test

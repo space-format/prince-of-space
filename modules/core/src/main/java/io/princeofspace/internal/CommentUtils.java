@@ -447,8 +447,7 @@ final class CommentUtils {
         return takeCommentsBetween(root, start, end, CommentUtils::isLineOrBlock);
     }
 
-    /** Comments after {@code start} and before {@code end} that belong to {@code root}; detaches nothing. */
-    private static List<Comment> commentsBetween(Node root, Position start, Position end,
+    private static List<Comment> takeCommentsBetween(Node root, Position start, Position end,
             Predicate<Comment> include) {
         if (!sourceGapMayContainComments(root, start, end)) {
             return List.of();
@@ -461,12 +460,6 @@ final class CommentUtils {
                 || !comment.getBegin().orElseThrow().isAfter(start)
                 || !comment.getEnd().orElseThrow().isBefore(end));
         comments.sort(Comparator.comparing(comment -> comment.getBegin().orElseThrow()));
-        return comments;
-    }
-
-    private static List<Comment> takeCommentsBetween(Node root, Position start, Position end,
-            Predicate<Comment> include) {
-        List<Comment> comments = commentsBetween(root, start, end, include);
         for (Comment comment : comments) {
             removeMirroredCommentOwners(root, comment);
         }
@@ -1158,32 +1151,24 @@ final class CommentUtils {
     }
 
     /**
-     * Returns the first source line in a statement gap, including a comment that prints before the
-     * current statement. An unowned comment starting after the previous statement on its last line
-     * starts the gap; a suffix owned by that statement leaves the following blank line after it.
+     * Returns the first source line in a statement gap using comments that can still print before
+     * the current statement after the previous statement has printed. Comments retained by the
+     * previous statement, including nested suffixes, therefore leave its following blank line intact.
      */
-    @SuppressWarnings({IDENTITY_COMPARISON, PMD_IDENTITY_COMPARISON})
-    static int firstLineInStatementGap(
-            List<Comment> blockContainedComments, Statement previous, int currentStartLine) {
+    static int firstLineInStatementGap(BlockStmt block, Statement previous, Statement current) {
         Position previousEnd = previous.getRange().orElseThrow().end;
-        int firstLine = currentStartLine;
-        for (Comment comment : blockContainedComments) {
+        int firstLine = current.getRange().orElseThrow().begin.line;
+        List<Comment> printableComments = new ArrayList<>(block.getOrphanComments());
+        current.getComment().ifPresent(printableComments::add);
+        printableComments.addAll(current.getAllContainedComments());
+        for (Comment comment : printableComments) {
             if (comment.getRange().isEmpty()) {
                 continue;
             }
             Position begin = comment.getRange().get().begin;
-            int line = begin.line;
-            if (line < previousEnd.line || line >= firstLine) {
-                continue;
+            if (begin.isAfter(previousEnd) && begin.line < firstLine) {
+                firstLine = begin.line;
             }
-            if (line == previousEnd.line) {
-                boolean ownedByPrevious = previous.getComment().orElse(null) == comment
-                        || previous.getOrphanComments().stream().anyMatch(candidate -> candidate == comment);
-                if (!begin.isAfter(previousEnd) || ownedByPrevious) {
-                    continue;
-                }
-            }
-            firstLine = line;
         }
         return firstLine;
     }
