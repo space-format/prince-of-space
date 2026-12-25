@@ -28,9 +28,10 @@ import java.util.stream.Stream;
  * <p>Five modes, selected by the first argument:
  *
  * <ul>
- *   <li>{@code bench [--sizes a,b,c] [--warmup N] [--rounds N] [--cases default|multiline] --out FILE}:
- *       times strict formatting of single-line {@code int[]} inputs in {@code BALANCED} and {@code WIDE},
- *       plus a file of simple methods as a neutral baseline. {@code --cases multiline} times a call with
+ *   <li>{@code bench [--sizes a,b,c] [--warmup N] [--rounds N] [--cases default|multiline|commented] --out
+ *       FILE}: times strict formatting of single-line {@code int[]} inputs in {@code BALANCED} and {@code WIDE},
+ *       plus a file of simple methods as a neutral baseline. {@code --cases commented} times {@code int[]} inputs
+ *       with a comment after each row and after each element. {@code --cases multiline} times a call with
  *       block-lambda arguments and a call with text-block arguments instead, which the stock printer prints
  *       on several lines.
  *   <li>{@code digest ROOT... --out FILE}: records an output digest and an idempotency flag for every
@@ -63,6 +64,7 @@ public final class WidthMeasurementBenchmark {
     private static final List<WrapStyle> BENCH_STYLES = List.of(WrapStyle.BALANCED, WrapStyle.WIDE);
     private static final String DEFAULT_CASES = "default";
     private static final String MULTILINE_CASES = "multiline";
+    private static final String COMMENTED_CASES = "commented";
     private static final String CASES_OPTION = "--cases";
     private static final String OUT_OPTION = "--out";
     private static final String JAVA_SUFFIX = ".java";
@@ -99,7 +101,7 @@ public final class WidthMeasurementBenchmark {
 
     private static void usage() {
         System.err.println("""
-                usage: WidthMeasurementBenchmark bench [--sizes 500,1000,2000,4000] [--warmup N] [--rounds N] [--cases default|multiline] --out FILE
+                usage: WidthMeasurementBenchmark bench [--sizes 500,1000,2000,4000] [--warmup N] [--rounds N] [--cases default|multiline|commented] --out FILE
                        WidthMeasurementBenchmark digest ROOT... --out FILE
                        WidthMeasurementBenchmark compare-bench BASELINE CHANGED
                        WidthMeasurementBenchmark compare-digest BASELINE CHANGED
@@ -150,6 +152,12 @@ public final class WidthMeasurementBenchmark {
                     for (int size : sizes) {
                         cases.add(new Case("block-lambda-args", style, size, blockLambdaArgsSource(size)));
                         cases.add(new Case("text-block-args", style, size, textBlockArgsSource(size)));
+                    }
+                }
+                case COMMENTED_CASES -> {
+                    for (int size : sizes) {
+                        cases.add(new Case("int-array-row-comments", style, size, commentedArraySource(size, 16)));
+                        cases.add(new Case("int-array-element-comments", style, size, commentedArraySource(size, 1)));
                     }
                 }
                 default -> {
@@ -218,6 +226,20 @@ public final class WidthMeasurementBenchmark {
             sb.append((i * 7919) % 200_000 - 100_000);
         }
         sb.append("};\n\n    private IntArray").append(size).append("() {}\n}\n");
+        return sb.toString();
+    }
+
+    /** An {@code int[]} of {@code size} literals with a line comment after every {@code perRow} of them. */
+    static String commentedArraySource(int size, int perRow) {
+        StringBuilder sb = new StringBuilder(size * 24 + 160);
+        sb.append("package bench;\n\nfinal class CommentedArray {\n    private static final int[] DATA = {\n       ");
+        for (int i = 0; i < size; i++) {
+            sb.append(' ').append((i * 7919) % 200_000 - 100_000).append(',');
+            if ((i + 1) % perRow == 0 || i == size - 1) {
+                sb.append(" // up to ").append(i).append("\n       ");
+            }
+        }
+        sb.append(" };\n}\n");
         return sb.toString();
     }
 
@@ -429,7 +451,7 @@ public final class WidthMeasurementBenchmark {
                     b.get("case"), b.get("style"), b.get("size"), baseMedian, newMedian, baseMedian / newMedian,
                     baseMin, newMin, baseMin / newMin, output);
             // The wide arrays are what the change speeds up; every other case only has to stay within noise.
-            boolean tooSlow = "int-array".equals(b.get("case"))
+            boolean tooSlow = b.get("case").startsWith("int-array")
                     ? newMedian >= baseMedian
                     : newMedian > baseMedian * Double.parseDouble(REGRESSION_TOLERANCE);
             if (!"identical".equals(output) || tooSlow) {

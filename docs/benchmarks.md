@@ -50,6 +50,6 @@ checkout; use a disposable clone or set `PRINCE_BENCH_SKIP_PRETTIER=true`.
 ## Future work
 
 - Add a JMH subproject for steady-state throughput (lines/sec) and allocation profiles.
-- Width measurement prints each node's text with JavaParser's own printer, comment printing switched off,
-  instead of asking the tree for it (`WidthMeasurer.sourceWidth`); what is left to profile is its fallback
-  for nodes a comment could be printed in or around.
+- Width measurement prints each node's text with JavaParser's stock printer, without its sibling-comment sort
+  where there is no free-standing comment to find (`WidthMeasurer.sourceWidth`). Lists that hold a
+  free-standing comment still sort once per element and are what is left to profile.

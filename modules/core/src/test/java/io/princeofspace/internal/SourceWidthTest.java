@@ -6,7 +6,6 @@ import com.github.javaparser.ParserConfiguration;
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.Node;
 import com.github.javaparser.ast.body.FieldDeclaration;
-import com.github.javaparser.ast.body.VariableDeclarator;
 import com.github.javaparser.ast.expr.ArrayInitializerExpr;
 import com.github.javaparser.ast.expr.MatchAllPatternExpr;
 import com.github.javaparser.ast.expr.RecordPatternExpr;
@@ -32,8 +31,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * {@link WidthMeasurer#sourceWidth} stands in for {@code Node.toString().length()}, so each width it gives has
- * to be the one the stock printer produces, and it may give a width without the tree's printer only where the
- * stock printer prints no comment.
+ * to be the one the stock printer produces, comments included. Only a node carrying a line separator of its own
+ * needs the tree's printer.
  */
 class SourceWidthTest {
 
@@ -60,7 +59,7 @@ class SourceWidthTest {
         Printer printer = countingPrintsOf(measured, printsOfMeasured);
         int parsed = 0;
         int givenWithoutTheTree = 0;
-        int leftToTheTree = 0;
+        int commented = 0;
         int givenOnSeveralLines = 0;
         for (Path source : sources) {
             ParseResult<CompilationUnit> result = PARSER.parse(Files.readString(source));
@@ -82,11 +81,14 @@ class SourceWidthTest {
                 assertThat(width)
                         .as("stock width of %s", where)
                         .isEqualTo(stockText.length() + StringLiteralFormatter.sourceEscapeExpansion(node));
-                if (printsByTheTree > 0) {
-                    leftToTheTree++;
+                if (node.containsData(Node.LINE_SEPARATOR_KEY)) {
                     continue;
                 }
+                assertThat(printsByTheTree).as("prints by the tree's printer for %s", where).isZero();
                 givenWithoutTheTree++;
+                if (stockText.contains("//") || stockText.contains("/*")) {
+                    commented++;
+                }
                 if (stockText.contains("\n")) {
                     givenOnSeveralLines++;
                 }
@@ -94,7 +96,7 @@ class SourceWidthTest {
         }
         assertThat(parsed).isGreaterThan(100);
         assertThat(givenWithoutTheTree).isGreaterThan(20_000);
-        assertThat(leftToTheTree).isGreaterThan(100);
+        assertThat(commented).isGreaterThan(100);
         assertThat(givenOnSeveralLines).isGreaterThan(100);
     }
 
@@ -201,16 +203,39 @@ class SourceWidthTest {
     }
 
     /**
-     * The widths are stated here by hand, from the text the stock printer is known to print for each node. A
-     * node the stock printer prints differently without comments has its width from the tree's printer only, so
-     * each of the four reasons for asking the tree is held to a width that says a comment, or the line separator
-     * of the tree, is in it. One node without any of them is held to the tree not being asked.
+     * The issue's commented lists: a comment per row, one per element and a free-standing one before the closing
+     * brace. The stock printer's text is the expected value for every node below the array.
      */
     @Test
-    void gives_a_node_that_a_comment_or_a_line_separator_could_change_the_width_the_tree_prints() {
+    void gives_the_stock_width_of_every_node_of_a_commented_list() {
+        for (String elements : List.of(
+                "1, 2, // first row\n        3, 4 // second row\n",
+                "1, // one\n        2, /* two */\n        3 // three\n",
+                "1,\n        /* above two */\n        2,\n        3,\n        // end of table\n")) {
+            int[] prints = {0};
+            CompilationUnit unit = compilationUnit(
+                    "class C {\n    int[] made = {\n        " + elements + "    };\n}\n", countingInto(prints));
+            ArrayInitializerExpr array = unit.findFirst(ArrayInitializerExpr.class).orElseThrow();
+            for (Node node : array.findAll(Node.class)) {
+                prints[0] = 0;
+                int width = WidthMeasurer.sourceWidth(node);
+                assertThat(prints[0]).as("prints by the tree's printer for %s", node.getClass()).isZero();
+                assertThat(width)
+                        .as("stock width of a %s in %s", node.getClass().getSimpleName(), elements)
+                        .isEqualTo(node.toString().length() + StringLiteralFormatter.sourceEscapeExpansion(node));
+            }
+        }
+    }
+
+    /**
+     * The widths are stated here by hand, from the text the stock printer is known to print for each node, so a
+     * width that says a comment is in the text cannot come from a printer that drops comments.
+     */
+    @Test
+    void gives_commented_nodes_their_width_and_leaves_only_a_line_separator_to_the_tree() {
         String eol = System.lineSeparator();
         Node[] measured = {null};
-        int[] printsOfMeasured = {0};
+        int[] prints = {0};
         CompilationUnit unit = compilationUnit("class C {\n"
                 + "    int b = 2; // tail\n"
                 + "    int[] made = { 1, /* inside */ 2 };\n"
@@ -218,38 +243,23 @@ class SourceWidthTest {
                 + "    /* detached */\n"
                 + "\n"
                 + "    int x;\n"
-                + "}\n", countingPrintsOf(measured, printsOfMeasured));
-
-        // The trailing comment is the comment of its field, and the stock printer puts it in front.
+                + "}\n", countingPrintsOf(measured, prints));
         FieldDeclaration tailed = unit.getType(0).getFieldByName("b").orElseThrow();
-        assertThat(tailed.getComment()).as("comment of the field").isPresent();
-        assertThat(measuredByTheTree(measured, printsOfMeasured, tailed))
-                .isEqualTo(("// tail" + eol + "int b = 2;").length());
-
-        // The comment inside the initializer belongs to a node below the initializer, and the stock printer
-        // breaks the line after it.
         ArrayInitializerExpr initializer = unit.findFirst(ArrayInitializerExpr.class).orElseThrow();
-        assertThat(initializer.getComment()).isEmpty();
-        assertThat(initializer.getAllContainedComments()).hasSize(1);
-        assertThat(measuredByTheTree(measured, printsOfMeasured, initializer))
-                .isEqualTo(("{ 1, /* inside */" + eol + "2 }").length());
-
-        // A comment that a blank line separates from what follows it is an orphan comment of what contains
-        // both, here the class, and the stock printer prints it in front of the field that follows.
         FieldDeclaration detached = unit.getType(0).getFieldByName("x").orElseThrow();
-        assertThat(detached.getComment()).isEmpty();
-        assertThat(detached.getAllContainedComments()).isEmpty();
         assertThat(detached.getParentNode().orElseThrow().getOrphanComments()).hasSize(1);
-        assertThat(measuredByTheTree(measured, printsOfMeasured, detached))
-                .isEqualTo(("/* detached */" + eol + "int x;").length());
 
-        // The declarator under that field has no comment in or around it, so the tree's printer is not asked.
-        VariableDeclarator declarator = tailed.getVariable(0);
-        measured[0] = declarator;
-        printsOfMeasured[0] = 0;
-        int declaratorWidth = WidthMeasurer.sourceWidth(declarator);
-        assertThat(printsOfMeasured[0]).as("prints by the tree's printer for the declarator").isZero();
-        assertThat(declaratorWidth).isEqualTo("b = 2".length());
+        measured[0] = tailed;
+        // The trailing comment is the comment of its field, and the stock printer puts it in front.
+        assertThat(WidthMeasurer.sourceWidth(tailed)).isEqualTo(("// tail" + eol + "int b = 2;").length());
+        measured[0] = initializer;
+        // The comment inside the initializer makes the stock printer break the line after it.
+        assertThat(WidthMeasurer.sourceWidth(initializer))
+                .isEqualTo(("{ 1, /* inside */" + eol + "2 }").length());
+        measured[0] = detached;
+        // A free-standing comment of the class is printed in front of the field that follows it.
+        assertThat(WidthMeasurer.sourceWidth(detached)).isEqualTo(("/* detached */" + eol + "int x;").length());
+        assertThat(prints[0]).as("prints by the tree's printer").isZero();
 
         // The root of a parse carries the line-separator key, and the stock printer breaks lines with it.
         BlockStmt block = PARSER.parseStatement("{\n    a();\n    b();\n}").getResult().orElseThrow().asBlockStmt();
@@ -258,16 +268,6 @@ class SourceWidthTest {
         assertThat(WidthMeasurer.sourceWidth(block)).isEqualTo(underLf.length());
         block.setData(Node.LINE_SEPARATOR_KEY, LineSeparator.CRLF);
         assertThat(WidthMeasurer.sourceWidth(block)).isEqualTo(underLf.replace("\n", "\r\n").length());
-    }
-
-    /** The width {@link WidthMeasurer#sourceWidth} gives for {@code node}, after checking the tree's printer gave it. */
-    private static int measuredByTheTree(Node[] measured, int[] printsOfMeasured, Node node) {
-        measured[0] = node;
-        printsOfMeasured[0] = 0;
-        int width = WidthMeasurer.sourceWidth(node);
-        assertThat(printsOfMeasured[0]).as("prints by the tree's printer for a %s", node.getClass().getSimpleName())
-                .isEqualTo(1);
-        return width;
     }
 
     private static CompilationUnit compilationUnit(String source, Printer printer) {

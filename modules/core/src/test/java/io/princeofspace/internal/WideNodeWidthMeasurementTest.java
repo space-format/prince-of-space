@@ -9,6 +9,7 @@ import com.github.javaparser.ast.expr.IntegerLiteralExpr;
 import com.github.javaparser.ast.expr.StringLiteralExpr;
 import com.github.javaparser.printer.DefaultPrettyPrinter;
 import com.github.javaparser.printer.Printer;
+import com.github.javaparser.utils.LineSeparator;
 import io.princeofspace.Formatter;
 import io.princeofspace.model.FormatterConfig;
 import io.princeofspace.model.WrapStyle;
@@ -38,9 +39,9 @@ class WideNodeWidthMeasurementTest {
 
     private static final String CASES = "/io/princeofspace/internal/width/";
     private static final int PINNED_LINE_LENGTH = 80;
-    private static final List<String> INPUTS = List.of("Lookup", "Roles");
+    private static final List<String> INPUTS = List.of("Lookup", "Roles", "Rows");
     private static final Map<String, Class<? extends Node>> ELEMENT_KIND =
-            Map.of("Lookup", IntegerLiteralExpr.class, "Roles", StringLiteralExpr.class);
+            Map.of("Lookup", IntegerLiteralExpr.class, "Roles", StringLiteralExpr.class, "Rows", IntegerLiteralExpr.class);
     private static final ParserConfiguration PARSER_CONFIGURATION = new ParserConfiguration()
             .setLanguageLevel(
                     JavaParserLanguageLevels.toLanguageLevel(FormatterConfig.builder().build().javaLanguageLevel()));
@@ -90,17 +91,20 @@ class WideNodeWidthMeasurementTest {
 
     @Test
     void measures_an_initializer_once_when_deciding_whether_it_breaks_after_the_equals_sign() {
-        // A comment inside the initializer leaves its width to the tree's printer, which records each request.
-        StringBuilder source = new StringBuilder(
-                "class Lookup {\n    private static final int[] OFFSETS = {\n        1, 2, 3, // small\n        ");
-        for (int element = 4; element <= 40; element++) {
+        // Only a node carrying a line separator leaves its width to the tree's printer, which records the request.
+        StringBuilder source = new StringBuilder("class Lookup {\n    private static final int[] OFFSETS = {");
+        for (int element = 1; element <= 40; element++) {
             source.append(element).append(", ");
         }
         source.setLength(source.length() - 2);
-        source.append("\n    };\n}\n");
+        source.append("};\n}\n");
         List<String> asked = new ArrayList<>();
+        CompilationUnit unit = parse(source.toString(), recordingInto(asked));
+        unit.findFirst(ArrayInitializerExpr.class)
+                .orElseThrow()
+                .setData(Node.LINE_SEPARATOR_KEY, LineSeparator.LF);
 
-        new PrettyPrinter(config(WrapStyle.BALANCED)).print(parse(source.toString(), recordingInto(asked)));
+        new PrettyPrinter(config(WrapStyle.BALANCED)).print(unit);
 
         assertThat(Collections.frequency(asked, ArrayInitializerExpr.class.getSimpleName()))
                 .isEqualTo(1);
