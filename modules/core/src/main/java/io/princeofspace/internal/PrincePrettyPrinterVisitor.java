@@ -809,7 +809,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                         if (containedComments == null) {
                             containedComments = n.getAllContainedComments();
                         }
-                        int gapStart = CommentUtils.firstLineInStatementGap(containedComments, prevEnd, curStart);
+                        int gapStart = CommentUtils.firstLineInStatementGap(containedComments, prev, curStart);
                         if (gapStart > prevEnd + 1) {
                             printer.println();
                         }
@@ -1636,7 +1636,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                             blockContainedComments = block.getAllContainedComments();
                         }
                         int gapStart =
-                                CommentUtils.firstLineInStatementGap(blockContainedComments, prevEnd, curStart);
+                                CommentUtils.firstLineInStatementGap(blockContainedComments, prev, curStart);
                         if (gapStart > prevEnd + 1) {
                             printer.println();
                         }

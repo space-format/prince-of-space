@@ -97,6 +97,109 @@ class StrictConvergenceRegressionsTest {
             }
             """;
 
+    private static final String COMMENT_OWNERSHIP_METHOD = """
+            class C {
+                void m(boolean x) {
+                    if (x) {
+                        a();
+                    } // end if
+
+                    b();
+
+                    a(); /* x
+                    y */
+                    b();
+
+                    if (x) { a(); } // note
+
+                    b();
+
+                    a();
+
+                    /* own line */
+                    b();
+                }
+            }
+            """;
+
+    private static final String EXPECTED_COMMENT_OWNERSHIP_METHOD = """
+            class C {
+                void m(boolean x) {
+                    if (x) {
+                        a();
+                    }
+                    // end if
+                    b();
+
+                    a();
+                    /* x
+                    y */
+                    b();
+
+                    // note
+                    if (x) {
+                        a();
+                    }
+
+                    b();
+
+                    a();
+
+                    /* own line */
+                    b();
+                }
+            }
+            """;
+
+    private static final String COMMENT_OWNERSHIP_LAMBDA = """
+            class C {
+                void m(boolean x) {
+                    Runnable r = () -> {
+                        if (x) {
+                            a();
+                        } // end if
+
+                        b();
+
+                        a(); /* x
+                        y */
+                        b();
+
+                        if (x) { a(); } // note
+
+                        b();
+                    };
+                }
+            }
+            """;
+
+    private static final String EXPECTED_COMMENT_OWNERSHIP_LAMBDA = """
+            class C {
+                void m(boolean x) {
+                    Runnable r =
+                            () -> {
+                        if (x) {
+                            a();
+                        }
+                        // end if
+                        b();
+
+                        a();
+                        /* x
+                        y */
+                        b();
+
+                        // note
+                        if (x) {
+                            a();
+                        }
+
+                        b();
+                    };
+                }
+            }
+            """;
+
     /** Control: without a comment on it, the statement keeps its leading blank line. */
     private static final String BLANK_BEFORE_PLAIN_STATEMENT = """
             class C {
@@ -153,6 +256,22 @@ class StrictConvergenceRegressionsTest {
         assertThat(twoPass).isEqualTo(EXPECTED_BLANK_BEFORE_LAMBDA_TRAILING_COMMENT);
         assertThat(formatStrict(INLINE_CLOSERS_80, EXPECTED_BLANK_BEFORE_LAMBDA_TRAILING_COMMENT))
                 .isEqualTo(EXPECTED_BLANK_BEFORE_LAMBDA_TRAILING_COMMENT);
+    }
+
+    @Test
+    void commentOwnership_inMethod_convergesWithinTwoPasses() {
+        String twoPass = formatWithinTwoPasses(INLINE_CLOSERS_80, COMMENT_OWNERSHIP_METHOD);
+        assertThat(twoPass).isEqualTo(EXPECTED_COMMENT_OWNERSHIP_METHOD);
+        assertThat(formatStrict(INLINE_CLOSERS_80, EXPECTED_COMMENT_OWNERSHIP_METHOD))
+                .isEqualTo(EXPECTED_COMMENT_OWNERSHIP_METHOD);
+    }
+
+    @Test
+    void commentOwnership_inLambda_convergesWithinTwoPasses() {
+        String twoPass = formatWithinTwoPasses(INLINE_CLOSERS_80, COMMENT_OWNERSHIP_LAMBDA);
+        assertThat(twoPass).isEqualTo(EXPECTED_COMMENT_OWNERSHIP_LAMBDA);
+        assertThat(formatStrict(INLINE_CLOSERS_80, EXPECTED_COMMENT_OWNERSHIP_LAMBDA))
+                .isEqualTo(EXPECTED_COMMENT_OWNERSHIP_LAMBDA);
     }
 
     @Test
