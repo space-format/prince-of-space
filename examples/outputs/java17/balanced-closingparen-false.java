@@ -65,6 +65,7 @@ public class FormatterShowcase
         return stream.limit(maxResults).collect(Collectors.toList());
     }
 
+    // Scenario 4b: Line comment between parameters, printed once
     private static Object newInstance(
             // null if no security check is needed
             Class<?> caller,

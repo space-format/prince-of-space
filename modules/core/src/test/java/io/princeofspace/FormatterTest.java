@@ -1314,4 +1314,42 @@ class FormatterTest {
         assertThat(twice).isEqualTo(once);
         assertThat(once).doesNotContain("\n\n        // ignore");
     }
+
+    // Intent: canonical Rule 10, formatting must not change program meaning (TDR-038).
+    @Test
+    void repeatedUnaryOperators_areNotJoined() {
+        String input = """
+                class T {
+                    int f(int x) {
+                        return - -x + + +x;
+                    }
+                }
+                """;
+
+        String out = DEFAULT.format(input);
+
+        assertThat(out).contains("return - -x + + +x;");
+        assertThat(DEFAULT.format(out)).isEqualTo(out);
+    }
+
+    // Intent: TDR-038, syntax that JavaParser 3.29.0 newly parses is formatted.
+    @Test
+    void localEnumsLocalInterfacesAndAnnotationMemberDimensions_areFormatted() {
+        String input = """
+                class T {
+                    void locals() {
+                        enum Color { RED }
+                        interface Shape {}
+                    }
+                    @interface Dims {
+                        int value()[];
+                    }
+                }
+                """;
+
+        String out = DEFAULT.format(input);
+
+        assertThat(out).contains("enum Color {").contains("interface Shape {").contains("int[] value();");
+        assertThat(DEFAULT.format(out)).isEqualTo(out);
+    }
 }

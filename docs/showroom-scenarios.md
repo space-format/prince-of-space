@@ -10,6 +10,8 @@
 
 Scenarios **1–20** are valid on Java 8 and appear in every tree.
 
+**Scenario 4b** (a line comment between two parameters) appears in all four trees. The comment moves above its parameter and prints once (Rule 10, TDR-038).
+
 **Scenario 8** includes a short ternary with a comment inside its condition's call and a wrapped ternary with comments after `?` and `:`. The comments retain their call or branch association (Rule 10, TDR-031).
 
 **Scenario 9** covers binary-operator wrapping, including a wrapped multiplication with a trailing line comment that must be preserved exactly once and converge to a fixed point.
