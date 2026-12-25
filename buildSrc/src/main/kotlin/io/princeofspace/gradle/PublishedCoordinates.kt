@@ -2,9 +2,7 @@ package io.princeofspace.gradle
 
 object PublishedCoordinates {
     const val STAGING_REPOSITORY_DIRECTORY = "staging-deploy"
-    const val RELOCATION_STAGING_DIRECTORY = "relocation-staging"
     const val GROUP = "io.github.space-format.prince-of-space"
-    const val LEGACY_GROUP = "io.github.agustafson.princeofspace"
 
     val ARTIFACT_DESCRIPTIONS: Map<String, String> =
         linkedMapOf(

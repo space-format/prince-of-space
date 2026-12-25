@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 
-class StagedRelocationPublicationTest {
+class StagedPublicationGuardTest {
     @Rule
     @JvmField
     val temporaryFolder = TemporaryFolder(File("build/tmp"))
@@ -38,27 +38,9 @@ class StagedRelocationPublicationTest {
     }
 
     @Test
-    fun acceptsOnlyPOMsThatRedirectTheOldGroupToTheNewRelease() {
+    fun normalReleaseValidationRejectsOldGroupPoms() {
         val staging = temporaryDirectory()
-        RelocationPomStager.stage(staging.toFile(), "2.4.2")
-
-        val coordinates = StagedPublicationGuard.verifyRelocation(staging.toFile(), "2.4.2")
-
-        assertEquals(
-            artifactIds.map { "$oldGroup:$it:2.4.2 -> $newGroup:$it:2.4.2" }.sorted(),
-            coordinates,
-        )
-        assertTrue(
-            Files.walk(staging).use { paths ->
-                paths.filter { Files.isRegularFile(it) }.allMatch { it.fileName.toString().endsWith(".pom") }
-            },
-        )
-    }
-
-    @Test
-    fun normalReleaseValidationStillRejectsRelocationPoms() {
-        val staging = temporaryDirectory()
-        RelocationPomStager.stage(staging.toFile(), "2.4.2")
+        writePoms(staging, oldGroup, "2.4.2")
 
         val failure =
             assertFailsWith<IllegalStateException> {
@@ -68,30 +50,20 @@ class StagedRelocationPublicationTest {
     }
 
     @Test
-    fun relocationValidationRejectsAPomPointingAtAnotherVersion() {
+    fun normalReleaseValidationRejectsRelocationMetadata() {
         val staging = temporaryDirectory()
-        RelocationPomStager.stage(staging.toFile(), "2.4.2")
-        val pom = Files.walk(staging).use { paths -> paths.filter { it.fileName.toString().endsWith(".pom") }.findFirst().orElseThrow() }
-        val text = Files.readString(pom)
-        val changed = Regex("<version>2\\.4\\.2</version>(?=\\s*</relocation>)").replaceFirst(text, "<version>2.4.3</version>")
-        assertTrue(changed != text)
-        Files.writeString(pom, changed)
+        writePoms(staging, newGroup, "2.4.2", relocation = true)
 
         val failure =
             assertFailsWith<IllegalStateException> {
-                StagedPublicationGuard.verifyRelocation(staging.toFile(), "2.4.2")
+                StagedPublicationGuard.verifyNormal(staging.toFile(), "2.4.2")
             }
-        val artifactId = pom.fileName.toString().removeSuffix("-2.4.2.pom")
-        assertTrue(
-            failure.message.orEmpty().contains(
-                "$oldGroup:$artifactId:2.4.2 relocates to $newGroup:$artifactId:2.4.3 instead of $newGroup:$artifactId:2.4.2",
-            ),
-        )
+        assertTrue(failure.message.orEmpty().contains("must not contain relocation metadata"))
     }
 
     private fun temporaryDirectory(): Path = temporaryFolder.newFolder().toPath()
 
-    private fun writePoms(staging: Path, group: String, version: String) {
+    private fun writePoms(staging: Path, group: String, version: String, relocation: Boolean = false) {
         for (artifactId in artifactIds) {
             val artifactDirectory = staging.resolve(group.replace('.', '/')).resolve(artifactId).resolve(version)
             Files.createDirectories(artifactDirectory)
@@ -104,6 +76,7 @@ class StagedRelocationPublicationTest {
                    |  <artifactId>$artifactId</artifactId>
                    |  <version>$version</version>
                    |  <packaging>jar</packaging>
+                   |${if (relocation) "  <distributionManagement><relocation><groupId>x</groupId><artifactId>y</artifactId><version>$version</version></relocation></distributionManagement>" else ""}
                    |</project>
                    |""".trimMargin(),
             )
