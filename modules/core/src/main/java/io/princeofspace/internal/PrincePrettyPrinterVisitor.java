@@ -173,6 +173,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
     public void visit(CompilationUnit n, Void arg) {
         CommentUtils.beginSourceUnitScope(n);
         try {
+            CommentUtils.rehomeUnprintedComments(n);
             CommentUtils.collectStatementSemicolonComments(n);
             CommentUtils.normaliseInitializerPrefixCommentOwners(n);
             CommentUtils.normaliseAnonymousBodyCommentOwners(n);
@@ -187,6 +188,12 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         } finally {
             CommentUtils.endSourceUnitScope();
         }
+    }
+
+    @Override
+    protected void printComment(Optional<Comment> comment, Void arg) {
+        comment.ifPresent(carrier ->
+                CommentUtils.commentsSharingHost(carrier).forEach(each -> super.printComment(Optional.of(each), arg)));
     }
 
     @Override
