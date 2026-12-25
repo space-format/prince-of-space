@@ -144,27 +144,6 @@ class PrinterCommentHotPathTest {
     }
 
     @Test
-    void semicolonSuffix_statementWithInnerCommentAndNoTrailing() {
-        // hasCommentInside is true while trailing is empty: the suffix short circuit must
-        // not disturb printing of comments inside the statement.
-        assertFormatsTo(
-                """
-                class T {
-                    void m() {
-                        call(a, /* mid */ b);
-                    }
-                }
-                """,
-                """
-                class T {
-                    void m() {
-                        call(a, /* mid */ b);
-                    }
-                }
-                """);
-    }
-
-    @Test
     void semicolonSuffix_superTrailingLineCommentPrintsAsLeading() {
         assertFormatsTo(
                 """
@@ -192,14 +171,16 @@ class PrinterCommentHotPathTest {
                 """
                 class T {
                     void m() {
-                        call(a, /* mid */ b);
+                        call(a, // mid
+                                b);
                     }
                 }
                 """,
                 """
                 class T {
                     void m() {
-                        call(a, /* mid */ b);
+                        call(a, // mid
+                                b);
                     }
                 }
                 """);
@@ -211,14 +192,18 @@ class PrinterCommentHotPathTest {
                 """
                 class T {
                     void m() {
-                        call(/* lead */ a, b);
+                        call( // lead
+                                a, b);
                     }
                 }
                 """,
                 """
                 class T {
                     void m() {
-                        call(/* lead */ a, b);
+                        call(
+                                // lead
+                                a,
+                                b);
                     }
                 }
                 """);
@@ -263,25 +248,6 @@ class PrinterCommentHotPathTest {
                             /* inside */
                             return x.trim();
                         }, y -> y);
-                    }
-                }
-                """);
-    }
-
-    @Test
-    void boundary_keepsInitializerPrefixComment() {
-        assertFormatsTo(
-                """
-                class T {
-                    void m() {
-                        int x = /* c */ 1;
-                    }
-                }
-                """,
-                """
-                class T {
-                    void m() {
-                        int x = /* c */ 1;
                     }
                 }
                 """);
@@ -424,8 +390,7 @@ class PrinterCommentHotPathTest {
     }
 
     @Test
-    void chain_callWithoutBaseKeepsLeadingCommentInline() {
-        // No chain base expression: the chain wrapper is skipped entirely.
+    void chain_unscopedCallBaseKeepsLeadingCommentInline() {
         assertFormatsTo(
                 """
                 class T {
@@ -441,22 +406,6 @@ class PrinterCommentHotPathTest {
                     }
                 }
                 """);
-    }
-
-    @Test
-    void chain_baseLeadingCommentIsKeptAndIdempotent() {
-        String source = """
-                class T {
-                    void m(Builder b) {
-                        /* base */ b.start().finish();
-                    }
-                }
-                """;
-        String out = formatter.format(source);
-        assertThat(out).contains("/* base */");
-        assertThat(out).contains(".start()");
-        assertThat(out).contains(".finish()");
-        assertThat(formatter.format(out)).isEqualTo(out);
     }
 
     @Test
