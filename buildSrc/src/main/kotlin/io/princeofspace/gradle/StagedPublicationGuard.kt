@@ -100,9 +100,11 @@ object StagedPublicationGuard {
         return value
     }
 
-    private fun hasRelocation(document: Document): Boolean =
-        childElements(document.documentElement, "distributionManagement")
-            .any { childElements(it, "relocation").isNotEmpty() }
+    private fun hasRelocation(document: Document): Boolean {
+        val managementElements = childElements(document.documentElement, "distributionManagement")
+        if (managementElements.size > 1) fail("POM has multiple top-level distributionManagement elements")
+        return managementElements.any { childElements(it, "relocation").isNotEmpty() }
+    }
 
     private fun childElements(parent: Element, name: String): List<Element> {
         val namespace = parent.namespaceURI ?: ""

@@ -61,9 +61,27 @@ class StagedPublicationGuardTest {
         assertTrue(failure.message.orEmpty().contains("must not contain relocation metadata"))
     }
 
+    @Test
+    fun rejectsMultipleDistributionManagementElementsWithoutRelocation() {
+        val staging = temporaryDirectory()
+        writePoms(staging, newGroup, "2.4.2", extraManagement = "<distributionManagement/><distributionManagement/>")
+
+        val failure =
+            assertFailsWith<IllegalStateException> {
+                StagedPublicationGuard.verify(staging.toFile(), "2.4.2")
+            }
+        assertTrue(failure.message.orEmpty().contains("multiple top-level distributionManagement elements"))
+    }
+
     private fun temporaryDirectory(): Path = temporaryFolder.newFolder().toPath()
 
-    private fun writePoms(staging: Path, group: String, version: String, relocation: Boolean = false) {
+    private fun writePoms(
+        staging: Path,
+        group: String,
+        version: String,
+        relocation: Boolean = false,
+        extraManagement: String = "",
+    ) {
         for (artifactId in artifactIds) {
             val artifactDirectory = staging.resolve(group.replace('.', '/')).resolve(artifactId).resolve(version)
             Files.createDirectories(artifactDirectory)
@@ -76,6 +94,7 @@ class StagedPublicationGuardTest {
                    |  <artifactId>$artifactId</artifactId>
                    |  <version>$version</version>
                    |  <packaging>jar</packaging>
+                   |${extraManagement}
                    |${if (relocation) "  <distributionManagement><relocation><groupId>x</groupId><artifactId>y</artifactId><version>$version</version></relocation></distributionManagement>" else ""}
                    |</project>
                    |""".trimMargin(),
