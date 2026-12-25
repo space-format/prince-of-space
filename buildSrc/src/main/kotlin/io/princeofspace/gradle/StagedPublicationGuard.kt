@@ -12,12 +12,12 @@ import org.xml.sax.SAXException
 object StagedPublicationGuard {
     private val releaseVersionPattern = Regex("[0-9]+\\.[0-9]+\\.[0-9]+")
 
-    fun verifyNormal(stagingDir: File, expectedVersion: String): List<String> {
+    fun verify(stagingDir: File, expectedVersion: String): List<String> {
         requireStableVersion(expectedVersion)
         val poms = readPoms(stagingDir)
         val coordinates = verifyCoordinates(poms, PublishedCoordinates.GROUP, expectedVersion)
-        if (coordinates.any { relocationOf(it.pom) != null }) {
-            fail("Normal release POMs must not contain relocation metadata")
+        if (coordinates.any { hasRelocation(it.pom) }) {
+            fail("Release POMs must not contain relocation metadata")
         }
         return coordinates.map { it.coordinate.toString() }.sorted()
     }
@@ -100,20 +100,9 @@ object StagedPublicationGuard {
         return value
     }
 
-    private fun relocationOf(document: Document): Coordinate? {
-        val managementElements = childElements(document.documentElement, "distributionManagement")
-        if (managementElements.isEmpty()) return null
-        if (managementElements.size != 1) fail("POM has multiple top-level distributionManagement elements")
-        val relocations = childElements(managementElements.single(), "relocation")
-        if (relocations.isEmpty()) return null
-        if (relocations.size != 1) fail("POM has multiple distributionManagement/relocation elements")
-        val relocation = relocations.single()
-        return Coordinate(
-            directText(relocation, "groupId"),
-            directText(relocation, "artifactId"),
-            directText(relocation, "version"),
-        )
-    }
+    private fun hasRelocation(document: Document): Boolean =
+        childElements(document.documentElement, "distributionManagement")
+            .any { childElements(it, "relocation").isNotEmpty() }
 
     private fun childElements(parent: Element, name: String): List<Element> {
         val namespace = parent.namespaceURI ?: ""

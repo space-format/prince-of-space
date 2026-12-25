@@ -285,7 +285,7 @@ tasks.register("verifyStagedPublications") {
     val stagingDirectory = project.layout.buildDirectory.dir(PublishedCoordinates.STAGING_REPOSITORY_DIRECTORY)
     val releaseVersion = project.version.toString()
     group = "verification"
-    description = "Assert the normal staging directory contains the four new-group POMs for the project release version."
+    description = "Assert the staging directory contains the four new-group POMs for the project release version."
     mustRunAfter(
         ":core:publishAllPublicationsToStagingRepository",
         ":core-bundled:publishAllPublicationsToStagingRepository",
@@ -293,8 +293,8 @@ tasks.register("verifyStagedPublications") {
         ":cli:publishAllPublicationsToStagingRepository",
     )
     doLast {
-        val coordinates = StagedPublicationGuard.verifyNormal(stagingDirectory.get().asFile, releaseVersion)
-        logger.lifecycle("Verified one normal publication for each artifact:")
+        val coordinates = StagedPublicationGuard.verify(stagingDirectory.get().asFile, releaseVersion)
+        logger.lifecycle("Verified one publication for each artifact:")
         coordinates.forEach { logger.lifecycle(it) }
     }
 }

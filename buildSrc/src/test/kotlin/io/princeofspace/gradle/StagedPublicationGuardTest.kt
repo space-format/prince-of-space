@@ -25,11 +25,11 @@ class StagedPublicationGuardTest {
         )
 
     @Test
-    fun acceptsNormalPublicationsUnderTheNewGroup() {
+    fun acceptsPublicationsUnderTheNewGroup() {
         val staging = temporaryDirectory()
         writePoms(staging, newGroup, "2.4.2")
 
-        val coordinates = StagedPublicationGuard.verifyNormal(staging.toFile(), "2.4.2")
+        val coordinates = StagedPublicationGuard.verify(staging.toFile(), "2.4.2")
 
         assertEquals(
             artifactIds.map { "$newGroup:$it:2.4.2" }.sorted(),
@@ -38,25 +38,25 @@ class StagedPublicationGuardTest {
     }
 
     @Test
-    fun normalReleaseValidationRejectsOldGroupPoms() {
+    fun rejectsOldGroupPoms() {
         val staging = temporaryDirectory()
         writePoms(staging, oldGroup, "2.4.2")
 
         val failure =
             assertFailsWith<IllegalStateException> {
-                StagedPublicationGuard.verifyNormal(staging.toFile(), "2.4.2")
+                StagedPublicationGuard.verify(staging.toFile(), "2.4.2")
             }
         assertTrue(failure.message.orEmpty().contains("Expected only $newGroup"))
     }
 
     @Test
-    fun normalReleaseValidationRejectsRelocationMetadata() {
+    fun rejectsRelocationMetadata() {
         val staging = temporaryDirectory()
         writePoms(staging, newGroup, "2.4.2", relocation = true)
 
         val failure =
             assertFailsWith<IllegalStateException> {
-                StagedPublicationGuard.verifyNormal(staging.toFile(), "2.4.2")
+                StagedPublicationGuard.verify(staging.toFile(), "2.4.2")
             }
         assertTrue(failure.message.orEmpty().contains("must not contain relocation metadata"))
     }
