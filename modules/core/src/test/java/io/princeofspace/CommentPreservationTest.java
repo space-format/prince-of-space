@@ -1058,6 +1058,51 @@ class CommentPreservationTest {
         assertThat(JAVA_25.format(out)).isEqualTo(out);
     }
 
+    // Intent: canonical Rule 10, two comments that JavaParser leaves near one node both stay, in place.
+    @Test
+    void blockCommentBeforeTypeAndLineCommentAfterIt_areBothKept() {
+        String input = """
+                class T {
+                    Object a = new /*@Nullable*/ String[] // by index
+                            {"a", null};
+                }
+                """;
+
+        String firstPass = new Formatter(JAVA_25_CONFIG, true).format(input);
+        String out = JAVA_25.format(input);
+
+        assertThat(firstPass).containsOnlyOnce("/*@Nullable*/").containsOnlyOnce("// by index");
+        assertThat(out).containsOnlyOnce("/*@Nullable*/").containsOnlyOnce("// by index");
+        assertThat(JAVA_25.format(out)).isEqualTo(out);
+    }
+
+    // Intent: canonical Rule 10, a comment after the semicolon stays after it beside an earlier one.
+    @Test
+    void commentsOnAComponentAndAfterTheSemicolon_keepTheirSidesOfIt() {
+        String input = """
+                class T {
+                    void m(Object o) {
+                        int[][] g = new int[rows] // first level
+                                [cols]; // grid
+                        boolean b = o instanceof Point(var x, // metres east
+                                var y); // point
+                    }
+                }
+                """;
+
+        String firstPass = new Formatter(JAVA_25_CONFIG, true).format(input);
+        String out = JAVA_25.format(input);
+
+        for (String formatted : new String[] {firstPass, out}) {
+            assertThat(formatted)
+                    .containsOnlyOnce("// first level")
+                    .containsOnlyOnce("// metres east")
+                    .containsPattern("\\[cols\\]; // grid")
+                    .containsPattern("var y\\); // point");
+        }
+        assertThat(JAVA_25.format(out)).isEqualTo(out);
+    }
+
     private static String formatAndAssertFenceFixedPoint(String input) {
         String out = JAVA_25.format(input);
         assertThat(out).containsOnlyOnce("// spotless:off").containsOnlyOnce("// spotless:on");

@@ -173,7 +173,6 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
     public void visit(CompilationUnit n, Void arg) {
         CommentUtils.beginSourceUnitScope(n);
         try {
-            CommentUtils.rehomeUnprintedComments(n);
             CommentUtils.collectStatementSemicolonComments(n);
             CommentUtils.normaliseInitializerPrefixCommentOwners(n);
             CommentUtils.normaliseAnonymousBodyCommentOwners(n);
@@ -184,6 +183,8 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
             CommentUtils.normaliseEnclosedExpressionSuffixComments(n);
             CommentUtils.normaliseOperatorAndIfCommentOwners(n);
             inlineBlockComments.collect(n);
+            // Last, so the steps above claim by position what they can: they cannot see comments sharing a host.
+            CommentUtils.rehomeUnprintedComments(n);
             super.visit(n, arg);
         } finally {
             CommentUtils.endSourceUnitScope();

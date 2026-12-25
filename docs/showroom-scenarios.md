@@ -10,7 +10,7 @@
 
 Scenarios **1–20** are valid on Java 8 and appear in every tree.
 
-**Scenario 4b** (a line comment between two parameters) appears in all four trees. The comment moves above its parameter and prints once (Rule 10, TDR-038).
+**Scenario 4b** (a line comment between two parameters) appears in all four trees. It prints once: above its parameter in the balanced and narrow layouts, and before the return type in the wide layout (Rule 10, TDR-038).
 
 **Scenario 8** includes a short ternary with a comment inside its condition's call and a wrapped ternary with comments after `?` and `:`. The comments retain their call or branch association (Rule 10, TDR-031).
 
