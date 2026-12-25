@@ -20,7 +20,7 @@ The "conventional" check fails without it.
 <!-- Delete this section if formatted code comes out the same as before. -->
 
 - [ ] Tests cover the change and assert that formatting twice gives the same result
-- [ ] A showroom scenario shows it, and the example outputs and comparison page are regenerated
+- [ ] A showroom scenario shows it, and the example outputs are regenerated
 - [ ] `docs/canonical-formatting-rules.md` and `docs/formatting-rules.md` describe the new output
 - [ ] A new policy or option has an entry in `docs/technical-decision-register.md`
 

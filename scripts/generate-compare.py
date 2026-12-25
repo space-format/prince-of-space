@@ -7,22 +7,17 @@ for Prince of Space showroom outputs and Spotless external formatter outputs
 Usage:
     ./gradlew generateCompareHtml
 
-Direct script usage (after generating external outputs under build/):
-    python3 scripts/generate-compare.py \\
-        --outputs-dir examples/outputs \\
-        --external-dir modules/external-compare/build/external-outputs \\
-        --out build/compare.html
+The external formatter outputs it reads are built by the same Gradle task.
 """
 
-import argparse
 import json
 import sys
 from pathlib import Path
 
 REPO = Path(__file__).parent.parent
-DEFAULT_OUTPUTS = REPO / "examples" / "outputs"
-DEFAULT_EXTERNAL_OUTPUTS = REPO / "modules" / "external-compare" / "build" / "external-outputs"
-DEFAULT_OUT_FILE = REPO / "build" / "compare.html"
+OUTPUTS = REPO / "examples" / "outputs"
+EXTERNAL_OUTPUTS = REPO / "modules" / "external-compare" / "build" / "external-outputs"
+OUT_FILE = REPO / "build" / "compare.html"
 
 JAVA_LEVELS = ["java8", "java17", "java21", "java25"]
 
@@ -59,18 +54,18 @@ LABELS = {
 }
 
 
-def load_outputs(outputs_dir: Path, external_outputs_dir: Path):
+def load_outputs():
     data = {level: {} for level in JAVA_LEVELS}
     missing = []
     for level in JAVA_LEVELS:
         for config in INTERNAL_CONFIGS:
-            path = outputs_dir / level / f"{config}.java"
+            path = OUTPUTS / level / f"{config}.java"
             if not path.exists():
                 missing.append(path)
             else:
                 data[level][config] = path.read_text(encoding="utf-8")
         for slug in EXTERNAL_CONFIGS:
-            path = external_outputs_dir / slug / f"{level}.java"
+            path = EXTERNAL_OUTPUTS / slug / f"{level}.java"
             if not path.exists():
                 missing.append(path)
             else:
@@ -329,21 +324,10 @@ def generate(data: dict) -> str:
     )
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Generate the self-contained Prince of Space comparison HTML page.")
-    parser.add_argument("--outputs-dir", type=Path, default=DEFAULT_OUTPUTS)
-    parser.add_argument("--external-dir", type=Path, default=DEFAULT_EXTERNAL_OUTPUTS)
-    parser.add_argument("--out", type=Path, default=DEFAULT_OUT_FILE)
-    args = parser.parse_args()
-
-    data = load_outputs(args.outputs_dir, args.external_dir)
-    html = generate(data)
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(html, encoding="utf-8")
-    size_kb = args.out.stat().st_size // 1024
-    label = args.out.relative_to(REPO) if args.out.is_relative_to(REPO) else args.out
-    print(f"Generated {label} ({size_kb} KB)")
-
-
 if __name__ == "__main__":
-    main()
+    data = load_outputs()
+    html = generate(data)
+    OUT_FILE.parent.mkdir(parents=True, exist_ok=True)
+    OUT_FILE.write_text(html, encoding="utf-8")
+    size_kb = OUT_FILE.stat().st_size // 1024
+    print(f"Generated {OUT_FILE.relative_to(REPO)} ({size_kb} KB)")

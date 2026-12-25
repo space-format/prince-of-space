@@ -158,22 +158,13 @@ val generateCompareHtml by tasks.registering(Exec::class) {
     inputs.dir(outputsDir)
     inputs.dir(externalOutputsDir)
     outputs.file(outFile)
-    commandLine(
-        "python3",
-        scriptFile.asFile.absolutePath,
-        "--outputs-dir",
-        outputsDir.asFile.absolutePath,
-        "--external-dir",
-        externalOutputsDir.asFile.absolutePath,
-        "--out",
-        outFile.get().asFile.absolutePath,
-    )
+    commandLine("python3", "scripts/generate-compare.py")
 }
 
 val docsSite = tasks.register<Exec>("docsSite") {
     group = "documentation"
     description = "Build docs site with strict MkDocs checks into _site."
-    dependsOn("pipInstall", generateCompareHtml)
+    dependsOn("pipInstall")
     inputs.file(layout.projectDirectory.file("mkdocs.yml"))
     inputs.dir(layout.projectDirectory.dir("docs"))
     outputs.dir(layout.projectDirectory.dir("_site"))
