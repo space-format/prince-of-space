@@ -1784,7 +1784,7 @@ public class FormatterShowcase
         return "name";
     }
 
-    // Scenario 81: Consecutive line comments between fluent method calls
+    // Scenario 81: Consecutive line comments between fluent calls and blank lines before hoisted comments
     public String scenario81ChainWithConsecutiveLineComments(String input) {
         return input
             .trim()
@@ -1793,6 +1793,12 @@ public class FormatterShowcase
             .toLowerCase(java.util.Locale.ROOT)
             // Preserve this separate single-line comment too.
             .replace(" ", "-");
+    }
+
+    public void scenario81BlankLineBeforeHoistedStatementComment(String input) {
+        input.trim();
+
+        input.toLowerCase(); // Keep this explanation beside the statement.
     }
 
     // Scenario 86: Trailing line comments in array initializers print once, after each row's final value
