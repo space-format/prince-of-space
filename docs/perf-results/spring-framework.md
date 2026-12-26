@@ -13,15 +13,15 @@ Prince of Space uses `FormatterConfig.defaults()` (line length **120**, wrap **B
 
 | Formatter | Avg ms / file | Failures |
 |-----------|-----------------|----------|
-| Prince of Space (strict, fixed-point) | 8.26 | 0 |
-| Prince of Space (fast, single pass) | 3.75 | 0 |
-| Google Java Format (AOSP) | 3.31 | 0 |
-| Palantir Java Format (AOSP) | 2.51 | 0 |
-| Eclipse JDT (Spotless default) | 2.02 | 0 |
+| Prince of Space (strict, fixed-point) | 8.13 | 0 |
+| Prince of Space (fast, single pass) | 3.43 | 0 |
+| Google Java Format (AOSP) | 4.14 | 0 |
+| Palantir Java Format (AOSP) | 2.83 | 0 |
+| Eclipse JDT (Spotless default) | 2.49 | 0 |
 
 ## Tool versions
 
-- Prince of Space: **2.4.2-SNAPSHOT** (Gradle `version` when launched via `./gradlew :formatter-benchmark:run`)
+- Prince of Space: **2.4.3-SNAPSHOT** (Gradle `version` when launched via `./gradlew :formatter-benchmark:run`)
 - Google Java Format: 2.0.0 (AOSP)
 - Palantir Java Format: 2.103.0 (AOSP)
 - Eclipse JDT: **4.34** (Spotless `eclipse()`; same family as `examples/external/outputs/eclipse/`)
