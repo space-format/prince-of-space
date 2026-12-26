@@ -183,10 +183,18 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
             CommentUtils.normaliseEnclosedExpressionSuffixComments(n);
             CommentUtils.normaliseOperatorAndIfCommentOwners(n);
             inlineBlockComments.collect(n);
+            // Last, so the steps above claim by position what they can: they cannot see comments sharing a host.
+            CommentUtils.rehomeUnprintedComments(n);
             super.visit(n, arg);
         } finally {
             CommentUtils.endSourceUnitScope();
         }
+    }
+
+    @Override
+    protected void printComment(Optional<Comment> comment, Void arg) {
+        comment.ifPresent(carrier ->
+                CommentUtils.commentsSharingHost(carrier).forEach(each -> super.printComment(Optional.of(each), arg)));
     }
 
     @Override

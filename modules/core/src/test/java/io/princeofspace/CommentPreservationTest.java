@@ -312,13 +312,13 @@ class CommentPreservationTest {
     }
 
     private static final Formatter DEFAULT = new Formatter(FormatterConfig.defaults());
-    private static final Formatter JAVA_25 =
-            new Formatter(
-                    FormatterConfig.builder()
-                            .indentSize(2)
-                            .lineLength(100)
-                            .javaLanguageLevel(JavaLanguageLevel.of(25))
-                            .build());
+    private static final FormatterConfig JAVA_25_CONFIG =
+            FormatterConfig.builder()
+                    .indentSize(2)
+                    .lineLength(100)
+                    .javaLanguageLevel(JavaLanguageLevel.of(25))
+                    .build();
+    private static final Formatter JAVA_25 = new Formatter(JAVA_25_CONFIG);
 
     @ParameterizedTest
     @ValueSource(strings = {"first", "\\" + "uuuu0041"})
@@ -896,6 +896,210 @@ class CommentPreservationTest {
 
         assertThat(out).contains("int[] values = {};");
         StaticJavaParser.parse(out);
+        assertThat(JAVA_25.format(out)).isEqualTo(out);
+    }
+
+    // Intent: canonical Rule 10, each source comment is emitted once. A parser that attaches this
+    // shape's comment to several nodes makes the printer repeat it (the shape is from the JDK's Proxy).
+    @Test
+    void lineCommentBetweenParameters_isPrintedOnce() {
+        String input = """
+                class T {
+                    private static Object newProxyInstance(Class<?> caller, // null if no SecurityManager
+                            Constructor<?> cons, InvocationHandler h) {
+                        return cons;
+                    }
+                }
+                """;
+        String expected = """
+                class T {
+                  private static Object newProxyInstance(
+                      // null if no SecurityManager
+                      Class<?> caller,
+                      Constructor<?> cons,
+                      InvocationHandler h
+                  ) {
+                    return cons;
+                  }
+                }
+                """;
+
+        String firstPass = new Formatter(JAVA_25_CONFIG, true).format(input);
+        String out = JAVA_25.format(input);
+
+        assertThat(firstPass).containsOnlyOnce("// null if no SecurityManager");
+        assertThat(out).isEqualTo(expected);
+        assertThat(JAVA_25.format(out)).isEqualTo(out);
+    }
+
+    // Intent: canonical Rule 10, no source comment is dropped. A record pattern component holds this one.
+    @Test
+    void lineCommentBetweenRecordPatternComponents_isKept() {
+        String input = """
+                class T {
+                    String name(Object o) {
+                        return switch (o) {
+                            case Point(var x, // metres east
+                                    var y) -> "point";
+                            default -> "other";
+                        };
+                    }
+                }
+                """;
+
+        String firstPass = new Formatter(JAVA_25_CONFIG, true).format(input);
+        String out = JAVA_25.format(input);
+
+        assertThat(firstPass).containsOnlyOnce("// metres east");
+        assertThat(out).containsOnlyOnce("// metres east");
+        assertThat(JAVA_25.format(out)).isEqualTo(out);
+    }
+
+    // Intent: canonical Rule 10, no source comment is dropped. An array creation level holds this one.
+    @Test
+    void lineCommentAfterArrayCreationLevel_isKept() {
+        String input = """
+                class T {
+                    int[] values = new int[] // before the initializer
+                            {1, 2, 3};
+                }
+                """;
+
+        String firstPass = new Formatter(JAVA_25_CONFIG, true).format(input);
+        String out = JAVA_25.format(input);
+
+        assertThat(firstPass).containsOnlyOnce("// before the initializer");
+        assertThat(out).containsOnlyOnce("// before the initializer");
+        assertThat(JAVA_25.format(out)).isEqualTo(out);
+    }
+
+    // Intent: canonical Rule 10, no source comment is dropped. An array type argument holds this one.
+    @Test
+    void lineCommentAfterArrayTypeArgument_isKept() {
+        String input = """
+                class T<K, V> extends Inner<K, V[] // the values
+                        > {
+                }
+                """;
+
+        String firstPass = new Formatter(JAVA_25_CONFIG, true).format(input);
+        String out = JAVA_25.format(input);
+
+        assertThat(firstPass).containsOnlyOnce("// the values");
+        assertThat(out).containsOnlyOnce("// the values");
+        assertThat(JAVA_25.format(out)).isEqualTo(out);
+    }
+
+    // Intent: canonical Rule 10, the converged placement of a parameter or record component comment.
+    @Test
+    void parameterComment_movesBeforeTheReturnTypeWhenTheListFitsOneLine() {
+        String input = """
+                class T {
+                    private static Object create(Object a, // why
+                            Object b) {
+                        return b;
+                    }
+                }
+                """;
+        String expected = """
+                class T {
+                  private static // why
+                  Object create(Object a, Object b) {
+                    return b;
+                  }
+                }
+                """;
+
+        String out = JAVA_25.format(input);
+
+        assertThat(out).isEqualTo(expected);
+        assertThat(JAVA_25.format(out)).isEqualTo(out);
+    }
+
+    // Intent: canonical Rule 10, the converged placement of a parameter or record component comment.
+    @Test
+    void recordComponentComment_movesAfterTheRecordKeywordWhenTheListFitsOneLine() {
+        String input = """
+                class T {
+                    record R(int a, // why
+                            int b) {
+                    }
+                }
+                """;
+        String expected = """
+                class T {
+                  record // why
+                  R(int a, int b) {}
+                }
+                """;
+
+        String out = JAVA_25.format(input);
+
+        assertThat(out).isEqualTo(expected);
+        assertThat(JAVA_25.format(out)).isEqualTo(out);
+    }
+
+    // Intent: canonical Rule 10 with TDR-038, a multi-variable for header keeps its type beside a comment.
+    @Test
+    void commentAfterFirstForVariable_keepsTheDeclaredType() {
+        String input = """
+                class T {
+                    void m() {
+                        for (int i // first
+                                = 0, j = 1; i < j; i++) {
+                        }
+                    }
+                }
+                """;
+
+        String out = JAVA_25.format(input);
+
+        assertThat(out).containsPattern("for \\(int // first\\R\\s*i = 0, j = 1;");
+        assertThat(JAVA_25.format(out)).isEqualTo(out);
+    }
+
+    // Intent: canonical Rule 10, two comments that JavaParser leaves near one node both stay, in place.
+    @Test
+    void blockCommentBeforeTypeAndLineCommentAfterIt_areBothKept() {
+        String input = """
+                class T {
+                    Object a = new /*@Nullable*/ String[] // by index
+                            {"a", null};
+                }
+                """;
+
+        String firstPass = new Formatter(JAVA_25_CONFIG, true).format(input);
+        String out = JAVA_25.format(input);
+
+        assertThat(firstPass).containsOnlyOnce("/*@Nullable*/").containsOnlyOnce("// by index");
+        assertThat(out).containsOnlyOnce("/*@Nullable*/").containsOnlyOnce("// by index");
+        assertThat(JAVA_25.format(out)).isEqualTo(out);
+    }
+
+    // Intent: canonical Rule 10, a comment after the semicolon stays after it beside an earlier one.
+    @Test
+    void commentsOnAComponentAndAfterTheSemicolon_keepTheirSidesOfIt() {
+        String input = """
+                class T {
+                    void m(Object o) {
+                        int[][] g = new int[rows] // first level
+                                [cols]; // grid
+                        boolean b = o instanceof Point(var x, // metres east
+                                var y); // point
+                    }
+                }
+                """;
+
+        String firstPass = new Formatter(JAVA_25_CONFIG, true).format(input);
+        String out = JAVA_25.format(input);
+
+        for (String formatted : new String[] {firstPass, out}) {
+            assertThat(formatted)
+                    .containsOnlyOnce("// first level")
+                    .containsOnlyOnce("// metres east")
+                    .containsPattern("\\[cols\\]; // grid")
+                    .containsPattern("var y\\); // point");
+        }
         assertThat(JAVA_25.format(out)).isEqualTo(out);
     }
 

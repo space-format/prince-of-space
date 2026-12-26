@@ -46,6 +46,12 @@ public class FormatterShowcase implements Comparable<FormatterShowcase>, java.io
         return stream.limit(maxResults).collect(Collectors.toList());
     }
 
+    // Scenario 4b: Line comment between parameters, printed once
+    private static Object newInstance(Class<?> caller, // null if no security check is needed
+            java.lang.reflect.Constructor<?> constructor) {
+        return create(caller, constructor);
+    }
+
     // Scenario 5: Method chaining with streams
     public List<String> getProcessedItems() {
         return items.stream().filter(item -> item != null && !item.isEmpty()).map(String::trim).map(String::toLowerCase).filter(item -> item.length() > 3).sorted().distinct().collect(Collectors.toList());
