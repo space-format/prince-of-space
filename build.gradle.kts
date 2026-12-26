@@ -2,7 +2,6 @@ import java.io.File
 import java.nio.charset.StandardCharsets
 
 import io.princeofspace.gradle.PublishedCoordinates
-import io.princeofspace.gradle.RelocationPomStager
 import io.princeofspace.gradle.SpringBenchmarkReadmeInsert
 import io.princeofspace.gradle.StagedPublicationGuard
 
@@ -286,7 +285,7 @@ tasks.register("verifyStagedPublications") {
     val stagingDirectory = project.layout.buildDirectory.dir(PublishedCoordinates.STAGING_REPOSITORY_DIRECTORY)
     val releaseVersion = project.version.toString()
     group = "verification"
-    description = "Assert the normal staging directory contains the four new-group POMs for the project release version."
+    description = "Assert the staging directory contains the four new-group POMs for the project release version."
     mustRunAfter(
         ":core:publishAllPublicationsToStagingRepository",
         ":core-bundled:publishAllPublicationsToStagingRepository",
@@ -294,39 +293,8 @@ tasks.register("verifyStagedPublications") {
         ":cli:publishAllPublicationsToStagingRepository",
     )
     doLast {
-        val coordinates = StagedPublicationGuard.verifyNormal(stagingDirectory.get().asFile, releaseVersion)
-        logger.lifecycle("Verified one normal publication for each artifact:")
-        coordinates.forEach { logger.lifecycle(it) }
-    }
-}
-
-val stageRelocationPoms = tasks.register("stageRelocationPoms") {
-    val relocationVersion = project.providers.gradleProperty("relocationVersion")
-    val relocationStagingDir = project.layout.buildDirectory.dir(PublishedCoordinates.RELOCATION_STAGING_DIRECTORY)
-    val rootProjectDirectory = project.rootProject.projectDir
-    group = "publishing"
-    description = "Stage one POM-only old-group relocation for each artifact at the explicitly supplied relocationVersion."
-    inputs.property("relocationVersion", relocationVersion.orElse("not-supplied"))
-    outputs.dir(relocationStagingDir)
-    doLast {
-        val version = relocationVersion.orNull ?: throw GradleException("Pass -PrelocationVersion=<released-version> to stage relocation POMs.")
-        val poms = RelocationPomStager.stage(relocationStagingDir.get().asFile, version)
-        logger.lifecycle("Staged ${poms.size} relocation POMs for $version:")
-        poms.forEach { logger.lifecycle(it.relativeTo(rootProjectDirectory).path) }
-    }
-}
-
-tasks.register("verifyRelocationPoms") {
-    val relocationVersion = project.providers.gradleProperty("relocationVersion")
-    val relocationStagingDir = project.layout.buildDirectory.dir(PublishedCoordinates.RELOCATION_STAGING_DIRECTORY)
-    group = "verification"
-    description = "Assert the staged relocation set contains only old-group POMs redirecting to the same new-group release."
-    // Signing sidecars can be added between staging and validation without regenerating the POM set.
-    mustRunAfter(stageRelocationPoms)
-    doLast {
-        val version = relocationVersion.orNull ?: throw GradleException("Pass -PrelocationVersion=<released-version> to verify relocation POMs.")
-        val coordinates = StagedPublicationGuard.verifyRelocation(relocationStagingDir.get().asFile, version)
-        logger.lifecycle("Verified one POM-only relocation for each artifact:")
+        val coordinates = StagedPublicationGuard.verify(stagingDirectory.get().asFile, releaseVersion)
+        logger.lifecycle("Verified one publication for each artifact:")
         coordinates.forEach { logger.lifecycle(it) }
     }
 }
