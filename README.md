@@ -114,6 +114,8 @@ As of [Spotless Maven plugin 3.9.0](https://github.com/diffplug/spotless/release
 
 See the [Spotless Maven plugin README](https://github.com/diffplug/spotless/tree/main/plugin-maven#prince-of-space) for the full option list.
 
+The built-in Gradle and Maven steps still resolve Prince of Space from `io.github.agustafson.princeofspace`. That group has a relocation only for version 2.4.2, so later releases need Spotless to update its coordinate. See [Maven coordinates before 2.4.2](docs/older-releases.md#maven-coordinates-before-2-4-2).
+
 > On an older Spotless plugin (Gradle before 8.9.0, Maven before 3.9.0) or the old VS Code extension ID? See [docs/older-releases.md](docs/older-releases.md).
 
 ## Other integrations
