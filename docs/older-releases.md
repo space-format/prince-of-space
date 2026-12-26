@@ -1,6 +1,13 @@
 # Older Releases & Legacy Setup
 
-This page covers setup for older Spotless plugins (Gradle before 8.9.0, Maven before 3.9.0), programmatic `FormatterConfig` composition, and upgrading from the previous VS Code extension ID. Most users should follow the [README Quick Start](https://github.com/space-format/prince-of-space#quick-start): the library and the built-in `princeOfSpace()` Spotless step.
+This page covers setup for older Spotless plugins (Gradle before 8.9.0, Maven before 3.9.0), programmatic `FormatterConfig` composition, Maven coordinates for versions before 2.4.2, and upgrading from the previous VS Code extension ID. Most users should follow the [README Quick Start](https://github.com/space-format/prince-of-space#quick-start): the library and the built-in `princeOfSpace()` Spotless step.
+
+## Maven coordinates before 2.4.2
+
+Versions 2.4.2 and later are published under the Maven group `io.github.space-format.prince-of-space`. Versions 2.4.1 and earlier exist only under the previous group, `io.github.agustafson.princeofspace`, and are not republished under the new one.
+
+- To stay on 2.4.1 or earlier, use the previous group with the artifact names shown on this page and in the README.
+- To move to 2.4.2 or later, change the group as well as the version. The previous group holds only a redirect for 2.4.2 and nothing later. The built-in `princeOfSpace()` Spotless step takes only a version and still downloads from the previous group, so it reaches 2.4.2 through that redirect and nothing later until Spotless changes its coordinate.
 
 ## Manual `PrinceOfSpaceStep` (pre-8.9.0 Spotless, or programmatic `FormatterConfig`)
 
@@ -18,7 +25,7 @@ spotless {
 }
 ```
 
-Put the Spotless module on the classpath where your build imports `PrinceOfSpaceStep` — for example `buildSrc` / `implementation`, or `buildscript { dependencies { classpath(...) } }` depending on your Gradle layout. Use `io.github.agustafson.princeofspace:prince-of-space-spotless:2.4.1` (pin to the version on Maven Central).
+Put the Spotless module on the classpath where your build imports `PrinceOfSpaceStep` — for example `buildSrc` / `implementation`, or `buildscript { dependencies { classpath(...) } }` depending on your Gradle layout. Use `io.github.space-format.prince-of-space:prince-of-space-spotless:2.4.2` (pin to the version on Maven Central).
 
 ## `nativeCmd` workaround (pre-3.9.0 Spotless)
 
@@ -38,9 +45,9 @@ If you're pinned to a `spotless-maven-plugin` version older than 3.9.0, use Spot
           <configuration>
             <artifactItems>
               <artifactItem>
-                <groupId>io.github.agustafson.princeofspace</groupId>
+                <groupId>io.github.space-format.prince-of-space</groupId>
                 <artifactId>prince-of-space-cli</artifactId>
-                <version>2.4.1</version>
+                <version>2.4.2</version>
                 <destFileName>prince-of-space-cli.jar</destFileName>
               </artifactItem>
             </artifactItems>
