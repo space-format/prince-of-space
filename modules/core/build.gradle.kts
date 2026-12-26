@@ -97,6 +97,21 @@ tasks.register<JavaExec>("generateMatrixGoldens") {
     dependsOn(tasks.compileJava, tasks.compileTestJava)
 }
 
+tasks.register<JavaExec>("widthMeasurementBenchmark") {
+    group = "verification"
+    description =
+        "Runs the local A/B harness for wide-node width measurement (timings and output digests); " +
+            "arguments come from -PwidthBenchmarkArgs, for example \"bench --out build/width-bench.txt\"."
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("io.princeofspace.WidthMeasurementBenchmark")
+    workingDir = rootProject.projectDir
+    maxHeapSize = "2g"
+    // A provider keeps the arguments compatible with the configuration cache.
+    val benchmarkArgs = providers.gradleProperty("widthBenchmarkArgs").orElse("")
+    argumentProviders.add { benchmarkArgs.get().split(Regex("\\s+")).filter { it.isNotBlank() } }
+    dependsOn(tasks.testClasses)
+}
+
 tasks.processTestResources {
     mustRunAfter(tasks.named("generateMatrixGoldens"))
 }
