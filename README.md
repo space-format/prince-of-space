@@ -184,7 +184,7 @@ if (result instanceof FormatResult.Success success) {
 
 ## Artifacts (Maven Central)
 
-Group ID: **`io.github.space-format.prince-of-space`**. Published versions appear on [Maven Central](https://central.sonatype.com/namespace/io.github.space-format.prince-of-space). Versions 2.4.1 and earlier are under the previous group, `io.github.agustafson.princeofspace`; see [docs/older-releases.md](docs/older-releases.md). Quick Start coordinates are synced from **`readmeMavenCoordinatesGroup`** and **`readmeMavenCoordinatesVersion`** in `gradle.properties` (the latest Central release; run `./gradlew syncReadmeVersions` after changing them). Development builds use `group=` and `version=` in the same file and do not appear in README snippets.
+Group ID: **`io.github.space-format.prince-of-space`**. Published versions appear on [Maven Central](https://central.sonatype.com/namespace/io.github.space-format.prince-of-space). Versions 2.4.1 and earlier are under the previous group, `io.github.agustafson.princeofspace`; see [docs/older-releases.md](docs/older-releases.md). Quick Start coordinates are synced from **`readmeMavenCoordinatesGroup`** and **`readmeMavenCoordinatesVersion`** in `gradle.properties` (the latest Central release; run `./gradlew syncReadmeVersions` after changing them). The two built-in Spotless examples follow **`readmeSpotlessBuiltInVersion`** instead, which releases do not change. Development builds use `group=` and `version=` in the same file and do not appear in README snippets.
 
 | Artifact | Coordinate | When to use |
 |----------|------------|-------------|
