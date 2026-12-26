@@ -734,14 +734,40 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         printer.print(" */");
     }
 
+    /**
+     * Returns whether the source has a blank line between {@code member} and the leading comments of the next one.
+     */
+    private static boolean hasSourceBlankLineAfter(BodyDeclaration<?> member) {
+        boolean afterLineBreak = false;
+        Optional<JavaToken> next = member.getTokenRange().flatMap(range -> range.getEnd().getNextToken());
+        while (next.isPresent()) {
+            JavaToken token = next.get();
+            JavaToken.Category category = token.getCategory();
+            if (category.isEndOfLine()) {
+                if (afterLineBreak) {
+                    return true;
+                }
+                afterLineBreak = true;
+            } else if (token.getText().equals(";")) {
+                // A stray `;` is not printed, so its line must not count as a blank one.
+                afterLineBreak = false;
+            } else if (!category.isWhitespace() && (afterLineBreak || !category.isComment())) {
+                return false;
+            }
+            next = token.getNextToken();
+        }
+        return false;
+    }
+
     @Override
     protected void printMembers(NodeList<BodyDeclaration<?>> members, Void arg) {
         @Nullable BodyDeclaration<?> prev = null;
         for (BodyDeclaration<?> member : members) {
             if (prev != null) {
                 printer.println();
-                // R9: keep one visual separator between member declarations, but keep field groups compact.
-                if (!(prev instanceof FieldDeclaration && member instanceof FieldDeclaration)) {
+                // R9: exactly one blank line around non-field members; between fields, only a source blank line.
+                if (!(prev instanceof FieldDeclaration && member instanceof FieldDeclaration)
+                        || hasSourceBlankLineAfter(prev)) {
                     printer.println();
                 }
             }

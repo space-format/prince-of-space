@@ -970,6 +970,25 @@ public class FormatterShowcase implements Comparable<FormatterShowcase>, java.io
        Whitespace-only lines follow the blank-line rules. */
     private int scenario88BlockCommentWhitespace;
 
+    // Scenario 89: Field groups separated by source blank lines
+    static class Scenario89FieldGroups {
+        private static final String ROLE_ADMIN = "admin";
+        private static final String ROLE_USER = "user";
+
+        // Limits
+        // applied per request
+        private static final int MAX_ITEMS = 10;
+
+
+        /** Display name. */
+        private final String name = "scenario 89";
+        @Deprecated
+        private int legacyCount;
+
+        private long total;
+        long total() { return total; }
+    }
+
     // Placeholder methods
     private void validate(String locale) {}
     private List<String> getColumns() { return List.of("id", "name"); }
