@@ -83,7 +83,7 @@ final class MethodChainFormatter {
         Expression base = baseOpt.get();
         boolean wrap = mustWrapChain(base, calls)
                 || shouldWrapLambdaHeavyChain(base, calls)
-                || CommentUtils.chainHasLineOrBlockComments(base, calls);
+                || CommentUtils.chainHasLineOrBlockComments(calls);
         if (!wrap) {
             ctx.printOrphanCommentsBeforeThisChildNode(n);
             printChainInline(base, calls, arg);
