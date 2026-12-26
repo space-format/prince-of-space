@@ -36,7 +36,7 @@ object SpringBenchmarkReadmeInsert {
             if (report.contains("Eclipse JDT leg skipped")) {
                 "_Eclipse throughput leg skipped in this run (`PRINCE_BENCH_SKIP_ECLIPSE=true`)._"
             } else {
-                "Eclipse JDT uses the same Spotless `eclipse()` stack as [`examples/external/outputs/eclipse/`](examples/external/outputs/eclipse/) (Equo P2 + Maven Central on first run)."
+                "Eclipse JDT uses the same Spotless `eclipse()` stack as the comparison page ([`modules/external-compare`](modules/external-compare/build.gradle.kts)) (Equo P2 + Maven Central on first run)."
             }
 
         return sequenceOf(

@@ -141,24 +141,30 @@ python {
 
 tasks.register("regenerateExternalCompareOutputs") {
     group = "documentation"
-    description = "Refresh examples/external/outputs via Spotless (GJF, Eclipse, Palantir, Prettier)."
-    dependsOn(tasks.named(":external-compare:regenerateExternalCompareOutputs"))
+    description =
+        "Build external compare outputs under modules/external-compare/build/external-outputs via Spotless (GJF, Eclipse, Palantir, Prettier)."
+    dependsOn(":external-compare:regenerateExternalCompareOutputs")
 }
 
 val generateCompareHtml by tasks.registering(Exec::class) {
     group = "documentation"
-    description = "Regenerate examples/compare.html from committed outputs."
-    inputs.file(layout.projectDirectory.file("scripts/generate-compare.py"))
-    inputs.dir(layout.projectDirectory.dir("examples/outputs"))
-    inputs.dir(layout.projectDirectory.dir("examples/external/outputs"))
-    outputs.file(layout.projectDirectory.file("examples/compare.html"))
-    commandLine("sh", "-lc", "set -eu; python3 scripts/generate-compare.py")
+    description = "Build build/compare.html from showroom goldens and external formatter outputs."
+    dependsOn(":external-compare:regenerateExternalCompareOutputs")
+    val scriptFile = layout.projectDirectory.file("scripts/generate-compare.py")
+    val outputsDir = layout.projectDirectory.dir("examples/outputs")
+    val externalOutputsDir = layout.projectDirectory.dir("modules/external-compare/build/external-outputs")
+    val outFile = layout.buildDirectory.file("compare.html")
+    inputs.file(scriptFile)
+    inputs.dir(outputsDir)
+    inputs.dir(externalOutputsDir)
+    outputs.file(outFile)
+    commandLine("python3", "scripts/generate-compare.py")
 }
 
 val docsSite = tasks.register<Exec>("docsSite") {
     group = "documentation"
     description = "Build docs site with strict MkDocs checks into _site."
-    dependsOn("pipInstall", generateCompareHtml)
+    dependsOn("pipInstall")
     inputs.file(layout.projectDirectory.file("mkdocs.yml"))
     inputs.dir(layout.projectDirectory.dir("docs"))
     outputs.dir(layout.projectDirectory.dir("_site"))

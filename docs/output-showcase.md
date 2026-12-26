@@ -171,7 +171,7 @@ public FormatterShowcase(
 
 ## Interactive comparison
 
-Open **`examples/compare.html`** in a browser for a live diff viewer: pick a Java version, choose two configurations from the dropdowns, and the two outputs are shown side-by-side with changed lines highlighted. Scroll is synchronized between the two panes.
+Open the **[published comparator](https://space-format.github.io/prince-of-space/compare.html)** (or run `./gradlew generateCompareHtml` and open `build/compare.html`) in a browser for a live diff viewer: pick a Java version, choose two configurations from the dropdowns, and the two outputs are shown side-by-side with changed lines highlighted. Scroll is synchronized between the two panes.
 
 ## Viewing all 24 outputs
 
@@ -200,4 +200,4 @@ REGENERATE_SHOWROOM=true ./gradlew :core:test --tests RegenerateShowroomGoldens
 ./gradlew generateCompareHtml
 ```
 
-The second command re-embeds the updated outputs into `examples/compare.html`.
+The second command runs the external formatters into `modules/external-compare/build/external-outputs/` and builds `build/compare.html` (not committed to git).
