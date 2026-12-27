@@ -1176,6 +1176,12 @@ final class CommentUtils {
     static int firstLineInStatementGap(BlockStmt block, Statement previous, Statement current) {
         Position previousEnd = previous.getRange().orElseThrow().end;
         int firstLine = current.getRange().orElseThrow().begin.line;
+        if (!scopedGapMayContainComments(previousEnd, new Position(firstLine, 1))) {
+            // No source comment starts between the previous statement and this statement's
+            // first line, so the walk below could not find an earlier line. It would copy every
+            // comment in the statement's subtree at each nesting level (#188).
+            return firstLine;
+        }
         List<Comment> printableComments = new ArrayList<>(block.getOrphanComments());
         current.getComment().ifPresent(printableComments::add);
         printableComments.addAll(current.getAllContainedComments());
@@ -1617,23 +1623,6 @@ final class CommentUtils {
         // A source-position window is not sound: a comment before an enclosing '(' can be
         // attached inside the chain while sitting outside the chain's token span.
         return hasAnyLineOrBlockComment(outermost);
-    }
-
-    /**
-     * True when a comment may sit between the code token before the node and the end of the
-     * node's first line. For a statement that follows another statement, which is all the
-     * blank-line loops pass, a contained comment starting on or before that line lies there.
-     */
-    private static boolean beforeNodeFirstLineMayContainComments(Node node, int nodeBeginLine) {
-        JavaToken first = node.getTokenRange().map(range -> range.getBegin()).orElse(null);
-        if (first == null) {
-            return true;
-        }
-        Position lower = previousCodeToken(first).flatMap(JavaToken::getRange).map(range -> range.end).orElse(null);
-        if (lower == null) {
-            return true;
-        }
-        return scopedGapMayContainComments(lower, new Position(nodeBeginLine + 1, 1));
     }
 
     /** Returns true when any argument is a lambda with a block body. */
