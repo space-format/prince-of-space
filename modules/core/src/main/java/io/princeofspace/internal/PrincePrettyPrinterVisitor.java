@@ -1551,12 +1551,11 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
             // existing rule decide break or hug from the first pass instead of flipping the brace.
             ArrayInitializerFormatter.normalizeMirroredTrailingComments(array);
         }
-        boolean inlineWouldOverflow =
-                ctx.column() + 1 + WidthMeasurer.flatWidth(init, fmt) > fmt.lineLength();
+        int initWidth = WidthMeasurer.flatWidth(init, fmt);
+        boolean inlineWouldOverflow = ctx.column() + 1 + initWidth > fmt.lineLength();
         int continuationRhsBudget =
                 Math.max(1, fmt.lineLength() - (fmt.continuationIndentSize() + fmt.indentSize()));
-        boolean rhsFitsSingleContinuationLine =
-                WidthMeasurer.flatWidth(init, fmt) <= continuationRhsBudget;
+        boolean rhsFitsSingleContinuationLine = initWidth <= continuationRhsBudget;
         int tailWidth = stringLiteralFormatter.tailWidthAfterEqualsForInitializerBreakHeuristic(init);
         boolean longStringLikeInitializer =
                 stringLiteralFormatter.initializerNeedsForcedBreakBeforeChunking(init);

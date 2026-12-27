@@ -17,14 +17,46 @@ import com.github.javaparser.ast.expr.ObjectCreationExpr;
 import com.github.javaparser.ast.expr.StringLiteralExpr;
 import com.github.javaparser.ast.expr.TextBlockLiteralExpr;
 import com.github.javaparser.ast.stmt.BlockStmt;
+import com.github.javaparser.printer.DefaultPrettyPrinter;
+import com.github.javaparser.printer.DefaultPrettyPrinterVisitor;
+import com.github.javaparser.printer.Printer;
+import com.github.javaparser.printer.configuration.DefaultPrinterConfiguration;
 import io.princeofspace.model.FormatterConfig;
 
 /**
- * Computes single-line widths for expressions without invoking the pretty-printer.
+ * Computes the width a node takes in source, by adding up the widths of its parts instead of printing the
+ * whole node. A part's text comes from JavaParser's stock printer, without its search for sibling comments
+ * where there are none to find.
  */
 final class WidthMeasurer {
     private static final int SINGLE_PARAMETER_COUNT = 1;
     private static final int TERNARY_SEPARATOR_WIDTH = 3; // " ? " / " : "
+
+    /**
+     * Prints the text {@link Node#toString()} prints, comments included: JavaParser's default configuration and
+     * stock visitor. The one difference is that the visitor looks for free-standing comments only where there are
+     * some. To find those in front of a child, the stock visitor copies and sorts the parent's whole child list,
+     * so measuring every element of a list of n elements sorts that list n times. Free-standing comments are the
+     * only comments among a node's children, so without them the search prints nothing. One printer serves every
+     * caller, because {@link DefaultPrettyPrinter#print} builds a fresh visitor per call and changes no option.
+     */
+    private static final Printer WIDTH_PRINTER = new DefaultPrettyPrinter(
+            configuration -> new DefaultPrettyPrinterVisitor(configuration) {
+                @Override
+                protected void printOrphanCommentsBeforeThisChildNode(Node node) {
+                    if (node.getParentNode().map(parent -> !parent.getOrphanComments().isEmpty()).orElse(false)) {
+                        super.printOrphanCommentsBeforeThisChildNode(node);
+                    }
+                }
+
+                @Override
+                protected void printOrphanCommentsEnding(Node node) {
+                    if (!node.getOrphanComments().isEmpty()) {
+                        super.printOrphanCommentsEnding(node);
+                    }
+                }
+            },
+            new DefaultPrinterConfiguration());
 
     private WidthMeasurer() {}
 
@@ -35,8 +67,21 @@ final class WidthMeasurer {
         return sourceWidth(node) + InlineBlockComments.width(node);
     }
 
+    /**
+     * The width {@code node} takes in source: the length of the text {@link Node#toString()} prints for it, plus
+     * the characters that escaping the string literals inside it adds.
+     *
+     * <p>Asking the tree for that text is costly for each child of a wide node, so {@link #WIDTH_PRINTER}
+     * prints it. A node carrying the line-separator key goes to the tree, because {@code toString()} prints it
+     * with that line separator.
+     *
+     * <p>The two agree only while no other printer is installed on the node's compilation unit, because
+     * {@code toString()} would print with that one instead; {@code InternalArchitectureTest} keeps this formatter
+     * from installing one.
+     */
     static int sourceWidth(Node node) {
-        return node.toString().length() + StringLiteralFormatter.sourceEscapeExpansion(node);
+        String text = node.containsData(Node.LINE_SEPARATOR_KEY) ? node.toString() : WIDTH_PRINTER.print(node);
+        return text.length() + StringLiteralFormatter.sourceEscapeExpansion(node);
     }
 
     /** Flat width of a comma-separated argument list for method-call wrap decisions (block lambdas: header only). */
@@ -107,7 +152,7 @@ final class WidthMeasurer {
             return sourceWidth(stringLiteralExpr);
         }
         if (expression instanceof TextBlockLiteralExpr textBlockLiteralExpr) {
-            return textBlockLiteralExpr.toString().length();
+            return sourceWidth(textBlockLiteralExpr);
         }
         if (expression instanceof EnclosedExpr enclosedExpr) {
             return 2 + expressionWidth(enclosedExpr.getInner(), fmt);

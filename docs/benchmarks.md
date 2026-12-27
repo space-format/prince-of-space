@@ -50,5 +50,6 @@ checkout; use a disposable clone or set `PRINCE_BENCH_SKIP_PRETTIER=true`.
 ## Future work
 
 - Add a JMH subproject for steady-state throughput (lines/sec) and allocation profiles.
-- Revisit `est()` / subtree string width estimates in `PrincePrettyPrinterVisitor` if profiling shows
-  hot allocation from `toString()` on deep trees.
+- Width measurement prints each node's text with JavaParser's stock printer, without its sibling-comment sort
+  where there is no free-standing comment to find (`WidthMeasurer.sourceWidth`). Lists that hold a
+  free-standing comment still sort once per element and are what is left to profile.
