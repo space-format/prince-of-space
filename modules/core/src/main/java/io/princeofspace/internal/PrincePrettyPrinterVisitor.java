@@ -240,6 +240,11 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         printOrphanCommentsBeforeThisChildNode(node);
         printComment(node.getComment(), arg);
         node.removeComment();
+        if (trailing.isEmpty()) {
+            // Without a trailing suffix every branch below yields an empty list, so the
+            // statement-wide token-range scan in hasCommentInside cannot change the result.
+            return List.of();
+        }
         if (!CommentUtils.printsSemicolonSuffixBeforeStatement(node, trailing)) {
             return trailing;
         }

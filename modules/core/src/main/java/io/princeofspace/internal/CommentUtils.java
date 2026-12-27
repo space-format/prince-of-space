@@ -376,7 +376,10 @@ final class CommentUtils {
         if (!(owner instanceof NodeWithArguments<?> call) || argument.getBegin().isEmpty()) {
             return List.of();
         }
-        if (owner.getOrphanComments().isEmpty() && !hasAnyLineOrBlockComment(argument)) {
+        // With no source comment near the delimiter there is none to take, so the argument's
+        // subtree walk and the argument-list scan are skipped.
+        if (!boundaryMayContainComments(argument)
+                || (owner.getOrphanComments().isEmpty() && !hasAnyLineOrBlockComment(argument))) {
             return List.of();
         }
         Position start = argumentOpening(owner, call).orElse(null);
@@ -388,6 +391,21 @@ final class CommentUtils {
             start = candidate.getEnd().orElse(null);
         }
         return List.of();
+    }
+
+    /**
+     * True unless the source proves that no comment starts between the code token before the
+     * argument's delimiter and the argument. That lower bound is the previous argument's end
+     * after a comma and precedes the '(' for the first argument.
+     */
+    private static boolean boundaryMayContainComments(Node argument) {
+        Optional<Position> lower = argument.getTokenRange()
+                .flatMap(range -> previousCodeToken(range.getBegin()))
+                .flatMap(CommentUtils::previousCodeToken)
+                .flatMap(JavaToken::getRange)
+                .map(range -> range.end);
+        return lower.isEmpty()
+                || scopedGapMayContainComments(lower.orElseThrow(), argument.getBegin().orElseThrow());
     }
 
     /** Removes initializer-prefix mirrors before a declaration type or name can print them. */
@@ -1207,6 +1225,9 @@ final class CommentUtils {
                 && c.get().getRange().get().begin.line <= nodeBegin) {
             return true;
         }
+        if (!beforeNodeFirstLineMayContainComments(node, nodeBegin)) {
+            return false;
+        }
         for (Comment nested : node.getAllContainedComments()) {
             if ((nested instanceof LineComment || nested instanceof BlockComment)
                     && nested.getRange().isPresent()
@@ -1328,13 +1349,18 @@ final class CommentUtils {
 
     /** Returns true when node or descendants contain a line/block comment. */
     static boolean hasAnyLineOrBlockComment(Node node) {
-        if (node.getComment().isPresent()
-                && (node.getComment().get() instanceof LineComment
-                        || node.getComment().get() instanceof BlockComment)) {
+        // Not getAllContainedComments: it copies every comment once per ancestor before the
+        // first one can be looked at.
+        if (node.getComment().isPresent() && isLineOrBlock(node.getComment().get())) {
             return true;
         }
-        for (Comment c : node.getAllContainedComments()) {
-            if (c instanceof LineComment || c instanceof BlockComment) {
+        for (Comment orphan : node.getOrphanComments()) {
+            if (isLineOrBlock(orphan)) {
+                return true;
+            }
+        }
+        for (Node child : node.getChildNodes()) {
+            if (hasAnyLineOrBlockComment(child)) {
                 return true;
             }
         }
@@ -1644,19 +1670,48 @@ final class CommentUtils {
         return Optional.empty();
     }
 
-    /** Returns true when any part of a call chain contains line/block comments. */
-    static boolean chainHasLineOrBlockComments(Expression base, List<MethodCallExpr> calls) {
-        if (hasAnyLineOrBlockComment(base)) {
-            return true;
-        }
+    /**
+     * Returns true when any part of a call chain contains line/block comments. {@code calls} is
+     * the chain innermost first, as chainInOrder builds it, and is never empty.
+     */
+    static boolean chainHasLineOrBlockComments(List<MethodCallExpr> calls) {
         for (MethodCallExpr mc : calls) {
             if (hasReceiverDotComments(mc) || mc.containsData(CHAIN_DOT_SUFFIX)
-                    || mc.getName().containsData(SELECTOR_PREFIX) || mc.getName().containsData(SELECTOR_SUFFIX)
-                    || hasAnyLineOrBlockComment(mc) || hasAnyLineOrBlockComment(mc.getName())) {
+                    || mc.getName().containsData(SELECTOR_PREFIX) || mc.getName().containsData(SELECTOR_SUFFIX)) {
                 return true;
             }
         }
-        return false;
+        MethodCallExpr outermost = calls.get(calls.size() - 1);
+        CompilationUnit unit = outermost.findCompilationUnit().orElse(null);
+        if (unit != null && unit.containsData(SOURCE_COMMENT_STARTS)
+                && unit.getData(SOURCE_COMMENT_STARTS).isEmpty()) {
+            // The unit index holds every source comment position, so an empty index proves
+            // that nothing can be attached anywhere in the chain, wherever normalization
+            // moved it. Node.findData only checks the node itself, so go via the unit.
+            return false;
+        }
+        // The outermost call's subtree contains the base, every inner call and every selector
+        // name, so one ownership search replaces re-walking each link's ever-growing prefix.
+        // A source-position window is not sound: a comment before an enclosing '(' can be
+        // attached inside the chain while sitting outside the chain's token span.
+        return hasAnyLineOrBlockComment(outermost);
+    }
+
+    /**
+     * True when a comment may sit between the code token before the node and the end of the
+     * node's first line. For a statement that follows another statement, which is all the
+     * blank-line loops pass, a contained comment starting on or before that line lies there.
+     */
+    private static boolean beforeNodeFirstLineMayContainComments(Node node, int nodeBeginLine) {
+        JavaToken first = node.getTokenRange().map(range -> range.getBegin()).orElse(null);
+        if (first == null) {
+            return true;
+        }
+        Position lower = previousCodeToken(first).flatMap(JavaToken::getRange).map(range -> range.end).orElse(null);
+        if (lower == null) {
+            return true;
+        }
+        return scopedGapMayContainComments(lower, new Position(nodeBeginLine + 1, 1));
     }
 
     /** Returns true when any argument is a lambda with a block body. */
