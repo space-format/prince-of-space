@@ -45,7 +45,7 @@ Alternative shorter:
 You can post this as a reply to your own thread so the thread has context:
 
 > Source and docs: https://github.com/space-format/prince-of-space
-> Maven coordinates (0.1.0): `io.github.agustafson:core:0.1.0` (also `spotless`, `prince-of-space-bundled`; `core` and `spotless` are `prince-of-space-core` and `prince-of-space-spotless` from 0.1.1). Versions through 1.5.0 use `io.github.agustafson`; 2.0.0 through 2.4.1 use `io.github.agustafson.princeofspace`; 2.4.2 and later use `io.github.space-format.prince-of-space`.
+> Maven coordinates (0.1.0): `io.github.agustafson:prince-of-space-bundled:0.1.0` (also `core` and `spotless`, named `prince-of-space-core` and `prince-of-space-spotless` from 0.1.1). Versions through 1.5.0 use `io.github.agustafson`; 2.0.0 through 2.4.1 use `io.github.agustafson.princeofspace`; 2.4.2 and later use `io.github.space-format.prince-of-space`.
 > Philosophy: strong defaults, minimal configuration (vs hundreds of IDE knobs). Happy to answer questions or take feedback.
 
 ---
@@ -63,7 +63,7 @@ Hi all,
 
 I’ve published **Prince of Space**, a Java source formatter we’ve been building with a **small, explicit configuration surface** (eight options: indentation, line length / wrapping style, trailing commas, etc.) instead of reproducing every IDE toggle. The goal is closer to **Prettier / ktlint**: strong defaults, idempotent output, and `format(format(x)) == format(x)`.
 
-**Maven Central:** `0.1.0` → `io.github.agustafson` (e.g. `io.github.agustafson:core:0.1.0`, named `prince-of-space-core` from 0.1.1). Versions through 1.5.0 use `io.github.agustafson`; 2.0.0 through 2.4.1 use `io.github.agustafson.princeofspace`; 2.4.2 and later use `io.github.space-format.prince-of-space`. There are also **`prince-of-space-spotless`** (custom Spotless step, named `spotless` in 0.1.0) and **`prince-of-space-bundled`** (fat jar with relocated deps).
+**Maven Central:** `0.1.0` → `io.github.agustafson` (e.g. `io.github.agustafson:prince-of-space-bundled:0.1.0`, a fat jar with relocated deps). Versions through 1.5.0 use `io.github.agustafson`; 2.0.0 through 2.4.1 use `io.github.agustafson.princeofspace`; 2.4.2 and later use `io.github.space-format.prince-of-space`. There are also **`prince-of-space-core`** (normal library) and **`prince-of-space-spotless`** (custom Spotless step), named `core` and `spotless` in 0.1.0.
 
 **Integrations:** library API, **Spotless** (`PrinceOfSpaceStep`), **IntelliJ** plugin, **CLI** shadow jar, **VS Code** extension (via CLI).
 
