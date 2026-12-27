@@ -20,7 +20,7 @@ Optional extras if you still have room: `code-style`, `ast`, `open-source`, `apa
 
 **Prince of Space 0.1.0** is the first public release on Maven Central under `io.github.agustafson`. Releases through 1.5.0 remain under that group; releases 2.0.0 through 2.4.1 use **`io.github.agustafson.princeofspace`**; **2.4.2 and later** use **`io.github.space-format.prince-of-space`**.
 
-**Artifacts:** `prince-of-space-core`, `prince-of-space-spotless`, `prince-of-space-bundled` — see [README](https://github.com/space-format/prince-of-space#artifacts-maven-central) for coordinates.
+**Artifacts:** `core`, `spotless`, `prince-of-space-bundled` (from 0.1.1, the first two are `prince-of-space-core` and `prince-of-space-spotless`) — see [README](https://github.com/space-format/prince-of-space#artifacts-maven-central) for coordinates.
 
 **Highlights:** opinionated Java formatter (Prettier/ktlint-style), eight config knobs, idempotent output, Java 8–25+ sources, Spotless `FormatterStep`, IntelliJ plugin, CLI, VS Code extension.
 
@@ -45,7 +45,7 @@ Alternative shorter:
 You can post this as a reply to your own thread so the thread has context:
 
 > Source and docs: https://github.com/space-format/prince-of-space
-> Maven coordinates (0.1.0): `io.github.agustafson:prince-of-space-core:0.1.0` (also `prince-of-space-spotless`, `prince-of-space-bundled`). Versions through 1.5.0 use `io.github.agustafson`; 2.0.0 through 2.4.1 use `io.github.agustafson.princeofspace`; 2.4.2 and later use `io.github.space-format.prince-of-space`.
+> Maven coordinates (0.1.0): `io.github.agustafson:core:0.1.0` (also `spotless`, `prince-of-space-bundled`; `core` and `spotless` are `prince-of-space-core` and `prince-of-space-spotless` from 0.1.1). Versions through 1.5.0 use `io.github.agustafson`; 2.0.0 through 2.4.1 use `io.github.agustafson.princeofspace`; 2.4.2 and later use `io.github.space-format.prince-of-space`.
 > Philosophy: strong defaults, minimal configuration (vs hundreds of IDE knobs). Happy to answer questions or take feedback.
 
 ---
@@ -63,7 +63,7 @@ Hi all,
 
 I’ve published **Prince of Space**, a Java source formatter we’ve been building with a **small, explicit configuration surface** (eight options: indentation, line length / wrapping style, trailing commas, etc.) instead of reproducing every IDE toggle. The goal is closer to **Prettier / ktlint**: strong defaults, idempotent output, and `format(format(x)) == format(x)`.
 
-**Maven Central:** `0.1.0` → `io.github.agustafson` (e.g. `io.github.agustafson:prince-of-space-core:0.1.0`). Versions through 1.5.0 use `io.github.agustafson`; 2.0.0 through 2.4.1 use `io.github.agustafson.princeofspace`; 2.4.2 and later use `io.github.space-format.prince-of-space`. There are also **`prince-of-space-spotless`** (custom Spotless step) and **`prince-of-space-bundled`** (fat jar with relocated deps).
+**Maven Central:** `0.1.0` → `io.github.agustafson` (e.g. `io.github.agustafson:core:0.1.0`, named `prince-of-space-core` from 0.1.1). Versions through 1.5.0 use `io.github.agustafson`; 2.0.0 through 2.4.1 use `io.github.agustafson.princeofspace`; 2.4.2 and later use `io.github.space-format.prince-of-space`. There are also **`prince-of-space-spotless`** (custom Spotless step, named `spotless` in 0.1.0) and **`prince-of-space-bundled`** (fat jar with relocated deps).
 
 **Integrations:** library API, **Spotless** (`PrinceOfSpaceStep`), **IntelliJ** plugin, **CLI** shadow jar, **VS Code** extension (via CLI).
 
