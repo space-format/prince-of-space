@@ -11,39 +11,15 @@ import org.xml.sax.SAXException
 
 object StagedPublicationGuard {
     private val releaseVersionPattern = Regex("[0-9]+\\.[0-9]+\\.[0-9]+")
-    private val relocationSidecarPattern = Regex(".+\\.pom(?:\\.asc|\\.(?:md5|sha1|sha256|sha512))?")
 
-    fun verifyNormal(stagingDir: File, expectedVersion: String): List<String> {
+    fun verify(stagingDir: File, expectedVersion: String): List<String> {
         requireStableVersion(expectedVersion)
         val poms = readPoms(stagingDir)
         val coordinates = verifyCoordinates(poms, PublishedCoordinates.GROUP, expectedVersion)
-        if (coordinates.any { relocationOf(it.pom) != null }) {
-            fail("Normal release POMs must not contain relocation metadata")
+        if (coordinates.any { hasRelocation(it.pom) }) {
+            fail("Release POMs must not contain relocation metadata")
         }
         return coordinates.map { it.coordinate.toString() }.sorted()
-    }
-
-    fun verifyRelocation(stagingDir: File, expectedVersion: String): List<String> {
-        requireStableVersion(expectedVersion)
-        val files = filesIn(stagingDir)
-        val unexpected = files.filterNot { relocationSidecarPattern.matches(it.name) }
-        if (unexpected.isNotEmpty()) {
-            fail("Relocation staging may contain only POMs and POM sidecars, found ${formatFiles(unexpected)}")
-        }
-
-        val coordinates = verifyCoordinates(readPoms(stagingDir), PublishedCoordinates.LEGACY_GROUP, expectedVersion)
-        for (staged in coordinates) {
-            if (packagingOf(staged.pom) != "pom") {
-                fail("${staged.coordinate} is not a POM-only publication")
-            }
-            val relocation = relocationOf(staged.pom)
-                ?: fail("${staged.coordinate} is missing distributionManagement/relocation")
-            val expected = Coordinate(PublishedCoordinates.GROUP, staged.coordinate.artifact, expectedVersion)
-            if (relocation != expected) {
-                fail("${staged.coordinate} relocates to $relocation instead of $expected")
-            }
-        }
-        return coordinates.map { "${it.coordinate} -> ${PublishedCoordinates.GROUP}:${it.coordinate.artifact}:$expectedVersion" }.sorted()
     }
 
     private data class Coordinate(val group: String, val artifact: String, val version: String) {
@@ -124,22 +100,10 @@ object StagedPublicationGuard {
         return value
     }
 
-    private fun packagingOf(document: Document): String? =
-        childElements(document.documentElement, "packaging").singleOrNull()?.textContent?.trim()
-
-    private fun relocationOf(document: Document): Coordinate? {
+    private fun hasRelocation(document: Document): Boolean {
         val managementElements = childElements(document.documentElement, "distributionManagement")
-        if (managementElements.isEmpty()) return null
-        if (managementElements.size != 1) fail("POM has multiple top-level distributionManagement elements")
-        val relocations = childElements(managementElements.single(), "relocation")
-        if (relocations.isEmpty()) return null
-        if (relocations.size != 1) fail("POM has multiple distributionManagement/relocation elements")
-        val relocation = relocations.single()
-        return Coordinate(
-            directText(relocation, "groupId"),
-            directText(relocation, "artifactId"),
-            directText(relocation, "version"),
-        )
+        if (managementElements.size > 1) fail("POM has multiple top-level distributionManagement elements")
+        return managementElements.any { childElements(it, "relocation").isNotEmpty() }
     }
 
     private fun childElements(parent: Element, name: String): List<Element> {
@@ -161,8 +125,6 @@ object StagedPublicationGuard {
             fail("Expected a stable numeric release version, found $version")
         }
     }
-
-    private fun formatFiles(files: List<File>): List<String> = files.map(File::getPath).sorted()
 
     private fun fail(message: String): Nothing =
         throw IllegalStateException("Staged publication verification failed: $message")
