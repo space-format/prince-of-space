@@ -1422,6 +1422,85 @@ class CommentPreservationTest {
                 """);
     }
 
+    // Intent: canonical Rule 10, a line comment written after a pattern stays above that pattern, whatever block
+    // comments the pattern holds, and the list it is in prints one pattern per line.
+    @ParameterizedTest
+    @EnumSource(WrapStyle.class)
+    void lineCommentAfterAPatternHoldingABlockComment_staysAboveThatPattern(WrapStyle style) {
+        assertPatternLayout(style, true, """
+                class T {
+                    boolean f(Object o) {
+                        return o instanceof Row(Point(var x, /* north */ var y), // start
+                            var label);
+                    }
+                }
+                """, """
+                class T {
+                    boolean f(Object o) {
+                        return o instanceof Row(
+                                // start
+                                Point(var x, /* north */
+                                var y),
+                                var label
+                        );
+                    }
+                }
+                """);
+    }
+
+    // Intent: as above, for a block comment in the type of a nested component.
+    @ParameterizedTest
+    @EnumSource(WrapStyle.class)
+    void lineCommentAfterAPatternHoldingABlockCommentInAType_staysAboveThatPattern(WrapStyle style) {
+        assertPatternLayout(style, true, """
+                class T {
+                    boolean f(Object o) {
+                        return o instanceof Row(Point(int /* metres */ x, var y), // start
+                            var label);
+                    }
+                }
+                """, """
+                class T {
+                    boolean f(Object o) {
+                        return o instanceof Row(
+                                // start
+                                Point(int /* metres */ x, var y),
+                                var label
+                        );
+                    }
+                }
+                """);
+    }
+
+    // Intent: as above, for a case pattern.
+    @ParameterizedTest
+    @EnumSource(WrapStyle.class)
+    void lineCommentAfterACasePatternHoldingABlockComment_staysAboveThatPattern(WrapStyle style) {
+        assertPatternLayout(style, true, """
+                class T {
+                    String f(Object o) {
+                        return switch (o) {
+                            case Point(var x, /* north */ var y) // origin
+                                -> "point";
+                            default -> "other";
+                        };
+                    }
+                }
+                """, """
+                class T {
+                    String f(Object o) {
+                        return switch (o) {
+                            case
+                                    // origin
+                                    Point(var x, /* north */
+                                    var y) -> "point";
+                            default -> "other";
+                        };
+                    }
+                }
+                """);
+    }
+
     // Intent: canonical Rule 10, each comment prints once.
     @ParameterizedTest
     @EnumSource(WrapStyle.class)

@@ -271,19 +271,20 @@ final class CommentUtils {
     }
 
     /**
-     * Comments go above their pattern. One that would cross a comment printed inside the pattern stays
-     * before the next part of the pattern, or with the last pattern of its nested list.
+     * Comments go above their pattern. One written inside the pattern that would cross a comment printed
+     * there stays before the next part of the pattern.
      */
     private static void attachPatternComments(Expression pattern, List<Comment> comments, Set<Position> moving,
             NavigableSet<Position> starts) {
         if (comments.isEmpty()) {
             return;
         }
-        Optional<Position> firstInside = starts.subSet(firstToken(pattern), pattern.getEnd().orElseThrow()).stream()
+        Position end = pattern.getEnd().orElseThrow();
+        Optional<Position> firstInside = starts.subSet(firstToken(pattern), end).stream()
                 .filter(start -> !moving.contains(start)).findFirst();
         List<Comment> above = new ArrayList<>();
         for (Comment comment : comments) {
-            if (firstInside.filter(startOf(comment)::isAfter).isPresent()) {
+            if (startOf(comment).isBefore(end) && firstInside.filter(startOf(comment)::isAfter).isPresent()) {
                 attachInSourceOrder(nextPatternPart(pattern, startOf(comment)), List.of(comment));
             } else {
                 above.add(comment);
@@ -297,8 +298,7 @@ final class CommentUtils {
         return pattern.findAll(Node.class, node -> (node instanceof Type || node instanceof SimpleName
                         || node instanceof ComponentPatternExpr) && node.getBegin().orElseThrow().isAfter(start)).stream()
                 .reduce((first, node) -> node.getBegin().orElseThrow().isAfter(first.getBegin().orElseThrow()) ? first : node)
-                .orElseGet(() -> pattern.toRecordPatternExpr().flatMap(nested -> nested.getPatternList().getLast())
-                        .map(Node.class::cast).orElse(pattern));
+                .orElse(pattern);
     }
 
     /** JavaParser leaves modifiers and annotations out of a pattern's range. */
