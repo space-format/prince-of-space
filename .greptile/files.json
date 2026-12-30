@@ -1,0 +1,28 @@
+{
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "description": "Agent instructions, build commands and key rules"
+    },
+    {
+      "path": "docs/contributing.md",
+      "description": "Commit conventions, build requirements and PR checks"
+    },
+    {
+      "path": "docs/architecture.md",
+      "description": "Package layout, coding conventions, module structure and config options"
+    },
+    {
+      "path": "docs/canonical-formatting-rules.md",
+      "description": "Normative formatter behavior rules (Rule 1-10)"
+    },
+    {
+      "path": "docs/formatting-rules.md",
+      "description": "User-facing explainer and examples for config knobs and formatting behavior"
+    },
+    {
+      "path": "docs/technical-decision-register.md",
+      "description": "Canonical log of technical and product decisions and rationale"
+    }
+  ]
+}
