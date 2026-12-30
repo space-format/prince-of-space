@@ -60,11 +60,11 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.NavigableSet;
+import java.util.NavigableMap;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeSet;
+import java.util.TreeMap;
 import java.util.function.Predicate;
 
 /** Static comment-oriented AST helpers used by visitor delegates. */
@@ -73,7 +73,7 @@ final class CommentUtils {
     private static final int SINGLE_ARGUMENT_COUNT = 1;
     private static final char BACKSLASH = '\\';
     private static final HexFormat COMMENT_HEX = HexFormat.of().withUpperCase();
-    private static final DataKey<NavigableSet<Position>> SOURCE_COMMENT_STARTS = new DataKey<>() {};
+    private static final DataKey<NavigableMap<Position, Comment>> SOURCE_COMMENT_STARTS = new DataKey<>() {};
     private static final DataKey<List<Comment>> SEMICOLON_SUFFIX = new DataKey<>() {};
     private static final DataKey<List<Comment>> STATEMENT_ENDING = new DataKey<>() {};
     private static final DataKey<List<Comment>> SHARED_HOST_COMMENTS = new DataKey<>() {};
@@ -135,7 +135,11 @@ final class CommentUtils {
 
     private CommentUtils() {}
 
-    /** Indexes parsed source positions once; normalisation never creates new comment positions. */
+    /**
+     * Indexes parsed comments by source position once; normalisation moves comments between nodes but
+     * never creates a new comment position. Two comments at one position leave the unit without an
+     * index, so that lookups scan the tree instead of losing one of them.
+     */
     static void indexSourceCommentStarts(CompilationUnit unit) {
         unit.removeData(SOURCE_COMMENT_STARTS);
         if (unit.getRange().isEmpty() || unit.getTokenRange().isEmpty()) {
@@ -143,14 +147,13 @@ final class CommentUtils {
         }
         List<Comment> comments = new ArrayList<>(unit.getAllContainedComments());
         unit.getComment().ifPresent(comments::add);
-        NavigableSet<Position> starts = new TreeSet<>();
+        NavigableMap<Position, Comment> starts = new TreeMap<>();
         for (Comment comment : comments) {
-            if (comment.getBegin().isEmpty()) {
+            if (comment.getBegin().isEmpty() || starts.put(comment.getBegin().orElseThrow(), comment) != null) {
                 return;
             }
-            starts.add(comment.getBegin().orElseThrow());
         }
-        unit.setData(SOURCE_COMMENT_STARTS, Collections.unmodifiableNavigableSet(starts));
+        unit.setData(SOURCE_COMMENT_STARTS, Collections.unmodifiableNavigableMap(starts));
     }
 
     /** Retains source comments that JavaParser did not attach after comparing equal-content orphans. */
@@ -158,13 +161,18 @@ final class CommentUtils {
         var attached = Collections.newSetFromMap(new IdentityHashMap<Comment, Boolean>());
         attached.addAll(unit.getAllContainedComments());
         unit.getComment().ifPresent(attached::add);
+        // Attaching orphans adds only Comment children, which are never candidates, so one walk serves every comment.
+        List<Node> candidates = null;
         for (Comment comment : sourceComments) {
             if (attached.contains(comment) || comment.getRange().isEmpty()) {
                 continue;
             }
+            if (candidates == null) {
+                candidates = unit.findAll(Node.class, candidate -> !(candidate instanceof Comment));
+            }
             Node owner = unit;
-            for (Node candidate : unit.findAll(Node.class)) {
-                if (!(candidate instanceof Comment) && candidate.getRange().isPresent()
+            for (Node candidate : candidates) {
+                if (candidate.getRange().isPresent()
                         && candidate.getRange().orElseThrow().contains(comment.getRange().orElseThrow())
                         && owner.getRange().map(range -> range.contains(candidate.getRange().orElseThrow())).orElse(true)) {
                     owner = candidate;
@@ -263,16 +271,30 @@ final class CommentUtils {
                 && (index == 0 || !Character.isHighSurrogate(content.charAt(index - 1)));
     }
 
-    /** Removes every owner of the exact comment instance within a subtree. */
-    @SuppressWarnings({IDENTITY_COMPARISON, PMD_IDENTITY_COMPARISON})
+    /** Detaches the comment from the node that owns it, when that node lies within the subtree. */
     static void removeMirroredCommentOwners(Node root, Comment comment) {
-        for (Node node : root.findAll(Node.class)) {
-            // JavaParser can mirror this exact Comment instance onto the call scope, name, and arguments.
-            if (node.getComment().orElse(null) == comment) {
-                node.removeComment();
+        ownerWithin(root, comment).ifPresent(owner -> {
+            if (comment.isOrphan()) {
+                removeOrphanCommentByIdentity(owner, comment);
+            } else {
+                owner.removeComment();
             }
-            removeOrphanCommentByIdentity(node, comment);
+        });
+    }
+
+    /**
+     * JavaParser attaches a comment to one node, and the formatter detaches it before attaching it
+     * elsewhere, so the comment's own link names its only owner and no tree walk is needed.
+     */
+    @SuppressWarnings({IDENTITY_COMPARISON, PMD_IDENTITY_COMPARISON})
+    private static Optional<Node> ownerWithin(Node root, Comment comment) {
+        Optional<Node> owner = comment.getCommentedNode().or(comment::getParentNode);
+        for (Node node = owner.orElse(null); node != null; node = node.getParentNode().orElse(null)) {
+            if (node == root) {
+                return owner;
+            }
         }
+        return Optional.empty();
     }
 
     /** Detaches captured comments in one walk, including any mirrored owners. */
@@ -523,8 +545,7 @@ final class CommentUtils {
             return List.of();
         }
         var seen = Collections.newSetFromMap(new IdentityHashMap<Comment, Boolean>());
-        List<Comment> comments = new ArrayList<>(root.getAllContainedComments());
-        root.getComment().ifPresent(comments::add);
+        List<Comment> comments = gapCandidates(root, start, end);
         comments.removeIf(comment -> !seen.add(comment) || !include.test(comment)
                 || comment.getBegin().isEmpty() || comment.getEnd().isEmpty()
                 || !comment.getBegin().orElseThrow().isAfter(start)
@@ -533,6 +554,20 @@ final class CommentUtils {
         for (Comment comment : comments) {
             removeMirroredCommentOwners(root, comment);
         }
+        return comments;
+    }
+
+    /** Comments owned inside {@code root}; a source index narrows them to those that begin in the gap. */
+    private static List<Comment> gapCandidates(Node root, Position start, Position end) {
+        CompilationUnit unit = root.findCompilationUnit().orElse(null);
+        if (unit == null || !unit.containsData(SOURCE_COMMENT_STARTS)) {
+            List<Comment> comments = new ArrayList<>(root.getAllContainedComments());
+            root.getComment().ifPresent(comments::add);
+            return comments;
+        }
+        List<Comment> comments =
+                new ArrayList<>(unit.getData(SOURCE_COMMENT_STARTS).subMap(start, false, end, false).values());
+        comments.removeIf(comment -> ownerWithin(root, comment).isEmpty());
         return comments;
     }
 
@@ -559,7 +594,7 @@ final class CommentUtils {
             return true;
         }
         // Detached and reparented comments retain their source positions, so this is a superset.
-        Position next = unit.getData(SOURCE_COMMENT_STARTS).higher(start);
+        Position next = unit.getData(SOURCE_COMMENT_STARTS).higherKey(start);
         return next != null && next.isBefore(end);
     }
 
@@ -1126,7 +1161,7 @@ final class CommentUtils {
     }
 
     private static void captureCaseLabelSuffixes(Node root) {
-        if (root.findData(SOURCE_COMMENT_STARTS).map(Set::isEmpty).orElse(false)) {
+        if (root.findData(SOURCE_COMMENT_STARTS).map(Map::isEmpty).orElse(false)) {
             return;
         }
         Map<Position, Comment> byPosition = null;

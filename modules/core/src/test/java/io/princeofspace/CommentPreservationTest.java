@@ -427,6 +427,44 @@ class CommentPreservationTest {
         assertThat(formatter.format(out)).isEqualTo(out);
     }
 
+    /**
+     * Issue #185: comment-heavy files look comments up by source position. A lookup that missed a
+     * comment, or took it from a node that no longer owned it, shows up here as a lost or doubled
+     * comment.
+     */
+    @Test
+    void manyCallsWithCommentsInEveryArgumentGap_formatWithEveryCommentUnchanged() {
+        String inputCalls = """
+                    foo(a, /* a# */ b);
+                    foo(/* b# */ a, b /* c# */);
+                    foo(a /* d# */, b);
+                    foo(a, // e#
+                        b);
+                    foo(/* f# */);
+                """;
+        String expectedCalls = """
+                        foo(a, /* a# */ b);
+                        foo(/* b# */ a, b /* c# */);
+                        foo(a /* d# */, b);
+                        foo(a, // e#
+                                b);
+                        foo(/* f# */);
+                """;
+        StringBuilder input = new StringBuilder("class A {\n  void m() {\n");
+        StringBuilder expected = new StringBuilder("class A {\n    void m() {\n");
+        for (int i = 0; i < 40; i++) {
+            input.append(inputCalls.replace("#", Integer.toString(i)));
+            expected.append(expectedCalls.replace("#", Integer.toString(i)));
+        }
+        input.append("  }\n}\n");
+        expected.append("    }\n}\n");
+
+        String out = DEFAULT.format(input.toString());
+
+        assertThat(out).isEqualTo(expected.toString());
+        assertThat(DEFAULT.format(out)).isEqualTo(out);
+    }
+
     @Test
     void lineComment_beforeStatement_preserved() {
         String input =

@@ -12,6 +12,7 @@ import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 import com.github.javaparser.ast.comments.BlockComment;
 import com.github.javaparser.ast.comments.Comment;
 import com.github.javaparser.ast.comments.LineComment;
+import com.github.javaparser.ast.expr.ArrayInitializerExpr;
 import com.github.javaparser.ast.expr.BinaryExpr;
 import com.github.javaparser.ast.expr.Expression;
 import com.github.javaparser.ast.expr.LambdaExpr;
@@ -20,6 +21,7 @@ import com.github.javaparser.ast.expr.NameExpr;
 import com.github.javaparser.ast.stmt.BlockStmt;
 import com.github.javaparser.ast.stmt.ExpressionStmt;
 import com.github.javaparser.ast.stmt.Statement;
+import io.princeofspace.ChildReadCountingArray;
 import io.princeofspace.model.FormatterConfig;
 import io.princeofspace.testing.CountingBinaryExpr;
 import io.princeofspace.testing.CountingBlockStmt;
@@ -622,6 +624,68 @@ class CommentUtilsTest {
         }
     }
 
+    /** Issue #185: normalisation moves comments, so a gap lookup must follow a comment to its new owner. */
+    @Test
+    void sourceCommentIndexFollowsACommentMovedToAnotherCall() {
+        var unit = StaticJavaParser.parse("class T { void f() { first(a /* moved */); second(b); } }");
+        MethodCallExpr first = call(unit, "first");
+        MethodCallExpr second = call(unit, "second");
+        Comment comment = unit.getAllContainedComments().get(0);
+        CommentUtils.indexSourceCommentStarts(unit);
+
+        CommentUtils.removeMirroredCommentOwners(unit, comment);
+        second.addOrphanComment(comment);
+
+        assertThat(CommentUtils.takeEndingArgumentComments(first)).isEmpty();
+        assertThat(unit.getAllContainedComments()).containsExactly(comment);
+
+        CommentUtils.removeMirroredCommentOwners(second, comment);
+        first.getArgument(0).setComment(comment);
+
+        assertThat(CommentUtils.takeEndingArgumentComments(first)).singleElement().isSameAs(comment);
+        assertThat(unit.getAllContainedComments()).isEmpty();
+        assertThat(CommentUtils.takeEndingArgumentComments(first)).isEmpty();
+    }
+
+    /** Issue #185: the index holds one comment per position, and must not lose a second one. */
+    @Test
+    void sourceCommentIndexKeepsTwoCommentsAtOnePosition() {
+        var unit = StaticJavaParser.parse("class T { void f() { first(a /* one */ /* two */); } }");
+        List<Comment> comments = unit.getAllContainedComments();
+        assertThat(comments).hasSize(2);
+        comments.get(1).setRange(comments.get(0).getRange().orElseThrow());
+        CommentUtils.indexSourceCommentStarts(unit);
+
+        assertThat(CommentUtils.takeEndingArgumentComments(call(unit, "first")))
+                .containsExactlyInAnyOrderElementsOf(comments);
+    }
+
+    /** Issue #185: each commented argument used to add two walks of the whole file. */
+    @Test
+    void normaliseCallCommentOwners_walksTheTreeNoMoreOftenForMoreCommentedCalls() {
+        assertThat(childReadsWhileNormalising(100)).isEqualTo(childReadsWhileNormalising(10));
+    }
+
+    /** Reads of the child list that encloses every call; each walk of the whole tree makes at least one. */
+    private static int childReadsWhileNormalising(int commentedCalls) {
+        var source = new StringBuilder("class T { Object[] rows = {");
+        for (int i = 0; i < commentedCalls; i++) {
+            source.append("foo(a, /* c").append(i).append(" */ b),\n");
+        }
+        CompilationUnit unit = StaticJavaParser.parse(source.append("}; }").toString());
+        ArrayInitializerExpr parsed = unit.findFirst(ArrayInitializerExpr.class).orElseThrow();
+        var rows = new ChildReadCountingArray(parsed.getValues());
+        assertThat(parsed.replace(rows)).isTrue();
+        CommentUtils.indexSourceCommentStarts(unit);
+        int before = rows.reads();
+
+        CommentUtils.normaliseCallCommentOwners(unit);
+
+        int reads = rows.reads() - before;
+        assertThat(unit.getAllContainedComments()).hasSize(commentedCalls);
+        return reads;
+    }
+
     @Test
     void sourceCommentIndexHandlesCommentFreeUnits() {
         var unit = StaticJavaParser.parse("class T { void f() { call(1, 2, 3); } }");
@@ -702,6 +766,10 @@ class CommentUtilsTest {
         assertThat(comments).hasSize(2);
         assertThat(comments).extracting(Comment::getContent).containsExactly("dup", "unique");
         assertThat(type.getOrphanComments()).isEmpty();
+    }
+
+    private static MethodCallExpr call(CompilationUnit unit, String method) {
+        return unit.findFirst(MethodCallExpr.class, call -> call.getNameAsString().equals(method)).orElseThrow();
     }
 
     private static NameExpr expr(String name, int beginLine, int beginColumn, int endLine, int endColumn) {
