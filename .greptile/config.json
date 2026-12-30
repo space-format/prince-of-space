@@ -10,7 +10,8 @@
   ],
   "statusCheck": true,
   "autoApprove": {
-    "enabled": false
+    "enabled": true,
+    "riskCeiling": "low"
   },
   "sequenceDiagramSection": {
     "included": false
