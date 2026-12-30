@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Regression coverage for the four printer hot paths optimized for issue #188:
  * {@code prepareSemicolonSuffix}, {@code takeExpressionBoundaryComments},
- * {@code chainHasLineOrBlockComments} and {@code firstLineInStatementGap}.
+ * {@code chainHasLineOrBlockComments} and {@code firstPrintedAfter}.
  *
  * <p>Exact-output cases pin comment placement and blank lines and check idempotency, so a
  * scan-avoiding shortcut that drops, moves or reorders a comment fails here.
@@ -516,7 +516,7 @@ class PrinterCommentHotPathTest {
                 """);
     }
 
-    // --- firstLineInStatementGap: blank-line decisions ---
+    // --- firstPrintedAfter: blank-line decisions ---
 
     @Test
     void blankLine_beforePlainStatementIsPreserved() {

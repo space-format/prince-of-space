@@ -7,6 +7,7 @@ import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 import com.github.javaparser.ast.body.ConstructorDeclaration;
 import com.github.javaparser.ast.body.EnumConstantDeclaration;
 import com.github.javaparser.ast.body.EnumDeclaration;
+import com.github.javaparser.ast.body.FieldDeclaration;
 import com.github.javaparser.ast.body.MethodDeclaration;
 import com.github.javaparser.ast.body.Parameter;
 import com.github.javaparser.ast.body.ReceiverParameter;
@@ -88,9 +89,17 @@ final class DeclarationFormatter {
         move.sort(
                 Comparator.comparingInt((Comment c) -> c.getRange().orElseThrow().begin.line)
                         .thenComparingInt(c -> c.getRange().orElseThrow().begin.column));
-        for (Comment c : move) {
+        boolean aboveField = isNullOrEmpty(enumEntriesOrNull) && !members.isEmpty()
+                && members.get(0) instanceof FieldDeclaration;
+        for (int i = 0; i < move.size(); i++) {
+            Comment c = move.get(i);
             c.remove();
             ctx.printComment(Optional.of(c), arg);
+            // R9: a comment above a field keeps the source blank line below it.
+            if (aboveField && CommentUtils.hasSourceBlankLineBetween(
+                    c, i + 1 < move.size() ? move.get(i + 1) : members.get(0))) {
+                ctx.println();
+            }
         }
     }
 

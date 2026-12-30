@@ -1221,32 +1221,57 @@ final class CommentUtils {
     }
 
     /**
-     * Returns the first source line in a statement gap using comments that can still print before
-     * the current statement after the previous statement has printed. Comments retained by the
-     * previous statement, including nested suffixes, therefore leave its following blank line intact.
+     * Returns the leading comment of {@code current} that prints first after {@code previous}, or
+     * {@code current} when none does. A comment that {@code previous} has already printed, such as a
+     * suffix beside its semicolon, is no longer attached and does not count.
      */
-    static int firstLineInStatementGap(BlockStmt block, Statement previous, Statement current) {
-        Position previousEnd = previous.getRange().orElseThrow().end;
-        int firstLine = current.getRange().orElseThrow().begin.line;
-        if (!scopedGapMayContainComments(previousEnd, new Position(firstLine, 1))) {
-            // No source comment starts between the previous statement and this statement's
-            // first line, so the walk below could not find an earlier line. It would copy every
-            // comment in the statement's subtree at each nesting level (#188).
-            return firstLine;
+    static Node firstPrintedAfter(Node previous, Node current) {
+        if (previous.getEnd().isEmpty() || current.getBegin().isEmpty()) {
+            return current;
         }
-        List<Comment> printableComments = new ArrayList<>(block.getOrphanComments());
-        current.getComment().ifPresent(printableComments::add);
-        printableComments.addAll(current.getAllContainedComments());
-        for (Comment comment : printableComments) {
-            if (comment.getRange().isEmpty()) {
-                continue;
-            }
-            Position begin = comment.getRange().get().begin;
-            if (begin.isAfter(previousEnd) && begin.line < firstLine) {
-                firstLine = begin.line;
-            }
+        Position start = previous.getEnd().orElseThrow();
+        Position end = current.getBegin().orElseThrow();
+        if (!scopedGapMayContainComments(start, end)) {
+            return current;
         }
-        return firstLine;
+        List<Comment> leading = new ArrayList<>(
+                current.getParentNode().map(Node::getOrphanComments).orElseGet(List::of));
+        current.getComment().ifPresent(leading::add);
+        return leading.stream()
+                .filter(comment -> comment.getBegin()
+                        .filter(begin -> begin.isAfter(start) && begin.isBefore(end)).isPresent())
+                .min(Comparator.comparing(comment -> comment.getBegin().orElseThrow()))
+                .map(Node.class::cast)
+                .orElse(current);
+    }
+
+    /**
+     * Returns whether a source line between two nodes holds only whitespace. The walk reads tokens
+     * because a line that holds only a comment or a stray {@code ;} is not blank.
+     */
+    static boolean hasSourceBlankLineBetween(Node left, Node right) {
+        if (left.getEnd().isEmpty() || right.getBegin().isEmpty()) {
+            return false;
+        }
+        Position end = right.getBegin().orElseThrow();
+        if (end.line <= left.getEnd().orElseThrow().line + 1) {
+            return false;
+        }
+        boolean lineIsBlank = false;
+        var token = left.getTokenRange().flatMap(range -> range.getEnd().getNextToken());
+        while (token.flatMap(JavaToken::getRange).filter(range -> range.begin.isBefore(end)).isPresent()) {
+            JavaToken next = token.orElseThrow();
+            if (next.getCategory().isEndOfLine()) {
+                if (lineIsBlank) {
+                    return true;
+                }
+                lineIsBlank = true;
+            } else if (!next.getCategory().isWhitespace()) {
+                lineIsBlank = false;
+            }
+            token = next.getNextToken();
+        }
+        return false;
     }
 
     /**

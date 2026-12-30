@@ -14,7 +14,8 @@ import static com.github.javaparser.GeneratedJavaParserConstants.TEXT_BLOCK_LITE
  * Post-processes formatted output to enforce blank-line rules outside text blocks:
  *
  * <ol>
- *   <li>No blank line immediately after a line that ends with <code>{</code> (including type bodies).
+ *   <li>No blank line immediately after a line that ends with <code>{</code> (including type bodies),
+ *       except a line that holds only a <code>//</code> comment.
  *   <li>No blank line immediately before a line that starts with <code>}</code>.
  *   <li>No consecutive blank lines (collapse to at most one).
  * </ol>
@@ -158,10 +159,11 @@ final class BlankLineNormalizer {
             }
         }
 
-        // Rule 1: no blank immediately after "{"
+        // Rule 1: no blank immediately after "{", unless it only ends the text of a line comment
         if (lastKeptNonBlank >= 0
                 && trimmedEndsWith(
-                        source, lineStart(lineBounds, lastKeptNonBlank), lineEnd(lineBounds, lastKeptNonBlank), '{')) {
+                        source, lineStart(lineBounds, lastKeptNonBlank), lineEnd(lineBounds, lastKeptNonBlank), '{')
+                && !isLineComment(source, lineStart(lineBounds, lastKeptNonBlank))) {
             return false;
         }
 
@@ -200,6 +202,14 @@ final class BlankLineNormalizer {
             return false;
         }
         return Character.isWhitespace(s.charAt(i + keywordLen));
+    }
+
+    private static boolean isLineComment(String s, int start) {
+        int i = start;
+        while (i < s.length() && Character.isWhitespace(s.charAt(i))) {
+            i++;
+        }
+        return s.startsWith("//", i);
     }
 
     private static boolean trimmedEndsWith(String s, int start, int end, char c) {

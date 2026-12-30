@@ -129,6 +129,7 @@ class StrictConvergenceRegressionsTest {
                         a();
                     }
                     // end if
+
                     b();
 
                     a();
@@ -187,6 +188,7 @@ class StrictConvergenceRegressionsTest {
                             a();
                         }
                         // end if
+
                         b();
 
                         a();
