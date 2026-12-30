@@ -11,6 +11,8 @@ Inline block comments carry placement intent: `null /* serviceName */,` likely e
 
 Comment groups retain their order and each comment appears once, including repeated identical comments. Comments inside a call stay beside their argument. A lone trailing line comment may move above its own statement or declaration; mixed suffix groups stay together after the semicolon. A line comment after a parameter or record component can move, still appearing once: above that item on its own line, or, when the list fits one line, out of the list (for example `private static // why` followed by `Object create(...)`, or `record // why` followed by the record's name). In a record pattern or a list of `case` patterns, a line comment stays above its own pattern and the patterns print one per line.
 
+A line comment beside the end of a multi-line block statement, such as `} catch (IOException e) { log(e); } // ignored` or `} while (retry); // try again`, goes on its own line after the whole statement.
+
 A line comment after a switch label's `:`, such as `case 200: // OK`, stays on the label's line when it fits. A longer comment goes above the label when that preserves the comment order.
 
 Java launcher scripts can start with a `#!` header. The formatter preserves its contents, then emits LF and the

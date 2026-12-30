@@ -39,10 +39,12 @@ import com.github.javaparser.ast.expr.SwitchExpr;
 import com.github.javaparser.ast.modules.ModuleDeclaration;
 import com.github.javaparser.ast.nodeTypes.NodeWithAnnotations;
 import com.github.javaparser.ast.nodeTypes.NodeWithArguments;
+import com.github.javaparser.ast.nodeTypes.NodeWithStatements;
 import com.github.javaparser.ast.stmt.BlockStmt;
 import com.github.javaparser.ast.stmt.ExplicitConstructorInvocationStmt;
 import com.github.javaparser.ast.stmt.ExpressionStmt;
 import com.github.javaparser.ast.stmt.IfStmt;
+import com.github.javaparser.ast.stmt.LabeledStmt;
 import com.github.javaparser.ast.stmt.ReturnStmt;
 import com.github.javaparser.ast.stmt.Statement;
 import com.github.javaparser.ast.stmt.SwitchEntry;
@@ -583,6 +585,39 @@ final class CommentUtils {
             }
             InlineBlockComments.addRetainedWidths(terminal, end, comments);
         });
+    }
+
+    /**
+     * Moves a line comment beside the end of a multi-line statement to the block or switch entry that holds the
+     * statement. JavaParser attaches it to a nested node that starts on that last line, such as a catch clause.
+     */
+    static void normaliseStatementSuffixCommentOwners(Node root) {
+        for (Node owner : root.findAll(Node.class, node -> node instanceof NodeWithStatements<?>)) {
+            for (Statement statement : ((NodeWithStatements<?>) owner).getStatements()) {
+                statement.getEnd().ifPresent(end -> normaliseStatementSuffixComments(owner, statement, end));
+            }
+        }
+    }
+
+    private static void normaliseStatementSuffixComments(Node owner, Statement statement, Position end) {
+        Position nextLine = new Position(end.line + 1, 1);
+        if (!scopedGapMayContainComments(end, nextLine) || statement.getAllContainedComments().stream()
+                .noneMatch(comment -> isMisplacedStatementSuffix(comment, end))) {
+            return;
+        }
+        // Take the whole line suffix, so a block comment before the line comment keeps its place.
+        for (Comment comment : takeCommentsBetween(owner, end, nextLine, comment -> true)) {
+            owner.addOrphanComment(comment);
+        }
+    }
+
+    private static boolean isMisplacedStatementSuffix(Comment comment, Position statementEnd) {
+        // An unbraced body or labeled statement that fits on the last line keeps its own trailing comment.
+        return comment.getBegin().filter(statementEnd::isBefore).isPresent()
+                && comment.getCommentedNode().filter(node -> node.getEnd().filter(statementEnd::equals).isPresent())
+                        .flatMap(Node::getParentNode)
+                        .filter(parent -> parent instanceof NodeWithStatements<?> || parent instanceof LabeledStmt)
+                        .isEmpty();
     }
 
     /** Detaches comments at an argument or initializer boundary before nested expressions can hoist them. */

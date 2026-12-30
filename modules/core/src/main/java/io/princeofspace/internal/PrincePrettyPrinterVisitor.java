@@ -175,6 +175,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         CommentUtils.beginSourceUnitScope(n);
         try {
             CommentUtils.collectStatementSemicolonComments(n);
+            CommentUtils.normaliseStatementSuffixCommentOwners(n);
             CommentUtils.normaliseInitializerPrefixCommentOwners(n);
             CommentUtils.normaliseAnonymousBodyCommentOwners(n);
             CommentUtils.normaliseCallCommentOwners(n);

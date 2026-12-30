@@ -241,28 +241,24 @@ class StrictConvergenceRegressionsTest {
                 void m(boolean x) {
                     try {
                         a();
-                    }// ignored
-                     catch (E e) {
+                    } catch (E e) {
                         c();
                     }
-
+                    // ignored
                     b();
 
                     if (x) {
                         a();
-                    }
-                    // other
-                    else {
+                    } else {
                         c();
                     }
-
+                    // other
                     b();
 
                     do {
                         a();
-                    } while (// again
-                    x);
-
+                    } while (x);
+                    // again
                     b();
                 }
             }
@@ -306,28 +302,24 @@ class StrictConvergenceRegressionsTest {
                             () -> {
                         try {
                             a();
-                        }// ignored
-                         catch (E e) {
+                        } catch (E e) {
                             c();
                         }
-
+                        // ignored
                         b();
 
                         if (x) {
                             a();
-                        }
-                        // other
-                        else {
+                        } else {
                             c();
                         }
-
+                        // other
                         b();
 
                         do {
                             a();
-                        } while (// again
-                        x);
-
+                        } while (x);
+                        // again
                         b();
 
                         a();
@@ -414,7 +406,7 @@ class StrictConvergenceRegressionsTest {
     }
 
     @Test
-    void nestedSuffixComments_inMethod_keepBlankLines() {
+    void nestedSuffixComments_inMethod_followTheirStatements() {
         String output = formatStrict(INLINE_CLOSERS_80, NESTED_SUFFIX_METHOD);
         assertThat(output).isEqualTo(EXPECTED_NESTED_SUFFIX_METHOD);
         assertThat(formatStrict(INLINE_CLOSERS_80, EXPECTED_NESTED_SUFFIX_METHOD))
@@ -422,7 +414,7 @@ class StrictConvergenceRegressionsTest {
     }
 
     @Test
-    void nestedSuffixComments_inLambda_keepBlankLines() {
+    void nestedSuffixComments_inLambda_followTheirStatements() {
         String output = formatStrict(INLINE_CLOSERS_80, NESTED_SUFFIX_LAMBDA);
         assertThat(output).isEqualTo(EXPECTED_NESTED_SUFFIX_LAMBDA);
         assertThat(formatStrict(INLINE_CLOSERS_80, EXPECTED_NESTED_SUFFIX_LAMBDA))
