@@ -331,10 +331,10 @@ Use it as the primary source of *why* design choices exist.
 - **Consequences:** Only single-commit updates qualify. Every dependency in the signed commit metadata must be a patch update unless all changed files are workflows. Other updates require manual review. The publisher binds the review and merge request to the verified SHA. Keep `GH_ACTIONS_PUSH_TOKEN` in Actions only. After merging, validate approval and auto-merge on the next eligible update.
 - **Related docs:** `docs/contributing.md`, `.github/workflows/dependabot-auto-merge.yml`, TDR-035
 
-### TDR-038: Keep source blank lines between fields
-- **Date:** 2026-12-24
+### TDR-038: Keep source blank lines between fields and between statements
+- **Date:** 2026-12-24 (extended 2026-12-30)
 - **Status:** Accepted
-- **Decision:** Between two consecutive fields, print one blank line if the source has one before the second field or its leading comments (Rule 9). Other adjacent members keep exactly one blank line. No configuration option controls this.
-- **Rationale:** Developers split fields into groups with blank lines, for example constants and instance state, and the formatter merged the groups. Statement bodies already keep a single source blank line as developer intent. A blank line before a field's comment counts because that comment often names the group.
-- **Consequences:** Code formatted by earlier versions has no blank lines between fields, so its output does not change. A blank line between a detached comment and the next field is still removed. Between statements, a comment in the gap still drops the blank line; between fields it does not.
-- **Related docs:** `docs/canonical-formatting-rules.md` (Rule 9), `docs/formatting-rules.md` (Blank Lines), `docs/showroom-scenarios.md` (Scenario 89)
+- **Decision:** Keep one blank line from the source, and never add one, in two places (Rule 9). Between two consecutive fields: directly before the second field's leading comments, or before the field itself when it has none. Between two statements in a method or lambda body: before the first comment that prints before the next statement, or before the statement itself when there is none. Other adjacent members keep exactly one blank line. No configuration option controls this.
+- **Rationale:** Developers split fields into groups with blank lines, for example constants and instance state, and the formatter merged the groups. Statement bodies already keep a single source blank line as developer intent. A blank line before a field's comment counts because that comment often names the group. The same holds for a comment above a statement. Measuring a statement gap to that comment also gives the same result after a trailing comment moves above its statement and the output is parsed again, so the blank line stays and formatting still converges within two passes.
+- **Consequences:** Code formatted by earlier versions has no blank lines between fields, so its output does not change. A blank line between a comment and the field or statement below it, or between two of those comments, is still removed. So is a blank line between statements in a colon-style `switch` case.
+- **Related docs:** `docs/canonical-formatting-rules.md` (Rule 9), `docs/formatting-rules.md` (Blank Lines), `docs/showroom-scenarios.md` (Scenarios 81 and 89)

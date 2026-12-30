@@ -116,7 +116,7 @@ For wrapped argument/parameter-like lists:
 - A blank line contains only whitespace. Apply these rules inside ordinary `/* ... */` comments too; lines containing `*` are not blank.
 - Preserve blank lines inside text blocks, including those beside literal braces.
 - Outside text blocks, collapse multiple blank lines to at most one.
-- Within statement blocks, preserve one source blank line before the first comment that prints before the next statement, including a trailing line comment that moves above its statement. Do not manufacture a blank line when that comment immediately follows the previous statement.
+- Within statement blocks, preserve one source blank line before the first comment that prints before the next statement, including a trailing line comment that moves above its statement. Do not manufacture a blank line when that comment immediately follows the previous statement (TDR-038).
 - Outside text blocks, remove blank lines immediately after an opening brace or before a closing brace.
 - Between two consecutive fields, print one blank line if the source has one directly before the second field's leading comments, or before the field itself when it has none. Otherwise print none. Blank lines between or after those comments are removed (TDR-038).
 - Separate all other adjacent members of a type body with exactly one blank line, whatever the source has.
