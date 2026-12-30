@@ -41,6 +41,7 @@ import com.github.javaparser.ast.nodeTypes.NodeWithAnnotations;
 import com.github.javaparser.ast.nodeTypes.NodeWithArguments;
 import com.github.javaparser.ast.nodeTypes.NodeWithStatements;
 import com.github.javaparser.ast.stmt.BlockStmt;
+import com.github.javaparser.ast.stmt.DoStmt;
 import com.github.javaparser.ast.stmt.ExplicitConstructorInvocationStmt;
 import com.github.javaparser.ast.stmt.ExpressionStmt;
 import com.github.javaparser.ast.stmt.IfStmt;
@@ -597,8 +598,9 @@ final class CommentUtils {
         for (Statement statement : root.findAll(Statement.class, CommentUtils::isListedStatement)) {
             Position end = statement.getEnd().orElseThrow();
             Position nextLine = new Position(end.line + 1, 1);
-            if (!scopedGapMayContainComments(end, nextLine) || statement.getAllContainedComments().stream()
-                    .noneMatch(comment -> isMisplacedStatementSuffix(comment, end))) {
+            if (!scopedGapMayContainComments(end, nextLine) || !endsInBlockOrDoWhile(statement)
+                    || statement.getAllContainedComments().stream()
+                            .noneMatch(comment -> isMisplacedStatementSuffix(comment, end))) {
                 continue;
             }
             Position suffixStart = lastCodePositionOnLine(statement.getTokenRange().orElseThrow().getEnd());
@@ -613,6 +615,11 @@ final class CommentUtils {
 
     private static boolean isListedStatement(Node node) {
         return node instanceof Statement && node.getParentNode().filter(NodeWithStatements.class::isInstance).isPresent();
+    }
+
+    private static boolean endsInBlockOrDoWhile(Statement statement) {
+        return statement.getTokenRange().orElseThrow().getEnd().getText().equals("}")
+                || statement.findFirst(DoStmt.class, loop -> loop.getEnd().equals(statement.getEnd())).isPresent();
     }
 
     private static boolean hasListedStatementEndingAt(Node owner, Position end) {
@@ -1383,7 +1390,7 @@ final class CommentUtils {
         for (SwitchEntry entry : entries) {
             caseLabelColon(entry).ifPresent(colon -> {
                 List<Comment> suffix = sameLineSuffix(colon, byPosition);
-                if (!suffix.isEmpty()) {
+                if (!suffix.isEmpty() && suffix.stream().allMatch(CommentUtils::isLineOrBlock)) {
                     Position colonEnd = colon.getRange().orElseThrow().end;
                     boolean followsLabelComment = entry.getBegin()
                             .map(begin -> sourceGapMayContainComments(entry, begin, colonEnd)).orElse(false);
@@ -1393,8 +1400,12 @@ final class CommentUtils {
             });
             entry.getStatements().getLast().filter(CommentUtils::endsBeforeAnotherLabel).ifPresent(last -> {
                 List<Comment> suffix = sameLineSuffix(last.getTokenRange().orElseThrow().getEnd(), byPosition);
-                last.setData(CASE_ENDING_SUFFIX, suffix);
-                suffix.forEach(comment -> captured.add(comment.getBegin().orElseThrow()));
+                // A comment still inside the statement belongs to a one-line body, such as an unbraced `break;`.
+                if (!suffix.isEmpty() && last.getAllContainedComments().stream().noneMatch(comment -> comment.getBegin()
+                        .filter(last.getEnd().orElseThrow()::isBefore).isPresent())) {
+                    last.setData(CASE_ENDING_SUFFIX, suffix);
+                    suffix.forEach(comment -> captured.add(comment.getBegin().orElseThrow()));
+                }
             });
         }
         // JavaParser can attach these comments to the label expression, a nested node or the next entry.
@@ -1403,7 +1414,7 @@ final class CommentUtils {
 
     /** On its own line, a comment after such a statement would belong to the next label when parsed again. */
     private static boolean endsBeforeAnotherLabel(Statement last) {
-        return last.getBegin().orElseThrow().line < last.getEnd().orElseThrow().line
+        return last.getBegin().orElseThrow().line < last.getEnd().orElseThrow().line && endsInBlockOrDoWhile(last)
                 && nextCodeToken(last.getTokenRange().orElseThrow().getEnd())
                         .filter(next -> !next.getText().equals("}")).isPresent();
     }

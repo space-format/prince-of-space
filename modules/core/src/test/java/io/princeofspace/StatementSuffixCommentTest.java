@@ -377,6 +377,80 @@ class StatementSuffixCommentTest {
     }
 
     @Test
+    void commentBesideAOneLineUnbracedBody_atTheEndOfANonFinalCase_staysWithThatBody() {
+        assertFormatting(
+                inMethod("""
+                        switch (k) {
+                            case 1:
+                                if (x)
+                                    break; // one
+                            case 2:
+                                for (A a : as)
+                                    if (x) { a(); } // two
+                            case 3:
+                                if (x)
+                                    do { a(); } while (y); // three
+                            default:
+                                next();
+                        }
+                        """),
+                inMethod("""
+                        switch (k) {
+                            case 1:
+                                if (x) {
+                                    // one
+                                    break;
+                                }
+                            case 2:
+                                for (A a : as) {
+                                    // two
+                                    if (x) {
+                                        a();
+                                    }
+                                }
+                            case 3:
+                                if (x) {
+                                    // three
+                                    do {
+                                        a();
+                                    } while (y);
+                                }
+                            default:
+                                next();
+                        }
+                        """));
+    }
+
+    @Test
+    void repeatedCommentText_atTheEndOfANonFinalCase_keepsBothComments() {
+        assertFormatting(
+                inMethod("""
+                        switch (k) {
+                            case 1:
+                                if (x) {
+                                    // note
+                                    a();
+                                } else { c(); } // note
+                            default:
+                                next();
+                        }
+                        """),
+                inMethod("""
+                        switch (k) {
+                            case 1:
+                                if (x) {
+                                    // note
+                                    a();
+                                } else {
+                                    c();
+                                } // note
+                            default:
+                                next();
+                        }
+                        """));
+    }
+
+    @Test
     void javadocStyleCommentBeforeTheLineComment_keepsItsPlaceAtTheEndOfANonFinalCase() {
         assertFormatting(
                 inMethod("""
