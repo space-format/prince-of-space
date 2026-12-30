@@ -1,0 +1,14 @@
+{
+  "strictness": 2,
+  "commentTypes": ["logic", "syntax"],
+  "effort": "base",
+  "autoReview": ["open"],
+  "statusCheck": true,
+  "autoApprove": {
+    "enabled": false
+  },
+  "sequenceDiagramSection": {
+    "included": false
+  },
+  "ignorePatterns": "examples/compare.html\nexamples/external/outputs/**"
+}
