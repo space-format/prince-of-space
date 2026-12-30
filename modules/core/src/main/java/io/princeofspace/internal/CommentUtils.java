@@ -13,7 +13,6 @@ import com.github.javaparser.ast.body.BodyDeclaration;
 import com.github.javaparser.ast.body.CallableDeclaration;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 import com.github.javaparser.ast.body.EnumConstantDeclaration;
-import com.github.javaparser.ast.body.EnumDeclaration;
 import com.github.javaparser.ast.body.FieldDeclaration;
 import com.github.javaparser.ast.body.MethodDeclaration;
 import com.github.javaparser.ast.body.VariableDeclarator;
@@ -590,8 +589,8 @@ final class CommentUtils {
 
     /**
      * Moves a line comment out of a multi-line statement that ends before it on the same line. JavaParser attaches it
-     * to a nested node that starts on that line, such as a catch clause. The comment goes to the body that holds the
-     * statement or member directly before it.
+     * to a nested node that starts on that line, such as a catch clause. The comment goes to the block or switch entry
+     * that holds the statement directly before it.
      */
     static void normaliseStatementSuffixCommentOwners(Node root) {
         for (Statement statement : root.findAll(Statement.class, CommentUtils::isListedStatement)) {
@@ -602,7 +601,7 @@ final class CommentUtils {
                 continue;
             }
             Position suffixStart = lastCodePositionOnLine(statement.getTokenRange().orElseThrow().getEnd());
-            statement.findAncestor(owner -> hasListedChildEndingAt(owner, suffixStart), Node.class).ifPresent(owner -> {
+            statement.findAncestor(owner -> hasListedStatementEndingAt(owner, suffixStart), Node.class).ifPresent(owner -> {
                 // Take the whole suffix, so a block comment before the line comment keeps its place.
                 for (Comment comment : takeCommentsBetween(owner, suffixStart, nextLine, comment -> true)) {
                     owner.addOrphanComment(comment);
@@ -615,17 +614,19 @@ final class CommentUtils {
         return node instanceof Statement && node.getParentNode().filter(NodeWithStatements.class::isInstance).isPresent();
     }
 
-    private static boolean hasListedChildEndingAt(Node owner, Position end) {
-        // The printer drops a comment after the last member of an enum body, so leave it where it is.
-        return !(owner instanceof EnumDeclaration) && owner.getChildNodes().stream()
-                .filter(child -> child instanceof BodyDeclaration<?> || isListedStatement(child))
-                .anyMatch(child -> child.getEnd().filter(end::equals).isPresent());
+    private static boolean hasListedStatementEndingAt(Node owner, Position end) {
+        return owner instanceof NodeWithStatements<?> body && body.getStatements().stream()
+                .anyMatch(statement -> statement.getEnd().filter(end::equals).isPresent());
     }
 
     private static Position lastCodePositionOnLine(JavaToken token) {
-        Position end = token.getRange().orElseThrow().end;
-        return nextCodeToken(token).filter(next -> next.getRange().orElseThrow().begin.line == end.line)
-                .map(CommentUtils::lastCodePositionOnLine).orElse(end);
+        Position last = token.getRange().orElseThrow().end;
+        var next = nextCodeToken(token);
+        while (next.isPresent() && next.orElseThrow().getRange().orElseThrow().begin.line == last.line) {
+            last = next.orElseThrow().getRange().orElseThrow().end;
+            next = nextCodeToken(next.orElseThrow());
+        }
+        return last;
     }
 
     private static boolean isMisplacedStatementSuffix(Comment comment, Position statementEnd) {

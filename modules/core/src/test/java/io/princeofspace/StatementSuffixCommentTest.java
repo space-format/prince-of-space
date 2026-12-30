@@ -270,52 +270,6 @@ class StatementSuffixCommentTest {
     }
 
     @Test
-    void commentAfterAnEnclosingMethod_staysAfterTheMethod() {
-        assertFormatting(
-                """
-                class T {
-                    void m() {
-                        do {
-                            a();
-                        } while (x); } // note
-                    void n() {
-                        b();
-                    }
-                }
-                """,
-                """
-                class T {
-                    void m() {
-                        do {
-                            a();
-                        } while (x);
-                    }
-
-                    // note
-                    void n() {
-                        b();
-                    }
-                }
-                """);
-    }
-
-    @Test
-    void commentAfterTheLastMethodOfAnEnum_isKept() {
-        String input = """
-                enum T {
-                    A;
-                    void m() {
-                        do {
-                            a();
-                        } while (x); } // note
-                }
-                """;
-        String once = new Formatter(CONFIG).format(input);
-        assertThat(once).containsOnlyOnce("// note");
-        assertThat(new Formatter(CONFIG).format(once)).isEqualTo(once);
-    }
-
-    @Test
     void commentAfterALaterStatementOnTheClosingLine_followsThatStatementOnce() {
         assertFormatting(
                 inMethod("""
@@ -336,6 +290,13 @@ class StatementSuffixCommentTest {
                         // note
                         next();
                         """));
+    }
+
+    @Test
+    void commentAfterThousandsOfTokensOnTheClosingLine_isFormatted() {
+        String formatted = new Formatter(CONFIG).format(inMethod(
+                "try {\n    a();\n} catch (E e) { c(); } { int[] v = {" + "1,".repeat(5_000) + "1}; } // note\n"));
+        assertThat(formatted).containsOnlyOnce("// note").contains("} catch (E e) {").endsWith("        // note\n    }\n}\n");
     }
 
     @ParameterizedTest
