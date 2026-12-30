@@ -97,7 +97,7 @@ class ShowroomCompositionTest {
 
     @Test
     void composesOneClassWithTheImportsAboveItAndNoWrapperLines() {
-        assertThat(ComposeShowroomViews.join(List.of(HEADING, DECLARATION, WRAPPED))).isEqualTo("""
+        assertThat(ComposeShowroomViews.join(List.of(HEADING, DECLARATION, WRAPPED), false)).isEqualTo("""
                 package com.example.showcase;
 
                 // Scenario 67: Import-section commentary anchors
@@ -105,7 +105,6 @@ class ShowroomCompositionTest {
 
                 // Scenario 1: Class declaration with long implements list
                 public class FormatterShowcase implements Cloneable, AutoCloseable {
-
                     // Scenario 17: Nested interface
                     public interface Visitor<R> {
                         R visit(FormatterShowcase showcase);

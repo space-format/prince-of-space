@@ -43,10 +43,10 @@ public final class ComposeShowroomViews {
                     .toList();
             Path directory = target.resolve("java" + level);
             Files.createDirectories(directory);
-            write(directory.resolve("FormatterShowcase.java"), view,
+            write(directory.resolve("FormatterShowcase.java"), view, true,
                     scenario -> ShowroomScenario.read(scenario.input()));
             for (String config : ShowroomScenario.CONFIGS) {
-                write(directory.resolve(config + ".java"), view, scenario -> ExpectedOutputs
+                write(directory.resolve(config + ".java"), view, false, scenario -> ExpectedOutputs
                         .parse(ShowroomScenario.read(scenario.expected()))
                         .textFor(new ExpectedOutputs.Variant(level, config)));
             }
@@ -57,16 +57,19 @@ public final class ComposeShowroomViews {
         return scenario.name().substring(0, scenario.name().indexOf('-'));
     }
 
-    private static void write(Path file, List<ShowroomScenario> view, Function<ShowroomScenario, String> output)
+    private static void write(
+            Path file, List<ShowroomScenario> view, boolean unformatted, Function<ShowroomScenario, String> output)
             throws IOException {
-        Files.writeString(file, join(view.stream().map(output).toList()), StandardCharsets.UTF_8);
+        Files.writeString(file, join(view.stream().map(output).toList(), unformatted), StandardCharsets.UTF_8);
     }
 
     /**
      * Joins scenario files, raw or formatted. Each is either a wrapped scenario, whose wrapper lines are dropped and whose
      * preceding imports and comments head the file, or the one type declaration every wrapped member goes into.
+     * Unformatted input gets a blank line below that declaration's opening brace; formatted output must not, because the
+     * formatter removes one there (Rule 9).
      */
-    static String join(List<String> outputs) {
+    static String join(List<String> outputs, boolean unformatted) {
         List<String> heading = new ArrayList<>();
         List<String> members = new ArrayList<>();
         List<String> declaration = null;
@@ -95,7 +98,11 @@ public final class ComposeShowroomViews {
         List<String> file = new ArrayList<>(List.of(PACKAGE));
         addBlock(file, heading);
         addBlock(file, declaration);
-        addBlock(file, members);
+        if (unformatted) {
+            addBlock(file, members);
+        } else {
+            file.addAll(members);
+        }
         file.add("}");
         return String.join("\n", file) + "\n";
     }

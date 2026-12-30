@@ -1,9 +1,13 @@
 package io.princeofspace;
 
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -22,6 +26,34 @@ class FormatterScenarioTest {
 
     static List<ShowroomScenario> scenarios() {
         return ShowroomScenario.all(ShowroomScenario.root());
+    }
+
+    /*
+     * Scenarios pass alone yet could fail together or under the whole import block, and the comparison page hands the
+     * other formatters exactly this joined input. Only the page build composes it otherwise, so compose it here.
+     */
+    @Test
+    void composedViewsMatchFormattingTheComposedInput(@TempDir Path views) throws IOException {
+        ComposeShowroomViews.compose(ShowroomScenario.root(), views);
+        List<Integer> levels = ShowroomScenario.all(ShowroomScenario.root()).stream()
+                .map(ShowroomScenario::level)
+                .distinct()
+                .toList();
+        assertThat(levels).isNotEmpty();
+        for (int level : levels) {
+            Path directory = views.resolve("java" + level);
+            String source = ShowroomScenario.read(directory.resolve("FormatterShowcase.java"));
+            for (String config : ShowroomScenario.CONFIGS) {
+                Formatter formatter = new Formatter(ShowroomScenario.config(config, level));
+                String once = formatter.format(source);
+                assertThat(once)
+                        .as("composed java %s, %s", level, config)
+                        .isEqualTo(ShowroomScenario.read(directory.resolve(config + ".java")));
+                assertThat(formatter.format(once))
+                        .as("second pass of composed java %s, %s", level, config)
+                        .isEqualTo(once);
+            }
+        }
     }
 
     @ParameterizedTest(name = "{0}")

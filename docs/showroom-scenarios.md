@@ -69,7 +69,8 @@ the text below it, up to the next header:
 `FormatterScenarioTest` (tag `showroom-golden`, part of `./gradlew :core:test`) formats every scenario at every
 supported Java level from its lowest under all six configurations. It fails when an output differs from its section,
 formatting twice gives another result, a level and configuration is covered by no section or by several, a section
-covers none, or the expected file is missing.
+covers none, or the expected file is missing. It also formats each composed per-level file of the comparison page and
+compares it with the composed expected outputs.
 
 ## Comparison page
 
