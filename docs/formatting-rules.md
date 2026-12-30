@@ -13,6 +13,8 @@ Comment groups retain their order and each comment appears once, including repea
 
 A line comment beside the end of a multi-line block statement, such as `} catch (IOException e) { log(e); } // ignored` or `} while (retry); // try again`, goes on its own line after the whole statement.
 
+In a colon-style `switch`, a comment such as `// fall through` that is indented deeper than the next `case` or `default` label stays at the end of its own case. A comment at the label's indentation belongs to that label.
+
 A line comment after a switch label's `:`, such as `case 200: // OK`, stays on the label's line when it fits. A longer comment goes above the label when that preserves the comment order.
 
 Java launcher scripts can start with a `#!` header. The formatter preserves its contents, then emits LF and the

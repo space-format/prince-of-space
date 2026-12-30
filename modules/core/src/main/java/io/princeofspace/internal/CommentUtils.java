@@ -13,6 +13,7 @@ import com.github.javaparser.ast.body.BodyDeclaration;
 import com.github.javaparser.ast.body.CallableDeclaration;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 import com.github.javaparser.ast.body.EnumConstantDeclaration;
+import com.github.javaparser.ast.body.EnumDeclaration;
 import com.github.javaparser.ast.body.FieldDeclaration;
 import com.github.javaparser.ast.body.MethodDeclaration;
 import com.github.javaparser.ast.body.VariableDeclarator;
@@ -588,35 +589,50 @@ final class CommentUtils {
     }
 
     /**
-     * Moves a line comment beside the end of a multi-line statement to the block or switch entry that holds the
-     * statement. JavaParser attaches it to a nested node that starts on that last line, such as a catch clause.
+     * Moves a line comment out of a multi-line statement that ends before it on the same line. JavaParser attaches it
+     * to a nested node that starts on that line, such as a catch clause. The comment goes to the body that holds the
+     * statement or member directly before it.
      */
     static void normaliseStatementSuffixCommentOwners(Node root) {
-        for (Node owner : root.findAll(Node.class, node -> node instanceof NodeWithStatements<?>)) {
-            for (Statement statement : ((NodeWithStatements<?>) owner).getStatements()) {
-                statement.getEnd().ifPresent(end -> normaliseStatementSuffixComments(owner, statement, end));
+        for (Statement statement : root.findAll(Statement.class, CommentUtils::isListedStatement)) {
+            Position end = statement.getEnd().orElseThrow();
+            Position nextLine = new Position(end.line + 1, 1);
+            if (!scopedGapMayContainComments(end, nextLine) || statement.getAllContainedComments().stream()
+                    .noneMatch(comment -> isMisplacedStatementSuffix(comment, end))) {
+                continue;
             }
+            Position suffixStart = lastCodePositionOnLine(statement.getTokenRange().orElseThrow().getEnd());
+            statement.findAncestor(owner -> hasListedChildEndingAt(owner, suffixStart), Node.class).ifPresent(owner -> {
+                // Take the whole suffix, so a block comment before the line comment keeps its place.
+                for (Comment comment : takeCommentsBetween(owner, suffixStart, nextLine, comment -> true)) {
+                    owner.addOrphanComment(comment);
+                }
+            });
         }
     }
 
-    private static void normaliseStatementSuffixComments(Node owner, Statement statement, Position end) {
-        Position nextLine = new Position(end.line + 1, 1);
-        if (!scopedGapMayContainComments(end, nextLine) || statement.getAllContainedComments().stream()
-                .noneMatch(comment -> isMisplacedStatementSuffix(comment, end))) {
-            return;
-        }
-        // Take the whole line suffix, so a block comment before the line comment keeps its place.
-        for (Comment comment : takeCommentsBetween(owner, end, nextLine, comment -> true)) {
-            owner.addOrphanComment(comment);
-        }
+    private static boolean isListedStatement(Node node) {
+        return node instanceof Statement && node.getParentNode().filter(NodeWithStatements.class::isInstance).isPresent();
+    }
+
+    private static boolean hasListedChildEndingAt(Node owner, Position end) {
+        // The printer drops a comment after the last member of an enum body, so leave it where it is.
+        return !(owner instanceof EnumDeclaration) && owner.getChildNodes().stream()
+                .filter(child -> child instanceof BodyDeclaration<?> || isListedStatement(child))
+                .anyMatch(child -> child.getEnd().filter(end::equals).isPresent());
+    }
+
+    private static Position lastCodePositionOnLine(JavaToken token) {
+        Position end = token.getRange().orElseThrow().end;
+        return nextCodeToken(token).filter(next -> next.getRange().orElseThrow().begin.line == end.line)
+                .map(CommentUtils::lastCodePositionOnLine).orElse(end);
     }
 
     private static boolean isMisplacedStatementSuffix(Comment comment, Position statementEnd) {
         // An unbraced body or labeled statement that fits on the last line keeps its own trailing comment.
-        return comment.getBegin().filter(statementEnd::isBefore).isPresent()
+        return comment instanceof LineComment && comment.getBegin().filter(statementEnd::isBefore).isPresent()
                 && comment.getCommentedNode().filter(node -> node.getEnd().filter(statementEnd::equals).isPresent())
-                        .flatMap(Node::getParentNode)
-                        .filter(parent -> parent instanceof NodeWithStatements<?> || parent instanceof LabeledStmt)
+                        .filter(node -> isListedStatement(node) || node.getParentNode().filter(LabeledStmt.class::isInstance).isPresent())
                         .isEmpty();
     }
 
@@ -1322,15 +1338,57 @@ final class CommentUtils {
                 .orElseGet(List::of);
     }
 
-    /** Keeps case-label suffixes with their labels and final comments inside the switch. */
+    /** Keeps case-label suffixes with their labels and comments that end a colon-style case inside that case. */
     static void normaliseSwitchEntryComments(Node root) {
         captureCaseLabelSuffixes(root);
         for (SwitchStmt statement : root.findAll(SwitchStmt.class)) {
+            normaliseNonFinalSwitchEntryComments(statement, statement.getEntries());
             normaliseFinalSwitchEntryComments(root, statement, statement.getEntries());
         }
         for (SwitchExpr expression : root.findAll(SwitchExpr.class)) {
+            normaliseNonFinalSwitchEntryComments(expression, expression.getEntries());
             normaliseFinalSwitchEntryComments(root, expression, expression.getEntries());
         }
+    }
+
+    /** JavaParser gives every comment before a label to that label. Those indented deeper belong to the case above. */
+    private static void normaliseNonFinalSwitchEntryComments(Node owner, NodeList<SwitchEntry> entries) {
+        Map<Position, SwitchEntry> entryByComment = new LinkedHashMap<>();
+        for (int i = 0; i < entries.size() - 1; i++) {
+            SwitchEntry entry = entries.get(i);
+            if (entry.getType() != SwitchEntry.Type.STATEMENT_GROUP) {
+                continue;
+            }
+            int labelColumn = entries.get(i + 1).getBegin().orElseThrow().column;
+            Node last = entry.getStatements().getLast().map(Node.class::cast).orElse(entry);
+            var token = last.getTokenRange().orElseThrow().getEnd().getNextToken();
+            // Stop at the first comment level with the label, so later comments cannot move above it.
+            while (token.isPresent() && token.orElseThrow().getCategory().isWhitespaceOrComment()) {
+                Position begin = token.orElseThrow().getRange().orElseThrow().begin;
+                if (token.orElseThrow().getCategory().isComment()) {
+                    if (begin.column <= labelColumn) {
+                        break;
+                    }
+                    entryByComment.put(begin, entry);
+                }
+                token = token.orElseThrow().getNextToken();
+            }
+        }
+        if (entryByComment.isEmpty()) {
+            return;
+        }
+        Map<Position, Comment> comments = new HashMap<>();
+        for (Comment comment : owner.getAllContainedComments()) {
+            comment.getBegin().filter(entryByComment::containsKey).ifPresent(begin -> comments.put(begin, comment));
+        }
+        // One removal for the whole switch: a tree walk per comment is quadratic in a large generated switch.
+        removeCommentOwnersAtPositions(owner, comments.keySet());
+        entryByComment.forEach((begin, entry) -> {
+            Comment comment = comments.get(begin);
+            if (comment != null) {
+                entry.addOrphanComment(comment);
+            }
+        });
     }
 
     private static void normaliseFinalSwitchEntryComments(Node root, Node owner, NodeList<SwitchEntry> entries) {

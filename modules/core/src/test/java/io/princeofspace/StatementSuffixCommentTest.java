@@ -13,6 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * R10: a line comment beside the end of a multi-line statement prints after that statement, even when the
  * statement's last part starts on the same line as the comment.
+ * A comment at the end of a colon-style case stays in that case (TDR-039).
  */
 class StatementSuffixCommentTest {
 
@@ -135,6 +136,53 @@ class StatementSuffixCommentTest {
                         }
                         // note
                         """),
+                new Shape("wrapped for header", """
+                        for (int i = 0;
+                                i < n; i++) { a(); } // note
+                        """, """
+                        for (int i = 0; i < n; i++) {
+                            a();
+                        }
+                        // note
+                        """),
+                new Shape("wrapped for-each header", """
+                        for (A a :
+                                as) { a(); } // note
+                        """, """
+                        for (A a : as) {
+                            a();
+                        }
+                        // note
+                        """),
+                new Shape("synchronized", """
+                        synchronized (x)
+                        { a(); } // note
+                        """, """
+                        synchronized (x) {
+                            a();
+                        }
+                        // note
+                        """),
+                new Shape("plain block", """
+                        {
+                            a(); } // note
+                        """, """
+                        {
+                            a();
+                        }
+                        // note
+                        """),
+                new Shape("local class", """
+                        class L {
+                            int f() { return 1; } } // note
+                        """, """
+                        class L {
+                            int f() {
+                                return 1;
+                            }
+                        }
+                        // note
+                        """),
                 new Shape("switch", """
                         switch (x) {
                             case 1: a(); break; } // note
@@ -222,7 +270,7 @@ class StatementSuffixCommentTest {
     }
 
     @Test
-    void commentAfterAnEnclosingMethod_isNotPrintedInsideTheMethodsLastStatement() {
+    void commentAfterAnEnclosingMethod_staysAfterTheMethod() {
         assertFormatting(
                 """
                 class T {
@@ -230,6 +278,9 @@ class StatementSuffixCommentTest {
                         do {
                             a();
                         } while (x); } // note
+                    void n() {
+                        b();
+                    }
                 }
                 """,
                 """
@@ -238,10 +289,122 @@ class StatementSuffixCommentTest {
                         do {
                             a();
                         } while (x);
-                        // note
+                    }
+
+                    // note
+                    void n() {
+                        b();
                     }
                 }
                 """);
+    }
+
+    @Test
+    void commentAfterTheLastMethodOfAnEnum_isKept() {
+        String input = """
+                enum T {
+                    A;
+                    void m() {
+                        do {
+                            a();
+                        } while (x); } // note
+                }
+                """;
+        String once = new Formatter(CONFIG).format(input);
+        assertThat(once).containsOnlyOnce("// note");
+        assertThat(new Formatter(CONFIG).format(once)).isEqualTo(once);
+    }
+
+    @Test
+    void commentAfterALaterStatementOnTheClosingLine_followsThatStatementOnce() {
+        assertFormatting(
+                inMethod("""
+                        try {
+                            a();
+                        } catch (E e) { c(); } if (y) { b(); } // note
+                        next();
+                        """),
+                inMethod("""
+                        try {
+                            a();
+                        } catch (E e) {
+                            c();
+                        }
+                        if (y) {
+                            b();
+                        }
+                        // note
+                        next();
+                        """));
+    }
+
+    @ParameterizedTest
+    @MethodSource("statementEndings")
+    void commentFollowsTheStatement_atTheEndOfANonFinalCase(Shape shape) {
+        assertFormatting(
+                inMethod("switch (k) {\n    case 1:\n" + shape.input().indent(8) + "    default:\n        next();\n}\n"),
+                inMethod("switch (k) {\n    case 1:\n" + shape.expected().indent(8) + "    default:\n        next();\n}\n"));
+    }
+
+    @Test
+    void commentFollowsTheStatement_atTheEndOfANonFinalSwitchExpressionCase() {
+        assertFormatting(
+                inMethod("""
+                        int i = switch (k) {
+                            case 1:
+                                if (x) {
+                                    yield 1;
+                                } else { yield 2; } // note
+                            default:
+                                yield 3;
+                        };
+                        """),
+                inMethod("""
+                        int i = switch (k) {
+                            case 1:
+                                if (x) {
+                                    yield 1;
+                                } else {
+                                    yield 2;
+                                }
+                                // note
+                            default:
+                                yield 3;
+                        };
+                        """));
+    }
+
+    @Test
+    void commentsBetweenCases_splitAtTheFirstOneIndentedLikeTheNextLabel() {
+        assertFormatting(
+                inMethod("""
+                        switch (k) {
+                            case 1:
+                                a();
+                                // falls through
+                                /** on purpose */
+                                /* really */
+                            // about two
+                                // more about two
+                            case 2:
+                                b();
+                        }
+                        """),
+                inMethod("""
+                        switch (k) {
+                            case 1:
+                                a();
+                                // falls through
+                                /**
+                                 * on purpose
+                                 */
+                                /* really */
+                            // about two
+                            // more about two
+                            case 2:
+                                b();
+                        }
+                        """));
     }
 
     private static String inMethod(String statements) {
