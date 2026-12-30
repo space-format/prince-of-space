@@ -52,10 +52,6 @@ export default defineConfig({
     auto_apply_labels: false,
     auto_assign_reviewers: false,
     assess_linked_issues: true,
-    path_filters: [
-      "!examples/compare.html",
-      "!examples/external/outputs/**",
-    ],
     path_instructions: [
       {
         path: "**",

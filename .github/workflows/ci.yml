@@ -102,3 +102,35 @@ jobs:
 
       - name: Run maintainer-check predicate tests
         run: node --test scripts/maintainer-check/*.test.mjs
+
+  compare-page:
+    # Not a required check (see .github/rulesets/main.json).
+    name: Comparison page
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Build comparison page
+        run: ./gradlew generateCompareHtml --no-daemon
+
+      - name: Upload comparison page
+        uses: actions/upload-artifact@v7
+        with:
+          name: compare-page
+          path: build/compare.html
+          if-no-files-found: error

@@ -144,11 +144,11 @@ Re-run a workflow that pushes (e.g. **Sync README coordinates** or push a no-op 
 | `./gradlew :core:showroomGoldenTest` | Tagged **`showroom-golden`** — asserts committed `examples/outputs/**` showroom bytes. |
 | `./gradlew :core:widthMeasurementBenchmark -PwidthBenchmarkArgs="<arguments>"` | Local A/B harness for wide-node width measurement: timings, output digests and before/after comparisons. Its arguments are listed in `WidthMeasurementBenchmark`. |
 
-Plain `./gradlew assemble` at the repo root builds JVM artifacts only. To also build the MkDocs site (Python), run `./gradlew assembleWithDocs` or `./gradlew generateDocs` (same targets CI uses for docs publication).
+Plain `./gradlew assemble` at the repo root builds JVM artifacts only. To also build the comparison page and the MkDocs site, run `./gradlew assembleWithDocs` or `./gradlew generateDocs` (CI publishes the docs with `generateDocs`). These need Python for the site, plus Node with npm for the comparison page.
 
 ## Docs checks
 
-Use one command for local docs verification (same entry point CI uses for GitHub Pages):
+Use one command for local docs verification:
 
 ```bash
 ./gradlew docsSite
@@ -156,11 +156,15 @@ Use one command for local docs verification (same entry point CI uses for GitHub
 
 This task runs the Gradle MkDocs plugin (with dependencies from `docs/requirements.txt`) and performs `mkdocs build --strict --site-dir _site`.
 
-To refresh the interactive comparator after output changes, run:
+To build the interactive comparator (and run the four external formatters via Spotless) into `build/compare.html`, run:
 
 ```bash
 ./gradlew generateCompareHtml
 ```
+
+This needs Python 3 and Node with npm (CI uses Node 22), and the first run downloads the formatters.
+
+Neither `build/compare.html` nor external formatter outputs are committed to git; the CI `Comparison page` job uploads the page as an artifact on pull requests and the Pages workflow publishes it.
 
 ## Dependency declarations
 

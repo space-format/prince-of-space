@@ -1,20 +1,13 @@
 #!/usr/bin/env python3
 """
-Generate examples/compare.html — a self-contained, dependency-free diff viewer
+Generate build/compare.html — a self-contained, dependency-free diff viewer
 for Prince of Space showroom outputs and Spotless external formatter outputs
 (Google Java Format, Eclipse JDT, Palantir AOSP, Prettier).
 
 Usage:
-    python3 scripts/generate-compare.py
+    ./gradlew generateCompareHtml
 
-Run after regenerating showroom goldens:
-    REGENERATE_SHOWROOM=true ./gradlew :core:test --tests RegenerateShowroomGoldens
-
-Refresh external formatter goldens (Prettier uses npm via Spotless):
-    ./gradlew :external-compare:regenerateExternalCompareOutputs
-
-Then:
-    python3 scripts/generate-compare.py
+The external formatter outputs it reads are built by the same Gradle task.
 """
 
 import json
@@ -23,8 +16,8 @@ from pathlib import Path
 
 REPO = Path(__file__).parent.parent
 OUTPUTS = REPO / "examples" / "outputs"
-EXTERNAL_OUTPUTS = REPO / "examples" / "external" / "outputs"
-OUT_FILE = REPO / "examples" / "compare.html"
+EXTERNAL_OUTPUTS = REPO / "modules" / "external-compare" / "build" / "external-outputs"
+OUT_FILE = REPO / "build" / "compare.html"
 
 JAVA_LEVELS = ["java8", "java17", "java21", "java25"]
 
@@ -37,7 +30,7 @@ INTERNAL_CONFIGS = [
     "wide-closingparen-false",
 ]
 
-# Spotless format names — matches examples/external/outputs/<slug>/ (see :external-compare)
+# Spotless format names — matches modules/external-compare/build/external-outputs/<slug>/ (see :external-compare)
 EXTERNAL_CONFIGS = [
     "google-java-format",
     "eclipse",
@@ -63,21 +56,24 @@ LABELS = {
 
 def load_outputs():
     data = {level: {} for level in JAVA_LEVELS}
+    missing = []
     for level in JAVA_LEVELS:
         for config in INTERNAL_CONFIGS:
             path = OUTPUTS / level / f"{config}.java"
             if not path.exists():
-                print(f"WARNING: missing {path}", file=sys.stderr)
-                data[level][config] = ""
+                missing.append(path)
             else:
-                data[level][config] = path.read_text()
+                data[level][config] = path.read_text(encoding="utf-8")
         for slug in EXTERNAL_CONFIGS:
             path = EXTERNAL_OUTPUTS / slug / f"{level}.java"
             if not path.exists():
-                print(f"WARNING: missing {path}", file=sys.stderr)
-                data[level][slug] = ""
+                missing.append(path)
             else:
-                data[level][slug] = path.read_text()
+                data[level][slug] = path.read_text(encoding="utf-8")
+    if missing:
+        for path in missing:
+            print(f"ERROR: missing {path}", file=sys.stderr)
+        raise SystemExit(1)
     return data
 
 
@@ -331,6 +327,7 @@ def generate(data: dict) -> str:
 if __name__ == "__main__":
     data = load_outputs()
     html = generate(data)
+    OUT_FILE.parent.mkdir(parents=True, exist_ok=True)
     OUT_FILE.write_text(html, encoding="utf-8")
     size_kb = OUT_FILE.stat().st_size // 1024
     print(f"Generated {OUT_FILE.relative_to(REPO)} ({size_kb} KB)")
