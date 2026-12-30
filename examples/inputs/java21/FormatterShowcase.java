@@ -236,7 +236,9 @@ public class FormatterShowcase implements Comparable<FormatterShowcase>, java.io
         return switch (shape) {
             case Shape.Circle(var r) -> "circle:" + r;
             case Shape.Rectangle(var w, var h) -> "rect:" + w + "x" + h;
-            case Shape.Triangle(var b, var h) -> "tri:" + b + "x" + h;
+            case Shape.Triangle(var b,
+                var h // height above the base
+            ) -> "tri:" + b + "x" + h;
         };
     }
 

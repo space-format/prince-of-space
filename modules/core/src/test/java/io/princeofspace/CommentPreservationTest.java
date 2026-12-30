@@ -1222,6 +1222,37 @@ class CommentPreservationTest {
         assertThat(new Formatter(config).format(out)).isEqualTo(out);
     }
 
+    // Intent: canonical Rule 10, a comment stays with the case pattern it was written beside.
+    @ParameterizedTest
+    @EnumSource(WrapStyle.class)
+    void commentOnALaterCasePattern_staysBesideIt(WrapStyle style) {
+        FormatterConfig config = FormatterConfig.builder()
+                .wrapStyle(style)
+                .javaLanguageLevel(JavaLanguageLevel.of(25))
+                .build();
+        String input = """
+                class T {
+                    String f(Object o) {
+                        return switch (o) {
+                            case Integer _, Long _, // wide
+                                Short _ -> "number";
+                            default -> "other";
+                        };
+                    }
+                }
+                """;
+
+        String firstPass = new Formatter(config, true).format(input);
+        String out = new Formatter(config).format(input);
+
+        for (String formatted : new String[] {firstPass, out}) {
+            assertThat(formatted)
+                    .containsOnlyOnce("// wide")
+                    .containsPattern("Integer _,\\n +// wide\\n +Long _,\\n +Short _ ->");
+        }
+        assertThat(new Formatter(config).format(out)).isEqualTo(out);
+    }
+
     private static String formatAndAssertFenceFixedPoint(String input) {
         String out = JAVA_25.format(input);
         assertThat(out).containsOnlyOnce("// spotless:off").containsOnlyOnce("// spotless:on");

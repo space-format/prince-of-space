@@ -21,6 +21,8 @@ Scenarios **21–25** (records, sealed types, pattern `instanceof`, switch expre
 
 Scenarios **26–30** use **Java 21** features (for example record patterns in `switch`, `when` guards, virtual threads). They appear in `java21` and `java25`, and are omitted from `java8` and `java17`.
 
+**Scenario 26** includes a line comment on the second component of a record pattern. The pattern prints one component per line in every layout, with the comment above its own component (Rule 10).
+
 Scenarios **31–44** are shared control-flow and wrapping cases; they appear in **all** four trees.
 
 **Scenario 45** (switch entry with a long guard) is only in **Java 17+** trees (`java17`, `java21`, `java25`).
