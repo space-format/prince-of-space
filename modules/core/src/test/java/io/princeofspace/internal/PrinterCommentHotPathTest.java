@@ -1,6 +1,7 @@
 package io.princeofspace.internal;
 
 import com.github.javaparser.StaticJavaParser;
+import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.comments.BlockComment;
 import com.github.javaparser.ast.comments.Comment;
 import com.github.javaparser.ast.expr.Expression;
@@ -8,6 +9,7 @@ import com.github.javaparser.ast.expr.MethodCallExpr;
 import com.github.javaparser.ast.expr.NameExpr;
 import io.princeofspace.Formatter;
 import io.princeofspace.model.FormatterConfig;
+import io.princeofspace.testing.DetachedCommentRecorder;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -15,7 +17,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Regression coverage for the four printer hot paths optimized for issue #188:
  * {@code prepareSemicolonSuffix}, {@code takeExpressionBoundaryComments},
- * {@code chainHasLineOrBlockComments} and {@code firstPrintedAfter}.
+ * {@code chainHasLineOrBlockComments} and {@code firstPrintedAfter}; and for the detaching of
+ * printed orphan comments (issue #240).
  *
  * <p>Exact-output cases pin comment placement and blank lines and check idempotency, so a
  * scan-avoiding shortcut that drops, moves or reorders a comment fails here.
@@ -723,5 +726,30 @@ class PrinterCommentHotPathTest {
                     }
                 }
                 """);
+    }
+
+    // --- printed orphan comments ---
+
+    @Test
+    void printedCommentsAboveEnumFieldAreDetachedOnceEach() {
+        // Detaching them one by one rebuilds the list of the others each time, which took seconds for
+        // 2,000 comments. The rebuild detaches a later comment again and again, so the count shows it.
+        CompilationUnit unit = StaticJavaParser.parse(
+                """
+                enum E {
+                    ;
+                    // one
+                    // two
+                    // three
+
+                    static int x;
+                }
+                """);
+        DetachedCommentRecorder recorder = new DetachedCommentRecorder();
+        unit.registerForSubtree(recorder);
+
+        new PrettyPrinter(FormatterConfig.defaults()).print(unit);
+
+        assertThat(recorder.detached()).containsExactly("one", "two", "three");
     }
 }

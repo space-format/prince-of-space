@@ -727,10 +727,10 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                     && CommentUtils.hasSourceBlankLineBetween(c, i + 1 < toPrint.size() ? toPrint.get(i + 1) : node)) {
                 printer.println();
             }
-            if (c.isOrphan()) {
-                CommentUtils.removeOrphanCommentByIdentity(parent, c);
-            }
         }
+        // Each removal rebuilds the parent's list, so one per comment is quadratic in a long group.
+        CommentUtils.removeOrphanCommentsByIdentity(
+                parent, toPrint.stream().filter(Comment::isOrphan).toList());
     }
 
     private static boolean isAnnotationArrayValueContext(Node parent) {

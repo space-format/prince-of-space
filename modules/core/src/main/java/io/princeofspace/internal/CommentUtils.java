@@ -293,6 +293,13 @@ final class CommentUtils {
         removeOrphanComments(owner, orphan -> orphan == comment);
     }
 
+    /** Removes all given comments in one rebuild, by identity like {@link #removeOrphanCommentByIdentity}. */
+    static void removeOrphanCommentsByIdentity(Node owner, Collection<Comment> comments) {
+        Set<Comment> removed = Collections.newSetFromMap(new IdentityHashMap<>());
+        removed.addAll(comments);
+        removeOrphanComments(owner, removed::contains);
+    }
+
     private static void removeOrphanComments(Node owner, Predicate<Comment> matches) {
         if (owner.getOrphanComments().isEmpty()) {
             return;
