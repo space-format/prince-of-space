@@ -109,13 +109,12 @@ final class ArgumentListFormatter {
 
     /**
      * Whether a comment alone puts the list on its own lines. A line comment printed after an inline
-     * separator ends the previous item's line and the next pass gives it to that item, so any such
-     * record pattern component counts, not only the first item.
+     * separator or opening parenthesis ends the line of whatever comes before it, and the next pass
+     * gives it to that, so any such pattern counts, not only the first item.
      */
     boolean commentForcesLines(NodeList<? extends Expression> args) {
-        return args.size() > SINGLE_ITEM_COUNT
-                && (CommentUtils.hasLineOrBlockComment(args.get(0))
-                        || args.stream().anyMatch(CommentUtils::isLineCommentedPattern));
+        return (args.size() > SINGLE_ITEM_COUNT && CommentUtils.hasLineOrBlockComment(args.get(0)))
+                || args.stream().anyMatch(CommentUtils::isLineCommentedPattern);
     }
 
     /**

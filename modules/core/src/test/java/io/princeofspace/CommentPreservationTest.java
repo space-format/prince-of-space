@@ -1253,6 +1253,65 @@ class CommentPreservationTest {
         assertThat(new Formatter(config).format(out)).isEqualTo(out);
     }
 
+    // Intent: canonical Rule 10, a comment inside a later component stays with that component, not an earlier one.
+    @ParameterizedTest
+    @EnumSource(WrapStyle.class)
+    void commentsInsideLaterRecordPatternComponents_stayWithThem(WrapStyle style) {
+        FormatterConfig config = FormatterConfig.builder()
+                .indentSize(2)
+                .wrapStyle(style)
+                .javaLanguageLevel(JavaLanguageLevel.of(25))
+                .build();
+        String input = """
+                class T {
+                    boolean f(Object o) {
+                        return o instanceof Route(var start, Point( // the end
+                            var x, var y), Label(var text // shown on the map
+                            ), int // in metres
+                            length);
+                    }
+                }
+                """;
+
+        String out = new Formatter(config).format(input);
+
+        assertThat(out).containsPattern("\\n( +)var start,\\n\\1// the end\\n\\1Point\\(var x, var y\\),"
+                + "\\n\\1Label\\(\\n( +)// shown on the map\\n\\2var text\\),"
+                + "\\n\\1// in metres\\n\\1int length\\)");
+        assertThat(new Formatter(config).format(out)).isEqualTo(out);
+    }
+
+    // Intent: canonical Rule 10, no comment is lost: every comment above a component stays there, in source order.
+    @ParameterizedTest
+    @EnumSource(WrapStyle.class)
+    void severalCommentsAboveARecordPatternComponent_allStayAboveIt(WrapStyle style) {
+        FormatterConfig config = FormatterConfig.builder()
+                .indentSize(2)
+                .wrapStyle(style)
+                .javaLanguageLevel(JavaLanguageLevel.of(25))
+                .build();
+        String input = """
+                class T {
+                    boolean f(Object o) {
+                        return o instanceof Point(var x,
+                            // height above the ground
+                            // in metres
+                            var y,
+                            // never negative
+                            /* checked by the constructor */
+                            var z);
+                    }
+                }
+                """;
+
+        String out = new Formatter(config).format(input);
+
+        assertThat(out).containsPattern("\\n( +)var x,"
+                + "\\n\\1// height above the ground\\n\\1// in metres\\n\\1var y,"
+                + "\\n\\1// never negative\\n\\1/\\* checked by the constructor \\*/\\n\\1var z\\)");
+        assertThat(new Formatter(config).format(out)).isEqualTo(out);
+    }
+
     private static String formatAndAssertFenceFixedPoint(String input) {
         String out = JAVA_25.format(input);
         assertThat(out).containsOnlyOnce("// spotless:off").containsOnlyOnce("// spotless:on");

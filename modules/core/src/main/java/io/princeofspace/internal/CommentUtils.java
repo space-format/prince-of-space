@@ -31,8 +31,10 @@ import com.github.javaparser.ast.expr.MethodCallExpr;
 import com.github.javaparser.ast.expr.NormalAnnotationExpr;
 import com.github.javaparser.ast.expr.ObjectCreationExpr;
 import com.github.javaparser.ast.expr.PatternExpr;
+import com.github.javaparser.ast.expr.RecordPatternExpr;
 import com.github.javaparser.ast.expr.SingleMemberAnnotationExpr;
 import com.github.javaparser.ast.expr.SwitchExpr;
+import com.github.javaparser.ast.expr.TypePatternExpr;
 import com.github.javaparser.ast.modules.ModuleDeclaration;
 import com.github.javaparser.ast.nodeTypes.NodeWithAnnotations;
 import com.github.javaparser.ast.nodeTypes.NodeWithArguments;
@@ -47,6 +49,7 @@ import com.github.javaparser.ast.stmt.SwitchStmt;
 import com.github.javaparser.ast.stmt.ThrowStmt;
 import com.github.javaparser.ast.type.ArrayType;
 import com.github.javaparser.ast.type.ClassOrInterfaceType;
+import com.github.javaparser.ast.type.Type;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayDeque;
@@ -187,10 +190,15 @@ final class CommentUtils {
     /**
      * JavaParser 3.29.0 can give a comment to an array creation level or an array type alone, where
      * the printer drops it. Each such comment moves to a node that is printed. Comments before the
-     * node are left where they are.
+     * node are left where they are. The comments of listed patterns move in the same walk.
      */
     static void rehomeUnprintedComments(Node root) {
-        for (Node node : root.findAll(Node.class, node -> node instanceof ArrayCreationLevel || node instanceof ArrayType)) {
+        for (Node node : root.findAll(Node.class, node -> node instanceof ArrayCreationLevel || node instanceof ArrayType
+                || node instanceof PatternExpr)) {
+            if (node instanceof PatternExpr pattern) {
+                gatherListedPatternComments(pattern);
+                continue;
+            }
             Optional<Comment> comment = node.getComment().filter(candidate ->
                     candidate.getBegin().orElseThrow().isAfter(node.getBegin().orElseThrow()));
             Optional<Node> host = comment.flatMap(ignored -> printingHost(node));
@@ -199,6 +207,28 @@ final class CommentUtils {
             }
             node.removeComment();
             attachInSourceOrder(host.orElseThrow(), comment.orElseThrow());
+        }
+    }
+
+    /**
+     * Comments inside a listed pattern's type or further up above the pattern print out of order, too
+     * late for the list layout to see them, or not at all. The pattern holds them in source order instead.
+     */
+    private static void gatherListedPatternComments(PatternExpr pattern) {
+        Node list = pattern.getParentNode().orElseThrow();
+        if (!(list instanceof RecordPatternExpr || list instanceof SwitchEntry)) {
+            return;
+        }
+        List<Comment> comments = new ArrayList<>(list.getOrphanComments());
+        comments.removeIf(comment -> comment.getBegin().orElseThrow().isAfter(pattern.getBegin().orElseThrow()));
+        Optional<Type> type = pattern instanceof RecordPatternExpr recordPattern ? Optional.of(recordPattern.getType())
+                : pattern.toTypePatternExpr().map(TypePatternExpr::getType);
+        type.flatMap(Node::getComment).filter(LineComment.class::isInstance).ifPresent(comments::add);
+        type.map(Node::getAllContainedComments).orElseGet(List::of).stream()
+                .filter(LineComment.class::isInstance).forEach(comments::add);
+        for (Comment comment : comments) {
+            removeMirroredCommentOwners(list, comment);
+            attachInSourceOrder(pattern, comment);
         }
     }
 
@@ -1360,7 +1390,8 @@ final class CommentUtils {
     }
 
     static boolean isLineCommentedPattern(Node node) {
-        return node instanceof PatternExpr && node.getComment().filter(LineComment.class::isInstance).isPresent();
+        return node instanceof PatternExpr && node.getComment().map(CommentUtils::commentsSharingHost)
+                .orElseGet(List::of).stream().anyMatch(LineComment.class::isInstance);
     }
 
     /** Returns true when a node's direct comment is line/block style. */
