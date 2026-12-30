@@ -30,7 +30,6 @@ import com.github.javaparser.ast.expr.MemberValuePair;
 import com.github.javaparser.ast.expr.MethodCallExpr;
 import com.github.javaparser.ast.expr.NormalAnnotationExpr;
 import com.github.javaparser.ast.expr.ObjectCreationExpr;
-import com.github.javaparser.ast.expr.PatternExpr;
 import com.github.javaparser.ast.expr.SimpleName;
 import com.github.javaparser.ast.expr.SingleMemberAnnotationExpr;
 import com.github.javaparser.ast.expr.StringLiteralExpr;
@@ -186,6 +185,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
             CommentUtils.normaliseOperatorAndIfCommentOwners(n);
             inlineBlockComments.collect(n);
             // Last, so the steps above claim by position what they can: they cannot see comments sharing a host.
+            CommentUtils.normalisePatternListComments(n);
             CommentUtils.rehomeUnprintedComments(n);
             super.visit(n, arg);
         } finally {
@@ -1391,7 +1391,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                 inlineBlockComments.printEmptyArguments(methodCall, printer);
             }
             if (!isNullOrEmpty(args)) {
-                wrapped = argumentListFormatter.argsNeedWrap(args);
+                wrapped = argumentListFormatter.argsNeedWrap(args) || argumentListFormatter.hasLineCommentedPattern(args);
                 trailingLambda = wrapped && argumentListFormatter.shouldUseTrailingLambdaLayout(args);
                 if (trailingLambda) {
                     // TDR-021: trailing-lambda keeps the lambda header on the call line. The lambda
@@ -1413,7 +1413,6 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                                     || CommentUtils.hasAnyLineOrBlockCommentOnLambda(args.get(0)));
                     // Leading comments force a continuation even when the argument fits within the line length.
                     applyWrappedListIndent = commentedSingleArgument
-                            || (args.get(0) instanceof PatternExpr && argumentListFormatter.commentForcesLines(args))
                             || (wrapped
                                     && (args.size() > SINGLE_ITEM_COUNT
                                             || argumentListFormatter.shouldBreakBeforeSingleWrappedArg(args.get(0))));
@@ -1781,7 +1780,10 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
             inlineBlockComments.printAfterDefaultKeyword(entry, printer);
         } else {
             printer.print("case ");
-            argumentListFormatter.printCommaSeparatedExprs(labels, arg);
+            try (LayoutContext.SilentCloseable ignored =
+                    ctx.wrappedDelimitedListScope(argumentListFormatter.hasLineCommentedPattern(labels))) {
+                argumentListFormatter.printCommaSeparatedExprs(labels, arg);
+            }
             if (entry.isDefault()) {
                 printer.print(", default");
             }

@@ -108,13 +108,12 @@ final class ArgumentListFormatter {
     }
 
     /**
-     * Whether a comment alone puts the list on its own lines. A line comment printed after an inline
-     * separator or opening parenthesis ends the line of whatever comes before it, and the next pass
-     * gives it to that, so any such pattern counts, not only the first item.
+     * Whether a line comment puts a pattern list on separate lines. Printed after an inline separator or
+     * opening parenthesis, the comment ends the line of whatever comes before it, and the next pass gives
+     * it to that.
      */
-    boolean commentForcesLines(NodeList<? extends Expression> args) {
-        return (args.size() > SINGLE_ITEM_COUNT && CommentUtils.hasLineOrBlockComment(args.get(0)))
-                || args.stream().anyMatch(CommentUtils::isLineCommentedPattern);
+    boolean hasLineCommentedPattern(NodeList<? extends Expression> args) {
+        return args.stream().anyMatch(CommentUtils::isLineCommentedPattern);
     }
 
     /**
@@ -130,11 +129,12 @@ final class ArgumentListFormatter {
             ctx.accept(args.get(0), arg);
             return;
         }
-        if (commentForcesLines(args)) {
+        boolean commentedPattern = hasLineCommentedPattern(args);
+        if (commentedPattern || (args.size() > SINGLE_ITEM_COUNT && CommentUtils.hasLineOrBlockComment(args.get(0)))) {
             ctx.println();
             ctx.printCont();
-            // Greedy lines would put a commented pattern back after an inline separator.
-            if (fmt.wrapStyle() == WrapStyle.WIDE && args.stream().noneMatch(CommentUtils::isLineCommentedPattern)) {
+            // R10: every pattern beside a line-commented one gets its own line too, so greedy packing is off.
+            if (fmt.wrapStyle() == WrapStyle.WIDE && !commentedPattern) {
                 int extraLastLine = fmt.closingParenOnNewLine() ? 2 : 0;
                 printGreedyCommaLines(args, arg, 0, extraLastLine);
             } else {

@@ -23,6 +23,7 @@ import com.github.javaparser.ast.expr.AnnotationExpr;
 import com.github.javaparser.ast.expr.ArrayCreationExpr;
 import com.github.javaparser.ast.expr.AssignExpr;
 import com.github.javaparser.ast.expr.BinaryExpr;
+import com.github.javaparser.ast.expr.ComponentPatternExpr;
 import com.github.javaparser.ast.expr.ConditionalExpr;
 import com.github.javaparser.ast.expr.EnclosedExpr;
 import com.github.javaparser.ast.expr.Expression;
@@ -32,9 +33,9 @@ import com.github.javaparser.ast.expr.NormalAnnotationExpr;
 import com.github.javaparser.ast.expr.ObjectCreationExpr;
 import com.github.javaparser.ast.expr.PatternExpr;
 import com.github.javaparser.ast.expr.RecordPatternExpr;
+import com.github.javaparser.ast.expr.SimpleName;
 import com.github.javaparser.ast.expr.SingleMemberAnnotationExpr;
 import com.github.javaparser.ast.expr.SwitchExpr;
-import com.github.javaparser.ast.expr.TypePatternExpr;
 import com.github.javaparser.ast.modules.ModuleDeclaration;
 import com.github.javaparser.ast.nodeTypes.NodeWithAnnotations;
 import com.github.javaparser.ast.nodeTypes.NodeWithArguments;
@@ -65,6 +66,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
+import java.util.NavigableSet;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -188,17 +190,134 @@ final class CommentUtils {
     }
 
     /**
+     * Gives each pattern of a line-commented record pattern or case label list the comments that belong
+     * to it by position. The parser can leave them on the pattern's type, on the list or on a neighbour,
+     * where they print beside another pattern or not at all.
+     */
+    static void normalisePatternListComments(CompilationUnit unit) {
+        NavigableSet<Position> starts = unit.findData(SOURCE_COMMENT_STARTS)
+                .map(NavigableMap::navigableKeySet).orElseGet(Collections::emptyNavigableSet);
+        if (starts.isEmpty()) {
+            return;
+        }
+        for (Node list : unit.findAll(Node.class, node -> node instanceof RecordPatternExpr || node instanceof SwitchEntry)) {
+            NodeList<? extends Expression> patterns = list instanceof RecordPatternExpr recordPattern
+                    ? recordPattern.getPatternList() : ((SwitchEntry) list).getLabels();
+            if (!patterns.isEmpty() && patterns.get(0) instanceof ComponentPatternExpr) {
+                assignPatternComments(list, patterns, starts);
+            }
+        }
+    }
+
+    private static void assignPatternComments(Node list, NodeList<? extends Expression> patterns,
+            NavigableSet<Position> starts) {
+        Map<Position, Comment> byPosition = patternListComments(list, patterns);
+        List<Comment> comments = List.copyOf(byPosition.values());
+        if (comments.stream().noneMatch(LineComment.class::isInstance)) {
+            return;
+        }
+        removeCommentOwnersAtPositions(list, byPosition.keySet());
+        int from = 0;
+        for (int i = 0; i < patterns.size(); i++) {
+            int to = i + 1 == patterns.size() ? comments.size()
+                    : endOfPatternComments(comments, from, patterns.get(i), firstToken(patterns.get(i + 1)));
+            attachPatternComments(patterns.get(i), comments.subList(from, to), byPosition.keySet(), starts);
+            from = to;
+        }
+    }
+
+    /** Sorted by position, which also drops the copy an earlier step can leave on a second node. */
+    private static Map<Position, Comment> patternListComments(Node list, NodeList<? extends Expression> patterns) {
+        List<Comment> comments = new ArrayList<>(list.getOrphanComments());
+        for (Expression pattern : patterns) {
+            if (pattern instanceof PatternExpr typed) {
+                List<Comment> inside = new ArrayList<>(typed.getType().getAllContainedComments());
+                typed.getType().getComment().ifPresent(inside::add);
+                pattern.toTypePatternExpr().ifPresent(typePattern -> {
+                    inside.addAll(typePattern.getOrphanComments());
+                    typePattern.getName().getComment().ifPresent(inside::add);
+                });
+                // The parser can give the last pattern in a nested list a comment that follows that list.
+                Position end = pattern.getEnd().orElseThrow();
+                pattern.getAllContainedComments().stream()
+                        .filter(comment -> startOf(comment).isAfter(end)).forEach(inside::add);
+                inside.stream().flatMap(comment -> commentsSharingHost(comment).stream())
+                        .filter(LineComment.class::isInstance).forEach(comments::add);
+            }
+        }
+        // Comments after the last label belong to the guard or the body.
+        Position listEnd = (list instanceof SwitchEntry ? patterns.get(patterns.size() - 1) : list).getEnd().orElseThrow();
+        comments.removeIf(comment -> startOf(comment).isAfter(listEnd));
+        patterns.forEach(pattern -> pattern.getComment().map(CommentUtils::commentsSharingHost).ifPresent(comments::addAll));
+        Map<Position, Comment> byPosition = new TreeMap<>();
+        comments.forEach(comment -> byPosition.put(startOf(comment), comment));
+        return byPosition;
+    }
+
+    /** A line comment that ends the pattern's last line belongs to the pattern, with any comments before it. */
+    private static int endOfPatternComments(List<Comment> comments, int from, Node pattern, Position next) {
+        Position end = pattern.getEnd().orElseThrow();
+        int to = from;
+        while (to < comments.size() && startOf(comments.get(to)).isBefore(end)) {
+            to++;
+        }
+        for (int i = to; i < comments.size() && startOf(comments.get(i)).line == end.line
+                && startOf(comments.get(i)).isBefore(next); i++) {
+            if (comments.get(i) instanceof LineComment) {
+                return i + 1;
+            }
+        }
+        return to;
+    }
+
+    /**
+     * Comments go above their pattern. One that would cross a comment printed inside the pattern stays
+     * before the next part of the pattern, or with the last pattern of its nested list.
+     */
+    private static void attachPatternComments(Expression pattern, List<Comment> comments, Set<Position> moving,
+            NavigableSet<Position> starts) {
+        if (comments.isEmpty()) {
+            return;
+        }
+        Optional<Position> firstInside = starts.subSet(firstToken(pattern), pattern.getEnd().orElseThrow()).stream()
+                .filter(start -> !moving.contains(start)).findFirst();
+        List<Comment> above = new ArrayList<>();
+        for (Comment comment : comments) {
+            if (firstInside.filter(startOf(comment)::isAfter).isPresent()) {
+                attachInSourceOrder(nextPatternPart(pattern, startOf(comment)), List.of(comment));
+            } else {
+                above.add(comment);
+            }
+        }
+        attachInSourceOrder(pattern, above);
+    }
+
+    /** The innermost node that starts next, since an outer one prints its comments before its annotations. */
+    private static Node nextPatternPart(Expression pattern, Position start) {
+        return pattern.findAll(Node.class, node -> (node instanceof Type || node instanceof SimpleName
+                        || node instanceof ComponentPatternExpr) && node.getBegin().orElseThrow().isAfter(start)).stream()
+                .reduce((first, node) -> node.getBegin().orElseThrow().isAfter(first.getBegin().orElseThrow()) ? first : node)
+                .orElseGet(() -> pattern.toRecordPatternExpr().flatMap(nested -> nested.getPatternList().getLast())
+                        .map(Node.class::cast).orElse(pattern));
+    }
+
+    /** JavaParser leaves modifiers and annotations out of a pattern's range. */
+    private static Position firstToken(Node pattern) {
+        return pattern.findAll(Node.class, node -> !(node instanceof Comment)).stream()
+                .map(node -> node.getBegin().orElseThrow()).min(Comparator.naturalOrder()).orElseThrow();
+    }
+
+    private static Position startOf(Comment comment) {
+        return comment.getBegin().orElseThrow();
+    }
+
+    /**
      * JavaParser 3.29.0 can give a comment to an array creation level or an array type alone, where
      * the printer drops it. Each such comment moves to a node that is printed. Comments before the
-     * node are left where they are. The comments of listed patterns move in the same walk.
+     * node are left where they are.
      */
     static void rehomeUnprintedComments(Node root) {
-        for (Node node : root.findAll(Node.class, node -> node instanceof ArrayCreationLevel || node instanceof ArrayType
-                || node instanceof PatternExpr)) {
-            if (node instanceof PatternExpr pattern) {
-                gatherListedPatternComments(pattern);
-                continue;
-            }
+        for (Node node : root.findAll(Node.class, node -> node instanceof ArrayCreationLevel || node instanceof ArrayType)) {
             Optional<Comment> comment = node.getComment().filter(candidate ->
                     candidate.getBegin().orElseThrow().isAfter(node.getBegin().orElseThrow()));
             Optional<Node> host = comment.flatMap(ignored -> printingHost(node));
@@ -206,29 +325,7 @@ final class CommentUtils {
                 continue;
             }
             node.removeComment();
-            attachInSourceOrder(host.orElseThrow(), comment.orElseThrow());
-        }
-    }
-
-    /**
-     * Comments inside a listed pattern's type or further up above the pattern print out of order, too
-     * late for the list layout to see them, or not at all. The pattern holds them in source order instead.
-     */
-    private static void gatherListedPatternComments(PatternExpr pattern) {
-        Node list = pattern.getParentNode().orElseThrow();
-        if (!(list instanceof RecordPatternExpr || list instanceof SwitchEntry)) {
-            return;
-        }
-        List<Comment> comments = new ArrayList<>(list.getOrphanComments());
-        comments.removeIf(comment -> comment.getBegin().orElseThrow().isAfter(pattern.getBegin().orElseThrow()));
-        Optional<Type> type = pattern instanceof RecordPatternExpr recordPattern ? Optional.of(recordPattern.getType())
-                : pattern.toTypePatternExpr().map(TypePatternExpr::getType);
-        type.flatMap(Node::getComment).filter(LineComment.class::isInstance).ifPresent(comments::add);
-        type.map(Node::getAllContainedComments).orElseGet(List::of).stream()
-                .filter(LineComment.class::isInstance).forEach(comments::add);
-        for (Comment comment : comments) {
-            removeMirroredCommentOwners(list, comment);
-            attachInSourceOrder(pattern, comment);
+            attachInSourceOrder(host.orElseThrow(), List.of(comment.orElseThrow()));
         }
     }
 
@@ -250,9 +347,12 @@ final class CommentUtils {
     }
 
     /** A node holds one comment, so further ones ride on it and {@link #commentsSharingHost} lists them all. */
-    private static void attachInSourceOrder(Node host, Comment comment) {
+    private static void attachInSourceOrder(Node host, List<Comment> added) {
+        if (added.isEmpty()) {
+            return;
+        }
         List<Comment> comments = new ArrayList<>(host.getComment().map(CommentUtils::commentsSharingHost).orElseGet(List::of));
-        comments.add(comment);
+        comments.addAll(added);
         comments.sort(Comparator.comparing(candidate -> candidate.getBegin().orElseThrow()));
         host.getComment().ifPresent(previous -> previous.removeData(SHARED_HOST_COMMENTS));
         host.setComment(comments.get(0));
@@ -1389,9 +1489,17 @@ final class CommentUtils {
         return comment instanceof LineComment || comment instanceof BlockComment;
     }
 
+    /** Whether a pattern holds a line comment outside the component list of a record pattern. */
     static boolean isLineCommentedPattern(Node node) {
-        return node instanceof PatternExpr && node.getComment().map(CommentUtils::commentsSharingHost)
-                .orElseGet(List::of).stream().anyMatch(LineComment.class::isInstance);
+        if (!(node instanceof ComponentPatternExpr)) {
+            return false;
+        }
+        Node head = node instanceof RecordPatternExpr recordPattern ? recordPattern.getType() : node;
+        List<Comment> comments = new ArrayList<>(head.getAllContainedComments());
+        head.getComment().ifPresent(comments::add);
+        node.getComment().ifPresent(comments::add);
+        return comments.stream().flatMap(comment -> commentsSharingHost(comment).stream())
+                .anyMatch(LineComment.class::isInstance);
     }
 
     /** Returns true when a node's direct comment is line/block style. */

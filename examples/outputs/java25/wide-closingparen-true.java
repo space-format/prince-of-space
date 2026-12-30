@@ -404,7 +404,8 @@ public class FormatterShowcase
             case Shape.Triangle(
                     var b,
                     // height above the base
-                    var h) -> "tri:" + b + "x" + h;
+                    var h
+            ) -> "tri:" + b + "x" + h;
         };
     }
 
