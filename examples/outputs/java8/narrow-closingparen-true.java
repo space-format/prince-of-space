@@ -1167,15 +1167,19 @@ public class FormatterShowcase
     // Scenario 83: Isolated surrogate code units in char literals are re-emitted as Unicode escapes
     private char scenario83HighSurrogate = '\uD801';
     private char scenario83LowSurrogate = '\uDC01';
+
     // Scenario 84: Escaped NUL and surrogate escapes in Javadoc, block, and line comments stay printable
     /**
      * Scenario 84 Javadoc: an escaped NUL stays printable: {@code \u0000}
      */
     private int scenario84JavadocEscapedNul;
+
     /* Scenario 84 block comment: surrogate escape stays escaped: \uD801 and NUL \u0000; legacy star *\u005C\u005Cu002A/ stays inside */
     private int scenario84BlockCommentEscapes;
+
     // Scenario 84 line comment: NUL \u0000 and low surrogate \uDC01 stay escaped
     private int scenario84LineCommentEscapes;
+
     // Scenario 85: Escaped string literals are measured at escaped width and wrap without splitting an escape
     private static final String SCENARIO85_LITERAL_ESCAPE = "\\n";
     private static final String SCENARIO85_INSERTED_ESCAPE = "\uD800\u005C\u005C\uDC00";
@@ -1277,6 +1281,29 @@ public class FormatterShowcase
 
        Whitespace-only lines follow the blank-line rules. */
     private int scenario88BlockCommentWhitespace;
+
+    // Scenario 89: Field groups separated by source blank lines
+    static class Scenario89FieldGroups {
+        private static final String ROLE_ADMIN = "admin";
+        private static final String ROLE_USER = "user";
+
+        // Limits
+        // applied per request
+        private static final int MAX_ITEMS = 10;
+
+        /**
+         * Display name.
+         */
+        private final String name = "scenario 89";
+        @Deprecated
+        private int legacyCount;
+
+        private long total;
+
+        long total() {
+            return total;
+        }
+    }
 
     // Placeholder methods
     private void validate(String locale) {

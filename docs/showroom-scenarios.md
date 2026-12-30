@@ -57,3 +57,5 @@ Scenario 85 also combines a Unicode-escaped backslash with literal backslashes. 
 **Scenario 87** (line comments on method-chain receivers) appears in all four trees. It covers an empty comment on the outer receiver and an explanatory comment on a nested receiver, each kept on its original line while the chains wrap.
 
 **Scenario 88** (block-comment whitespace and quoted comment markers) appears in all four trees. It preserves asterisk-only comment lines and normalises whitespace-only lines after a string containing `/*`. The following `/*/` starts a block comment whose first content character is `/`; its opening delimiter overlaps the raw closing delimiter found by a text search starting at the quoted marker. Scenario 84 covers Unicode comment escapes separately.
+
+**Scenario 89** (field groups in a nested class) appears in all four trees and uses Java 8-compatible syntax. It covers a blank line before a two-line `//` comment, two blank lines that collapse to one, a Javadoc and an annotated field with no blank line, and the blank line the formatter adds before a method (Rule 9, TDR-038).

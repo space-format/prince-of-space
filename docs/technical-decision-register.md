@@ -330,3 +330,11 @@ Use it as the primary source of *why* design choices exist.
 - **Rationale:** The repository blocked `pull_request_target` at startup. A privileged `pull_request` job would run the proposed workflow revision, including changes to its own actions. A default-branch `workflow_run` publisher keeps approval credentials separate from those changes.
 - **Consequences:** Only single-commit updates qualify. Every dependency in the signed commit metadata must be a patch update unless all changed files are workflows. Other updates require manual review. The publisher binds the review and merge request to the verified SHA. Keep `GH_ACTIONS_PUSH_TOKEN` in Actions only. After merging, validate approval and auto-merge on the next eligible update.
 - **Related docs:** `docs/contributing.md`, `.github/workflows/dependabot-auto-merge.yml`, TDR-035
+
+### TDR-038: Keep source blank lines between fields
+- **Date:** 2026-12-24
+- **Status:** Accepted
+- **Decision:** Between two consecutive fields, print one blank line if the source has one before the second field or its leading comments (Rule 9). Other adjacent members keep exactly one blank line. No configuration option controls this.
+- **Rationale:** Developers split fields into groups with blank lines, for example constants and instance state, and the formatter merged the groups. Statement bodies already keep a single source blank line as developer intent. A blank line before a field's comment counts because that comment often names the group.
+- **Consequences:** Code formatted by earlier versions has no blank lines between fields, so its output does not change. A blank line between a detached comment and the next field is still removed. Between statements, a comment in the gap still drops the blank line; between fields it does not.
+- **Related docs:** `docs/canonical-formatting-rules.md` (Rule 9), `docs/formatting-rules.md` (Blank Lines), `docs/showroom-scenarios.md` (Scenario 89)
