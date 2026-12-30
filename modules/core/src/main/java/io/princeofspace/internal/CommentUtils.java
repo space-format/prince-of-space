@@ -30,6 +30,7 @@ import com.github.javaparser.ast.expr.LambdaExpr;
 import com.github.javaparser.ast.expr.MethodCallExpr;
 import com.github.javaparser.ast.expr.NormalAnnotationExpr;
 import com.github.javaparser.ast.expr.ObjectCreationExpr;
+import com.github.javaparser.ast.expr.PatternExpr;
 import com.github.javaparser.ast.expr.SingleMemberAnnotationExpr;
 import com.github.javaparser.ast.expr.SwitchExpr;
 import com.github.javaparser.ast.modules.ModuleDeclaration;
@@ -176,8 +177,9 @@ final class CommentUtils {
     }
 
     /**
-     * JavaParser 3.29.0 can give a comment to an array creation level or an array type alone, where the printer drops it. Each such comment moves to an enclosing node that
-     * prints it. Comments before the node are left where they are.
+     * JavaParser 3.29.0 can give a comment to an array creation level or an array type alone, where
+     * the printer drops it. Each such comment moves to a node that is printed. Comments before the
+     * node are left where they are.
      */
     static void rehomeUnprintedComments(Node root) {
         for (Node node : root.findAll(Node.class, node -> node instanceof ArrayCreationLevel || node instanceof ArrayType)) {
@@ -1276,6 +1278,10 @@ final class CommentUtils {
     }
 
     /** Returns true when a node's direct comment is line/block style. */
+    static boolean isLineCommentedPattern(Node node) {
+        return node instanceof PatternExpr && node.getComment().filter(LineComment.class::isInstance).isPresent();
+    }
+
     static boolean hasLineOrBlockComment(Node node) {
         Optional<Comment> c = node.getComment();
         if (c.isEmpty()) {

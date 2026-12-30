@@ -1151,6 +1151,39 @@ class CommentPreservationTest {
         assertThat(JAVA_25.format(out)).isEqualTo(out);
     }
 
+    // Intent: canonical Rule 10, a comment stays with the record pattern component it was written beside.
+    @ParameterizedTest
+    @EnumSource(WrapStyle.class)
+    void commentsOnLaterRecordPatternComponents_stayBesideThem(WrapStyle style) {
+        FormatterConfig config = FormatterConfig.builder()
+                .indentSize(2)
+                .wrapStyle(style)
+                .javaLanguageLevel(JavaLanguageLevel.of(25))
+                .build();
+        String input = """
+                class T {
+                    boolean f(Object o) {
+                        return o instanceof Segment(Point(var x,
+                            var y, // vertical
+                            var z // depth
+                        ), var label);
+                    }
+                }
+                """;
+
+        String firstPass = new Formatter(config, true).format(input);
+        String out = new Formatter(config).format(input);
+
+        for (String formatted : new String[] {firstPass, out}) {
+            assertThat(formatted)
+                    .containsOnlyOnce("// vertical")
+                    .containsOnlyOnce("// depth")
+                    // Each comment on its own line above its component, all at the components' indent.
+                    .containsPattern("\\n( +)var x,\\n\\1// vertical\\n\\1var y,\\n\\1// depth\\n\\1var z\\)");
+        }
+        assertThat(new Formatter(config).format(out)).isEqualTo(out);
+    }
+
     private static String formatAndAssertFenceFixedPoint(String input) {
         String out = JAVA_25.format(input);
         assertThat(out).containsOnlyOnce("// spotless:off").containsOnlyOnce("// spotless:on");

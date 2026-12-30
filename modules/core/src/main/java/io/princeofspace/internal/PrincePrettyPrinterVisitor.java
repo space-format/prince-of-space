@@ -30,6 +30,7 @@ import com.github.javaparser.ast.expr.MemberValuePair;
 import com.github.javaparser.ast.expr.MethodCallExpr;
 import com.github.javaparser.ast.expr.NormalAnnotationExpr;
 import com.github.javaparser.ast.expr.ObjectCreationExpr;
+import com.github.javaparser.ast.expr.PatternExpr;
 import com.github.javaparser.ast.expr.SimpleName;
 import com.github.javaparser.ast.expr.SingleMemberAnnotationExpr;
 import com.github.javaparser.ast.expr.StringLiteralExpr;
@@ -1417,6 +1418,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                                     || CommentUtils.hasAnyLineOrBlockCommentOnLambda(args.get(0)));
                     // Leading comments force a continuation even when the argument fits within the line length.
                     applyWrappedListIndent = commentedSingleArgument
+                            || (args.get(0) instanceof PatternExpr && argumentListFormatter.commentForcesLines(args))
                             || (wrapped
                                     && (args.size() > SINGLE_ITEM_COUNT
                                             || argumentListFormatter.shouldBreakBeforeSingleWrappedArg(args.get(0))));

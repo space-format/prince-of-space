@@ -108,6 +108,17 @@ final class ArgumentListFormatter {
     }
 
     /**
+     * Whether a comment alone puts the list on its own lines. A line comment printed after an inline
+     * separator ends the previous item's line and the next pass gives it to that item, so any such
+     * record pattern component counts, not only the first item.
+     */
+    boolean commentForcesLines(NodeList<? extends Expression> args) {
+        return args.size() > SINGLE_ITEM_COUNT
+                && (CommentUtils.hasLineOrBlockComment(args.get(0))
+                        || args.stream().anyMatch(CommentUtils::isLineCommentedPattern));
+    }
+
+    /**
      * Prints a comma-separated list of expressions, applying the same wrapping rules as method
      * call arguments (including comment-aware and greedy wide wrapping).
      */
@@ -120,10 +131,11 @@ final class ArgumentListFormatter {
             ctx.accept(args.get(0), arg);
             return;
         }
-        if (args.size() > SINGLE_ITEM_COUNT && CommentUtils.hasLineOrBlockComment(args.get(0))) {
+        if (commentForcesLines(args)) {
             ctx.println();
             ctx.printCont();
-            if (fmt.wrapStyle() == WrapStyle.WIDE) {
+            // Greedy lines would put a commented pattern back after an inline separator.
+            if (fmt.wrapStyle() == WrapStyle.WIDE && args.stream().noneMatch(CommentUtils::isLineCommentedPattern)) {
                 int extraLastLine = fmt.closingParenOnNewLine() ? 2 : 0;
                 printGreedyCommaLines(args, arg, 0, extraLastLine);
             } else {
