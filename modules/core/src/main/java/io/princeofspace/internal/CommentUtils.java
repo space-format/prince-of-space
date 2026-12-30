@@ -1359,11 +1359,11 @@ final class CommentUtils {
         return comment instanceof LineComment || comment instanceof BlockComment;
     }
 
-    /** Returns true when a node's direct comment is line/block style. */
     static boolean isLineCommentedPattern(Node node) {
         return node instanceof PatternExpr && node.getComment().filter(LineComment.class::isInstance).isPresent();
     }
 
+    /** Returns true when a node's direct comment is line/block style. */
     static boolean hasLineOrBlockComment(Node node) {
         Optional<Comment> c = node.getComment();
         if (c.isEmpty()) {
