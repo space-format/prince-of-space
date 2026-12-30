@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * R10: a line comment beside the end of a multi-line statement prints after that statement, even when the
  * statement's last part starts on the same line as the comment.
- * A comment at the end of a colon-style case stays in that case (TDR-039).
+ * At the end of a colon-style case that another label follows, the comment stays beside the statement.
  */
 class StatementSuffixCommentTest {
 
@@ -294,21 +294,24 @@ class StatementSuffixCommentTest {
 
     @Test
     void commentAfterThousandsOfTokensOnTheClosingLine_isFormatted() {
-        String formatted = new Formatter(CONFIG).format(inMethod(
+        Formatter formatter = new Formatter(CONFIG);
+        String formatted = formatter.format(inMethod(
                 "try {\n    a();\n} catch (E e) { c(); } { int[] v = {" + "1,".repeat(5_000) + "1}; } // note\n"));
         assertThat(formatted).containsOnlyOnce("// note").contains("} catch (E e) {").endsWith("        // note\n    }\n}\n");
+        assertThat(formatter.format(formatted)).isEqualTo(formatted);
     }
 
     @ParameterizedTest
     @MethodSource("statementEndings")
-    void commentFollowsTheStatement_atTheEndOfANonFinalCase(Shape shape) {
+    void commentStaysBesideTheStatement_atTheEndOfANonFinalCase(Shape shape) {
+        String expected = shape.expected().replace("\n/* first */", " /* first */").replace("\n// note", " // note");
         assertFormatting(
                 inMethod("switch (k) {\n    case 1:\n" + shape.input().indent(8) + "    default:\n        next();\n}\n"),
-                inMethod("switch (k) {\n    case 1:\n" + shape.expected().indent(8) + "    default:\n        next();\n}\n"));
+                inMethod("switch (k) {\n    case 1:\n" + expected.indent(8) + "    default:\n        next();\n}\n"));
     }
 
     @Test
-    void commentFollowsTheStatement_atTheEndOfANonFinalSwitchExpressionCase() {
+    void commentStaysBesideTheStatement_atTheEndOfANonFinalSwitchExpressionCase() {
         assertFormatting(
                 inMethod("""
                         int i = switch (k) {
@@ -327,8 +330,7 @@ class StatementSuffixCommentTest {
                                     yield 1;
                                 } else {
                                     yield 2;
-                                }
-                                // note
+                                } // note
                             default:
                                 yield 3;
                         };
@@ -336,17 +338,42 @@ class StatementSuffixCommentTest {
     }
 
     @Test
-    void commentsBetweenCases_splitAtTheFirstOneIndentedLikeTheNextLabel() {
+    void javadocStyleCommentBeforeTheLineComment_keepsItsPlaceAtTheEndOfANonFinalCase() {
         assertFormatting(
                 inMethod("""
                         switch (k) {
                             case 1:
-                                a();
-                                // falls through
-                                /** on purpose */
-                                /* really */
-                            // about two
-                                // more about two
+                                if (x) {
+                                    a();
+                                } else { c(); } /** first */ // note
+                            default:
+                                next();
+                        }
+                        """),
+                inMethod("""
+                        switch (k) {
+                            case 1:
+                                if (x) {
+                                    a();
+                                } else {
+                                    c();
+                                } /** first */ // note
+                            default:
+                                next();
+                        }
+                        """));
+    }
+
+    @Test
+    void commentsOnTheirOwnLinesAfterACase_goToTheNextLabel() {
+        assertFormatting(
+                inMethod("""
+                        switch (k) {
+                            case 1:
+                                try {
+                                    a();
+                                } catch (E e) { c(); } // note
+                                // about two
                             case 2:
                                 b();
                         }
@@ -354,15 +381,41 @@ class StatementSuffixCommentTest {
                 inMethod("""
                         switch (k) {
                             case 1:
-                                a();
-                                // falls through
-                                /**
-                                 * on purpose
-                                 */
-                                /* really */
+                                try {
+                                    a();
+                                } catch (E e) {
+                                    c();
+                                } // note
                             // about two
-                            // more about two
                             case 2:
+                                b();
+                        }
+                        """));
+    }
+
+    @Test
+    void commentBesideAOneLineStatement_atTheEndOfANonFinalCase_staysWithThatStatement() {
+        assertFormatting(
+                inMethod("""
+                        switch (k) {
+                            case 1: break; // about one
+                            case 2:
+                                a();
+                                break; // about the break
+                            default:
+                                b();
+                        }
+                        """),
+                inMethod("""
+                        switch (k) {
+                            // about one
+                            case 1:
+                                break;
+                            case 2:
+                                a();
+                                // about the break
+                                break;
+                            default:
                                 b();
                         }
                         """));
