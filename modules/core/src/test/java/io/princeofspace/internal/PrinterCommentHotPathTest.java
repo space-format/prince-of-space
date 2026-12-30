@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Regression coverage for the four printer hot paths optimized for issue #188:
  * {@code prepareSemicolonSuffix}, {@code takeExpressionBoundaryComments},
- * {@code chainHasLineOrBlockComments} and {@code hasLineOrBlockCommentPrintedBeforeNode}.
+ * {@code chainHasLineOrBlockComments} and {@code firstLineInStatementGap}.
  *
  * <p>Exact-output cases pin comment placement and blank lines and check idempotency, so a
  * scan-avoiding shortcut that drops, moves or reorders a comment fails here.
@@ -516,7 +516,7 @@ class PrinterCommentHotPathTest {
                 """);
     }
 
-    // --- hasLineOrBlockCommentPrintedBeforeNode: blank-line decisions ---
+    // --- firstLineInStatementGap: blank-line decisions ---
 
     @Test
     void blankLine_beforePlainStatementIsPreserved() {
@@ -567,7 +567,7 @@ class PrinterCommentHotPathTest {
     }
 
     @Test
-    void blankLine_beforeLeadingCommentStatementIsSuppressed() {
+    void blankLine_beforeLeadingCommentStatementIsPreserved() {
         assertFormatsTo(
                 """
                 class T {
@@ -583,6 +583,7 @@ class PrinterCommentHotPathTest {
                 class T {
                     void m() {
                         int a = 1;
+
                         // note
                         int b = 2;
                     }
@@ -591,7 +592,7 @@ class PrinterCommentHotPathTest {
     }
 
     @Test
-    void blankLine_beforeMultilineLeadingCommentIsSuppressed() {
+    void blankLine_beforeMultilineLeadingCommentIsPreserved() {
         assertFormatsTo(
                 """
                 class T {
@@ -608,6 +609,7 @@ class PrinterCommentHotPathTest {
                 class T {
                     void m() {
                         int a = 1;
+
                         /* note
                  */
                         int b = 2;
@@ -617,9 +619,9 @@ class PrinterCommentHotPathTest {
     }
 
     @Test
-    void blankLine_beforeDescendantFirstLineCommentIsSuppressed() {
-        // The comment attaches to a descendant of the statement and starts on the
-        // statement's first line, so only the contained-comment walk can decide this.
+    void blankLine_beforeDescendantFirstLineCommentIsPreserved() {
+        // The comment starts on the statement's first line, so it lies after the source gap
+        // even though it prints on a later line.
         assertFormatsTo(
                 """
                 class T {
@@ -634,6 +636,7 @@ class PrinterCommentHotPathTest {
                 class T {
                     void m() {
                         int a = 1;
+
                         Object o = new Foo() {
                             /* c */
                             void f() {}
@@ -694,7 +697,7 @@ class PrinterCommentHotPathTest {
     }
 
     @Test
-    void blankLine_nestedLambdaWithLeadingCommentIsSuppressed() {
+    void blankLine_nestedLambdaWithLeadingCommentIsPreserved() {
         assertFormatsTo(
                 """
                 class T {
@@ -713,6 +716,7 @@ class PrinterCommentHotPathTest {
                     void m(List<String> items) {
                         items.forEach(x -> {
                             System.out.println(x);
+
                             // nested leading
                             System.out.println(x);
                         });

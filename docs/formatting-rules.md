@@ -434,11 +434,11 @@ if (condition) {
 ### Blank Lines
 
 - One blank line around every member that is not a field, such as methods, constructors and nested types
-- Between fields, a blank line only where the source has one, placed above the field's comments
+- Between fields, one blank line only where the source has one directly before the field's comments, or before the field when it has none
 - A blank line contains only whitespace; lines containing `*` in ordinary `/* ... */` comments are not blank
 - Outside text blocks, collapse consecutive blank lines to at most one, including inside ordinary block comments
 - Outside text blocks, remove blank lines after an opening brace or before a closing brace
-- Preserve single blank lines within method bodies (developer intent)
+- Preserve single blank lines within statement blocks, such as method, constructor and lambda bodies, including before the first comment that prints before the next statement (developer intent)
 - Keep blank lines inside text blocks, including those beside literal braces
 
 ---

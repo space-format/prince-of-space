@@ -465,8 +465,7 @@ final class CommentUtils {
         return takeCommentsBetween(root, start, end, CommentUtils::isLineOrBlock);
     }
 
-    /** Comments after {@code start} and before {@code end} that belong to {@code root}; detaches nothing. */
-    private static List<Comment> commentsBetween(Node root, Position start, Position end,
+    private static List<Comment> takeCommentsBetween(Node root, Position start, Position end,
             Predicate<Comment> include) {
         if (!sourceGapMayContainComments(root, start, end)) {
             return List.of();
@@ -479,12 +478,6 @@ final class CommentUtils {
                 || !comment.getBegin().orElseThrow().isAfter(start)
                 || !comment.getEnd().orElseThrow().isBefore(end));
         comments.sort(Comparator.comparing(comment -> comment.getBegin().orElseThrow()));
-        return comments;
-    }
-
-    private static List<Comment> takeCommentsBetween(Node root, Position start, Position end,
-            Predicate<Comment> include) {
-        List<Comment> comments = commentsBetween(root, start, end, include);
         for (Comment comment : comments) {
             removeMirroredCommentOwners(root, comment);
         }
@@ -1175,73 +1168,33 @@ final class CommentUtils {
         }
     }
 
-    /** Returns whether comments exist between two statements in the same block. */
-    static boolean hasCommentBetweenStatements(BlockStmt block, Statement previous, Statement current) {
-        return hasCommentBetweenStatements(block.getAllContainedComments(), previous, current);
-    }
-
     /**
-     * Same predicate as {@link #hasCommentBetweenStatements(BlockStmt, Statement, Statement)} but
-     * receives a pre-collected list of the block's contained comments so the caller can amortize
-     * one {@link Node#getAllContainedComments()} traversal across all statement pairs in the block
-     * (the underlying call recursively walks the whole subtree and allocates a fresh
-     * {@link java.util.LinkedList}, so calling it once per pair is O(N²) per block).
+     * Returns the first source line in a statement gap using comments that can still print before
+     * the current statement after the previous statement has printed. Comments retained by the
+     * previous statement, including nested suffixes, therefore leave its following blank line intact.
      */
-    static boolean hasCommentBetweenStatements(
-            List<Comment> blockContainedComments, Statement previous, Statement current) {
-        if (blockContainedComments.isEmpty()
-                || previous.getRange().isEmpty()
-                || current.getRange().isEmpty()) {
-            return false;
+    static int firstLineInStatementGap(BlockStmt block, Statement previous, Statement current) {
+        Position previousEnd = previous.getRange().orElseThrow().end;
+        int firstLine = current.getRange().orElseThrow().begin.line;
+        if (!scopedGapMayContainComments(previousEnd, new Position(firstLine, 1))) {
+            // No source comment starts between the previous statement and this statement's
+            // first line, so the walk below could not find an earlier line. It would copy every
+            // comment in the statement's subtree at each nesting level (#188).
+            return firstLine;
         }
-        int startLineExclusive = previous.getRange().get().end.line;
-        int currentLine = current.getRange().get().begin.line;
-        int currentColumn = current.getRange().get().begin.column;
-        for (Comment comment : blockContainedComments) {
+        List<Comment> printableComments = new ArrayList<>(block.getOrphanComments());
+        current.getComment().ifPresent(printableComments::add);
+        printableComments.addAll(current.getAllContainedComments());
+        for (Comment comment : printableComments) {
             if (comment.getRange().isEmpty()) {
                 continue;
             }
-            int line = comment.getRange().get().begin.line;
-            if (line > startLineExclusive && line < currentLine) {
-                return true;
-            }
-            if (line == currentLine && comment.getRange().get().end.column < currentColumn) {
-                return true;
+            Position begin = comment.getRange().get().begin;
+            if (begin.isAfter(previousEnd) && begin.line < firstLine) {
+                firstLine = begin.line;
             }
         }
-        return false;
-    }
-
-    /** Returns true when a line/block comment would print before the node body. */
-    static boolean hasLineOrBlockCommentPrintedBeforeNode(Node node) {
-        if (node.getRange().isEmpty()) {
-            return false;
-        }
-        int nodeBegin = node.getRange().get().begin.line;
-        Optional<Comment> c = node.getComment();
-        if (c.isPresent()
-                && (c.get() instanceof LineComment || c.get() instanceof BlockComment)
-                && c.get().getRange().isPresent()
-                && c.get().getRange().get().begin.line <= nodeBegin) {
-            return true;
-        }
-        if (!beforeNodeFirstLineMayContainComments(node, nodeBegin)) {
-            return false;
-        }
-        for (Comment nested : node.getAllContainedComments()) {
-            if ((nested instanceof LineComment || nested instanceof BlockComment)
-                    && nested.getRange().isPresent()
-                    && nested.getRange().get().begin.line <= nodeBegin) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** Returns true for the statement kinds whose visit prints a semicolon suffix. */
-    static boolean isSemicolonSuffixStatement(Node node) {
-        return node instanceof ExpressionStmt || node instanceof ReturnStmt || node instanceof ThrowStmt
-                || node instanceof ExplicitConstructorInvocationStmt;
+        return firstLine;
     }
 
     /**
@@ -1255,31 +1208,6 @@ final class CommentUtils {
                 .map(entry -> entry.getType() != SwitchEntry.Type.STATEMENT_GROUP)
                 .orElse(false);
         return !arrow && !hasCommentInside(node) && trailing.stream().noneMatch(BlockComment.class::isInstance);
-    }
-
-    /**
-     * Returns true when a block statement's own trailing line comments will print above it
-     * ({@link #printsSemicolonSuffixBeforeStatement}). Re-parsed, they lead the statement and the
-     * blank-line rule already drops the blank before it, so dropping it now saves a pass (#189).
-     */
-    static boolean printsTrailingLineCommentBeforeStatement(Statement statement) {
-        if (!isSemicolonSuffixStatement(statement)) {
-            return false;
-        }
-        List<Comment> trailing = lookTrailingComments(statement);
-        return !trailing.isEmpty() && printsSemicolonSuffixBeforeStatement(statement, trailing);
-    }
-
-    /** Same comments as {@link #takeTrailingComments}, without detaching any owner. */
-    private static List<Comment> lookTrailingComments(Node node) {
-        if (node.containsData(SEMICOLON_SUFFIX)) {
-            return node.getData(SEMICOLON_SUFFIX);
-        }
-        if (node.getEnd().isEmpty()) {
-            return List.of();
-        }
-        Position end = node.getEnd().orElseThrow();
-        return commentsBetween(node, end, new Position(end.line + 1, 1), CommentUtils::isLineOrBlock);
     }
 
     /** Returns true when a lambda node owns a line/block comment. */
@@ -1695,23 +1623,6 @@ final class CommentUtils {
         // A source-position window is not sound: a comment before an enclosing '(' can be
         // attached inside the chain while sitting outside the chain's token span.
         return hasAnyLineOrBlockComment(outermost);
-    }
-
-    /**
-     * True when a comment may sit between the code token before the node and the end of the
-     * node's first line. For a statement that follows another statement, which is all the
-     * blank-line loops pass, a contained comment starting on or before that line lies there.
-     */
-    private static boolean beforeNodeFirstLineMayContainComments(Node node, int nodeBeginLine) {
-        JavaToken first = node.getTokenRange().map(range -> range.getBegin()).orElse(null);
-        if (first == null) {
-            return true;
-        }
-        Position lower = previousCodeToken(first).flatMap(JavaToken::getRange).map(range -> range.end).orElse(null);
-        if (lower == null) {
-            return true;
-        }
-        return scopedGapMayContainComments(lower, new Position(nodeBeginLine + 1, 1));
     }
 
     /** Returns true when any argument is a lambda with a block body. */
