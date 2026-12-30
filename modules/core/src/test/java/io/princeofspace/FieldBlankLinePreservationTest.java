@@ -328,6 +328,44 @@ class FieldBlankLinePreservationTest {
         assertFormatsTo(input, expected);
     }
 
+    @Test
+    void keepsSourceBlankLineAfterInlineCommentThatEndsInOpeningBrace() {
+        String input = """
+                class T {
+                    int a; /* note */ // example {
+
+                    int b;
+                }
+                """;
+
+        assertFormatsTo(input, input);
+    }
+
+    @Test
+    void keepsCommentsBelowSemicolonOfEnumWithoutConstants() {
+        String input = """
+                class T {
+                    enum A {
+                        ;
+                        // section
+
+                        static int a;
+                    }
+
+                    enum B {
+                        // no constants
+                        ;
+                        // section
+
+                        // explains b
+                        static int b;
+                    }
+                }
+                """;
+
+        assertFormatsTo(input, input);
+    }
+
     private void assertFormatsTo(String input, String expected) {
         String output = formatter.format(input);
 

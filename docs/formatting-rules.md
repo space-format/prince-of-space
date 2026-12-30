@@ -438,7 +438,9 @@ if (condition) {
 - Between a field's comments, and between those comments and the field, one blank line only where the source has one
 - A blank line contains only whitespace; lines containing `*` in ordinary `/* ... */` comments are not blank
 - Outside text blocks, collapse consecutive blank lines to at most one, including inside ordinary block comments
-- Outside text blocks, remove blank lines after an opening brace or before a closing brace, and around `case` and `default` labels
+- Outside text blocks, remove blank lines after an opening brace or before a closing brace
+- Remove blank lines between a `case` or `default` label and the first statement or comment under it, and between the end of one label's statements and the next label, including beside comments there
+- Remove blank lines between arrow rules, and beside comments between them or after the last one
 - Preserve single blank lines between statements, in blocks such as method, constructor and lambda bodies and under colon-style `case` labels, including before, between and after the comments there (developer intent)
 - Keep blank lines inside text blocks, including those beside literal braces
 

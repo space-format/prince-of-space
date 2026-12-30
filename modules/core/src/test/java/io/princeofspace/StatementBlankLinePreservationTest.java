@@ -195,15 +195,150 @@ class StatementBlankLinePreservationTest {
     void keepsSourceBlankLineAfterLineCommentThatEndsInOpeningBrace() {
         String input = """
                 class T {
-                    void m() {
+                    void m(int x) {
                         // if (ready) {
 
-                        a();
+                        a(); /* note */ // while (ready) {
+
+                        b();
+                        switch (x) {
+                            case 1:
+                                c(); /* note */ // for (;;) {
+
+                                d();
+                        }
                     }
                 }
                 """;
 
         assertFormatsTo(input, input);
+    }
+
+    @Test
+    void keepsJavadocThatEndsColonStyleSwitchInItsLastGroup() {
+        String input = """
+                class T {
+                    int m(int x) {
+                        switch (x) {
+                            default:
+                                a();
+
+                                /**
+                                 * ends the statement
+                                 */
+                        }
+                        return switch (x) {
+                            default:
+                                yield 1;
+
+                                /**
+                                 * ends the expression
+                                 */
+                        };
+                    }
+                }
+                """;
+
+        assertFormatsTo(input, input);
+    }
+
+    @Test
+    void removesSourceBlankLinesAroundColonStyleLabels() {
+        String input = """
+                class T {
+                    void m(int x) {
+                        switch (x) {
+
+                            case 1:
+
+                                a();
+
+                            case 2:
+
+                                // section
+
+                                b();
+
+                                // falls through
+
+                            default:
+
+                            case 3:
+
+                                // nothing yet
+
+                                // but soon
+                        }
+                    }
+                }
+                """;
+        String expected = """
+                class T {
+                    void m(int x) {
+                        switch (x) {
+                            case 1:
+                                a();
+                            case 2:
+                                // section
+
+                                b();
+                            // falls through
+                            default:
+                            case 3:
+                                // nothing yet
+
+                                // but soon
+                        }
+                    }
+                }
+                """;
+
+        assertFormatsTo(input, expected);
+    }
+
+    @Test
+    void removesSourceBlankLinesBesideCommentsAfterLastArrowRule() {
+        String input = """
+                class T {
+                    int m(int x) {
+                        switch (x) {
+                            case 1 -> a();
+                            default -> b();
+
+                            // ends the statement
+
+                            /**
+                             * in two parts
+                             */
+                        }
+                        return switch (x) {
+                            default -> 1;
+
+                            // ends the expression
+                        };
+                    }
+                }
+                """;
+        String expected = """
+                class T {
+                    int m(int x) {
+                        switch (x) {
+                            case 1 -> a();
+                            default -> b();
+                                // ends the statement
+                                /**
+                                 * in two parts
+                                 */
+                        }
+                        return switch (x) {
+                            default -> 1;
+                                // ends the expression
+                        };
+                    }
+                }
+                """;
+
+        assertFormatsTo(input, expected);
     }
 
     private void assertFormatsTo(String input, String expected) {

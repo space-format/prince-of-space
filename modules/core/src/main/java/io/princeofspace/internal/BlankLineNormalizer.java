@@ -6,8 +6,10 @@ import com.github.javaparser.SimpleCharStream;
 import com.github.javaparser.Token;
 
 import java.util.Arrays;
+import java.util.regex.Pattern;
 
 import static com.github.javaparser.GeneratedJavaParserConstants.EOF;
+import static com.github.javaparser.GeneratedJavaParserConstants.SINGLE_LINE_COMMENT;
 import static com.github.javaparser.GeneratedJavaParserConstants.TEXT_BLOCK_LITERAL;
 
 /**
@@ -15,7 +17,7 @@ import static com.github.javaparser.GeneratedJavaParserConstants.TEXT_BLOCK_LITE
  *
  * <ol>
  *   <li>No blank line immediately after a line that ends with <code>{</code> (including type bodies),
- *       except a line that holds only a <code>//</code> comment.
+ *       unless a <code>//</code> comment ends the line.
  *   <li>No blank line immediately before a line that starts with <code>}</code>.
  *   <li>No consecutive blank lines (collapse to at most one).
  * </ol>
@@ -25,6 +27,8 @@ final class BlankLineNormalizer {
 
     private static final int AVG_CHARS_PER_LINE_ESTIMATE = 40;
     private static final String IMPORT_KEYWORD = "import";
+    /** Finds a line where "{" may be comment text and a blank line follows; only such a line needs the lexer. */
+    private static final Pattern BRACE_AFTER_SLASHES = Pattern.compile("//.*\\{\\s*\\R\\s*$", Pattern.MULTILINE);
 
     private BlankLineNormalizer() {}
 
@@ -58,7 +62,10 @@ final class BlankLineNormalizer {
 
         // Decide which lines to keep. A line is "blank" when it contains only whitespace.
         boolean[] keep = new boolean[lineCount];
-        keepTextBlockLines(source, keep);
+        boolean[] endsInLineComment = new boolean[lineCount];
+        if (source.contains("\"\"\"") || BRACE_AFTER_SLASHES.matcher(source).find()) {
+            markTokenLines(source, keep, endsInLineComment);
+        }
         // Track last kept non-blank line index for Rule 1 and consecutive-blank checks.
         int lastKeptNonBlank = -1;
         boolean lastKeptWasBlank = false;
@@ -69,7 +76,7 @@ final class BlankLineNormalizer {
                 lastKeptWasBlank = false;
             } else {
                 keep[i] = shouldKeepBlank(
-                        source, lineBounds, lineCount, i, lastKeptNonBlank, lastKeptWasBlank);
+                        source, lineBounds, endsInLineComment, i, lastKeptNonBlank, lastKeptWasBlank);
                 if (keep[i]) {
                     lastKeptWasBlank = true;
                 }
@@ -92,10 +99,8 @@ final class BlankLineNormalizer {
         return sb.toString();
     }
 
-    private static void keepTextBlockLines(String source, boolean[] keep) {
-        if (!source.contains("\"\"\"")) {
-            return;
-        }
+    /** Keeps every line of a text block and marks each line that ends in a {@code //} comment. */
+    private static void markTokenLines(String source, boolean[] keep, boolean[] endsInLineComment) {
         GeneratedJavaParserTokenManager lexer =
                 new GeneratedJavaParserTokenManager(new SimpleCharStream(Providers.provider(source)));
         Token token;
@@ -103,6 +108,11 @@ final class BlankLineNormalizer {
             token = lexer.getNextToken();
             if (token.kind == TEXT_BLOCK_LITERAL) {
                 Arrays.fill(keep, token.beginLine - 1, token.endLine, true);
+            }
+            for (Token skipped = token.specialToken; skipped != null; skipped = skipped.specialToken) {
+                if (skipped.kind == SINGLE_LINE_COMMENT) {
+                    endsInLineComment[skipped.beginLine - 1] = true;
+                }
             }
         } while (token.kind != EOF);
     }
@@ -129,7 +139,7 @@ final class BlankLineNormalizer {
     private static boolean shouldKeepBlank(
             String source,
             int[] lineBounds,
-            int lineCount,
+            boolean[] endsInLineComment,
             int blankIndex,
             int lastKeptNonBlank,
             boolean lastKeptWasBlank) {
@@ -141,7 +151,7 @@ final class BlankLineNormalizer {
 
         // Find next non-blank line (forward scan from blankIndex+1).
         int nextNonBlank = -1;
-        for (int j = blankIndex + 1; j < lineCount; j++) {
+        for (int j = blankIndex + 1; j < endsInLineComment.length; j++) {
             if (!isBlankLine(source, lineBounds, j)) {
                 nextNonBlank = j;
                 break;
@@ -159,11 +169,10 @@ final class BlankLineNormalizer {
             }
         }
 
-        // Rule 1: no blank immediately after "{", unless it only ends the text of a line comment
-        if (lastKeptNonBlank >= 0
+        // Rule 1: no blank immediately after "{"
+        if (lastKeptNonBlank >= 0 && !endsInLineComment[lastKeptNonBlank]
                 && trimmedEndsWith(
-                        source, lineStart(lineBounds, lastKeptNonBlank), lineEnd(lineBounds, lastKeptNonBlank), '{')
-                && !isLineComment(source, lineStart(lineBounds, lastKeptNonBlank))) {
+                        source, lineStart(lineBounds, lastKeptNonBlank), lineEnd(lineBounds, lastKeptNonBlank), '{')) {
             return false;
         }
 
@@ -202,14 +211,6 @@ final class BlankLineNormalizer {
             return false;
         }
         return Character.isWhitespace(s.charAt(i + keywordLen));
-    }
-
-    private static boolean isLineComment(String s, int start) {
-        int i = start;
-        while (i < s.length() && Character.isWhitespace(s.charAt(i))) {
-            i++;
-        }
-        return s.startsWith("//", i);
     }
 
     private static boolean trimmedEndsWith(String s, int start, int end, char c) {

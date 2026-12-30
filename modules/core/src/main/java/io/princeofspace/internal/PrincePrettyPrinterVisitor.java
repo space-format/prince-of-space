@@ -605,11 +605,11 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                 commentsAtEnd++;
             }
         }
-        boolean endsStatements = node instanceof BlockStmt || node instanceof SwitchEntry;
+        boolean keepsBlankLines = holdsStatementList(node);
         for (int i = everything.size() - commentsAtEnd; i < everything.size(); i++) {
             Node c = everything.get(i);
             // R9: a blank line below a case label goes, like one below an opening brace.
-            if (endsStatements && i > 0 && !(everything.get(i - 1) instanceof Expression)
+            if (keepsBlankLines && i > 0 && !(everything.get(i - 1) instanceof Expression)
                     && CommentUtils.hasSourceBlankLineBetween(everything.get(i - 1), c)) {
                 printer.println();
             }
@@ -711,7 +711,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                 isAnnotationArrayValueContext(parent)
                         || isTryResourceContext(parent, node);
         boolean keepsBlankLines = node instanceof FieldDeclaration
-                || node instanceof Statement && (parent instanceof BlockStmt || parent instanceof SwitchEntry);
+                || (node instanceof Statement && holdsStatementList(parent));
         for (int i = 0; i < toPrint.size(); i++) {
             Comment c = toPrint.get(i);
             if (keepContinuationAfterOrphanComment && c instanceof BlockComment blockComment) {
@@ -770,9 +770,10 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         printer.print(" */");
     }
 
-    /** Returns whether the source has a blank line before {@code node} or, if it has any, its leading comments. */
-    private static boolean hasSourceBlankLineBefore(Node node, Node previous) {
-        return CommentUtils.hasSourceBlankLineBetween(previous, CommentUtils.firstPrintedAfter(previous, node));
+    /** Returns whether R9 keeps blank lines between the direct children: in a block or under a colon-style label. */
+    private static boolean holdsStatementList(Node node) {
+        return node instanceof BlockStmt
+                || (node instanceof SwitchEntry entry && entry.getType() == SwitchEntry.Type.STATEMENT_GROUP);
     }
 
     @Override
@@ -783,7 +784,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                 printer.println();
                 // R9: exactly one blank line around non-field members; between fields, only a source blank line.
                 if (!(prev instanceof FieldDeclaration && member instanceof FieldDeclaration)
-                        || hasSourceBlankLineBefore(member, prev)) {
+                        || CommentUtils.hasSourceBlankLineBefore(member, prev)) {
                     printer.println();
                 }
             }
@@ -818,7 +819,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
     private void printStatements(NodeList<Statement> statements, Void arg) {
         @Nullable Statement prev = null;
         for (Statement s : statements) {
-            if (prev != null && hasSourceBlankLineBefore(s, prev)) {
+            if (prev != null && CommentUtils.hasSourceBlankLineBefore(s, prev)) {
                 printer.println();
             }
             s.accept(this, arg);

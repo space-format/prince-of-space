@@ -828,6 +828,11 @@ final class CommentUtils {
         return previous;
     }
 
+    static boolean followsSemicolon(Comment comment) {
+        return comment.getTokenRange().flatMap(range -> previousCodeToken(range.getBegin()))
+                .filter(token -> token.getText().equals(";")).isPresent();
+    }
+
     /** Keeps comments at operator and branch boundaries outside the nodes to which JavaParser attaches them. */
     static void normaliseOperatorAndIfCommentOwners(Node root) {
         for (ConditionalExpr expression : root.findAll(ConditionalExpr.class)) {
@@ -1119,7 +1124,8 @@ final class CommentUtils {
         Optional<Position> start = last.getStatements().isEmpty() ? last.getEnd()
                 : last.getStatements().get(last.getStatements().size() - 1).getEnd();
         if (start.isPresent()) {
-            for (Comment comment : takeCommentsBetween(root, start.orElseThrow(), owner.getEnd().orElseThrow())) {
+            for (Comment comment : takeCommentsBetween(root, start.orElseThrow(), owner.getEnd().orElseThrow(),
+                    comment -> true)) {
                 last.addOrphanComment(comment);
             }
         }
@@ -1220,15 +1226,24 @@ final class CommentUtils {
         }
     }
 
+    /** Returns whether the source has a blank line before {@code node} or, if it has any, its leading comments. */
+    static boolean hasSourceBlankLineBefore(Node node, Node previous) {
+        // Most neighbours are on adjacent lines, so check that before looking for comments.
+        return hasRoomForBlankLine(previous, node)
+                && hasSourceBlankLineBetween(previous, firstPrintedAfter(previous, node));
+    }
+
+    private static boolean hasRoomForBlankLine(Node left, Node right) {
+        return left.getEnd().isPresent() && right.getBegin().isPresent()
+                && right.getBegin().orElseThrow().line > left.getEnd().orElseThrow().line + 1;
+    }
+
     /**
      * Returns the leading comment of {@code current} that prints first after {@code previous}, or
      * {@code current} when none does. A comment that {@code previous} has already printed, such as a
      * suffix beside its semicolon, is no longer attached and does not count.
      */
     static Node firstPrintedAfter(Node previous, Node current) {
-        if (previous.getEnd().isEmpty() || current.getBegin().isEmpty()) {
-            return current;
-        }
         Position start = previous.getEnd().orElseThrow();
         Position end = current.getBegin().orElseThrow();
         if (!scopedGapMayContainComments(start, end)) {
@@ -1250,13 +1265,10 @@ final class CommentUtils {
      * because a line that holds only a comment or a stray {@code ;} is not blank.
      */
     static boolean hasSourceBlankLineBetween(Node left, Node right) {
-        if (left.getEnd().isEmpty() || right.getBegin().isEmpty()) {
+        if (!hasRoomForBlankLine(left, right)) {
             return false;
         }
         Position end = right.getBegin().orElseThrow();
-        if (end.line <= left.getEnd().orElseThrow().line + 1) {
-            return false;
-        }
         boolean lineIsBlank = false;
         var token = left.getTokenRange().flatMap(range -> range.getEnd().getNextToken());
         while (token.flatMap(JavaToken::getRange).filter(range -> range.begin.isBefore(end)).isPresent()) {
