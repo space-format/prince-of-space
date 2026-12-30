@@ -293,6 +293,21 @@ class StatementSuffixCommentTest {
     }
 
     @Test
+    void commentAfterTheEnclosingMethodOnTheClosingLine_isNotMovedIntoThatMethod() {
+        Formatter formatter = new Formatter(CONFIG);
+        String formatted = formatter.format("""
+                class T {
+                    void m() {
+                        do {
+                            a();
+                        } while (x); } // note
+                }
+                """);
+        assertThat(formatted).containsOnlyOnce("// note").doesNotContain("// note\n    }");
+        assertThat(formatter.format(formatted)).isEqualTo(formatted);
+    }
+
+    @Test
     void commentAfterThousandsOfTokensOnTheClosingLine_isFormatted() {
         Formatter formatter = new Formatter(CONFIG);
         String formatted = formatter.format(inMethod(
@@ -334,6 +349,30 @@ class StatementSuffixCommentTest {
                             default:
                                 yield 3;
                         };
+                        """));
+    }
+
+    @Test
+    void commentFollowsTheStatement_atTheEndOfTheFinalCase() {
+        assertFormatting(
+                inMethod("""
+                        switch (k) {
+                            default:
+                                if (x) {
+                                    a();
+                                } else { c(); } // note
+                        }
+                        """),
+                inMethod("""
+                        switch (k) {
+                            default:
+                                if (x) {
+                                    a();
+                                } else {
+                                    c();
+                                }
+                                // note
+                        }
                         """));
     }
 
