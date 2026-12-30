@@ -307,9 +307,7 @@ class StatementBlankLinePreservationTest {
 
                             // ends the statement
 
-                            /**
-                             * in two parts
-                             */
+                            // in two parts
                         }
                         return switch (x) {
                             default -> 1;
@@ -326,14 +324,44 @@ class StatementBlankLinePreservationTest {
                             case 1 -> a();
                             default -> b();
                                 // ends the statement
-                                /**
-                                 * in two parts
-                                 */
+                                // in two parts
                         }
                         return switch (x) {
                             default -> 1;
                                 // ends the expression
                         };
+                    }
+                }
+                """;
+
+        assertFormatsTo(input, expected);
+    }
+
+    @Test
+    void addsNoBlankLineBelowJavadocThatEndsArrowStyleSwitch() {
+        String input = """
+                class T {
+                    void m(int x) {
+                        switch (x) {
+                            default -> a();
+                            /**
+                             * ends the rules
+                             */
+                        }
+                        b();
+                    }
+                }
+                """;
+        String expected = """
+                class T {
+                    void m(int x) {
+                        switch (x) {
+                            default -> a();
+                        }
+                        /**
+                         * ends the rules
+                         */
+                        b();
                     }
                 }
                 """;

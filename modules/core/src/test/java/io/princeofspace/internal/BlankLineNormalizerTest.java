@@ -26,6 +26,13 @@ class BlankLineNormalizerTest {
     }
 
     @Test
+    void blankAfterLineCommentThatEndsInBrace_preservedAcrossLineSeparatorCharacter() {
+        String input = "foo(); // one\u2028two {\n\nbar();";
+
+        assertThat(BlankLineNormalizer.normalize(input)).isEqualTo(input);
+    }
+
+    @Test
     void blankBeforeCloseBrace_removed() {
         assertThat(BlankLineNormalizer.normalize("{\n    foo();\n\n}"))
                 .isEqualTo("{\n    foo();\n}");

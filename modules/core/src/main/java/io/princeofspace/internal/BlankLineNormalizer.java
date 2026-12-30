@@ -6,7 +6,6 @@ import com.github.javaparser.SimpleCharStream;
 import com.github.javaparser.Token;
 
 import java.util.Arrays;
-import java.util.regex.Pattern;
 
 import static com.github.javaparser.GeneratedJavaParserConstants.EOF;
 import static com.github.javaparser.GeneratedJavaParserConstants.SINGLE_LINE_COMMENT;
@@ -27,8 +26,6 @@ final class BlankLineNormalizer {
 
     private static final int AVG_CHARS_PER_LINE_ESTIMATE = 40;
     private static final String IMPORT_KEYWORD = "import";
-    /** Finds a line where "{" may be comment text and a blank line follows; only such a line needs the lexer. */
-    private static final Pattern BRACE_AFTER_SLASHES = Pattern.compile("//.*\\{\\s*\\R\\s*$", Pattern.MULTILINE);
 
     private BlankLineNormalizer() {}
 
@@ -63,7 +60,7 @@ final class BlankLineNormalizer {
         // Decide which lines to keep. A line is "blank" when it contains only whitespace.
         boolean[] keep = new boolean[lineCount];
         boolean[] endsInLineComment = new boolean[lineCount];
-        if (source.contains("\"\"\"") || BRACE_AFTER_SLASHES.matcher(source).find()) {
+        if (source.contains("\"\"\"") || hasUnclearBrace(source, lineBounds, lineCount)) {
             markTokenLines(source, keep, endsInLineComment);
         }
         // Track last kept non-blank line index for Rule 1 and consecutive-blank checks.
@@ -97,6 +94,23 @@ final class BlankLineNormalizer {
             previousLine = i;
         }
         return sb.toString();
+    }
+
+    /**
+     * Returns whether a blank line follows a line that contains {@code //} and ends with <code>{</code>.
+     * Only the lexer can tell whether such a brace is comment text, and most sources have none.
+     */
+    private static boolean hasUnclearBrace(String source, int[] lineBounds, int lineCount) {
+        for (int i = 1; i < lineCount; i++) {
+            int start = lineStart(lineBounds, i - 1);
+            int end = lineEnd(lineBounds, i - 1);
+            if (trimmedEndsWith(source, start, end, '{')
+                    && isBlankLine(source, lineBounds, i)
+                    && source.substring(start, end).contains("//")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Keeps every line of a text block and marks each line that ends in a {@code //} comment. */

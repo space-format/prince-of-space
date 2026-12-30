@@ -1125,7 +1125,7 @@ final class CommentUtils {
                 : last.getStatements().get(last.getStatements().size() - 1).getEnd();
         if (start.isPresent()) {
             for (Comment comment : takeCommentsBetween(root, start.orElseThrow(), owner.getEnd().orElseThrow(),
-                    comment -> true)) {
+                    comment -> isLineOrBlock(comment) || last.getType() == SwitchEntry.Type.STATEMENT_GROUP)) {
                 last.addOrphanComment(comment);
             }
         }

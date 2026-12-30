@@ -77,8 +77,9 @@ final class DeclarationFormatter {
                                 e.getRange().map(r -> r.begin.line).orElse(Integer.MAX_VALUE));
             }
         }
-        // An enum without constants prints ';' before its first member, so comments below it must wait for that member.
-        boolean semicolonFirst = enumEntriesOrNull != null && enumEntriesOrNull.isEmpty() && !members.isEmpty();
+        boolean firstIsField = !members.isEmpty() && members.get(0) instanceof FieldDeclaration;
+        // An enum without constants prints ';' before its first field, so comments below it must wait for that field.
+        boolean semicolonFirst = firstIsField && enumEntriesOrNull != null && enumEntriesOrNull.isEmpty();
         List<Comment> move = new ArrayList<>();
         for (Comment c : new ArrayList<>(typeDecl.getOrphanComments())) {
             if (c.getRange().isEmpty() || (semicolonFirst && CommentUtils.followsSemicolon(c))) {
@@ -91,14 +92,12 @@ final class DeclarationFormatter {
         move.sort(
                 Comparator.comparingInt((Comment c) -> c.getRange().orElseThrow().begin.line)
                         .thenComparingInt(c -> c.getRange().orElseThrow().begin.column));
-        boolean aboveField = enumEntriesOrNull == null && !members.isEmpty()
-                && members.get(0) instanceof FieldDeclaration;
         for (int i = 0; i < move.size(); i++) {
             Comment c = move.get(i);
             c.remove();
             ctx.printComment(Optional.of(c), arg);
             // R9: a comment above a field keeps the source blank line below it.
-            if (aboveField && CommentUtils.hasSourceBlankLineBetween(
+            if (firstIsField && enumEntriesOrNull == null && CommentUtils.hasSourceBlankLineBetween(
                     c, i + 1 < move.size() ? move.get(i + 1) : members.get(0))) {
                 ctx.println();
             }
