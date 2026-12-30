@@ -30,10 +30,8 @@ import com.github.javaparser.ast.expr.LambdaExpr;
 import com.github.javaparser.ast.expr.MethodCallExpr;
 import com.github.javaparser.ast.expr.NormalAnnotationExpr;
 import com.github.javaparser.ast.expr.ObjectCreationExpr;
-import com.github.javaparser.ast.expr.RecordPatternExpr;
 import com.github.javaparser.ast.expr.SingleMemberAnnotationExpr;
 import com.github.javaparser.ast.expr.SwitchExpr;
-import com.github.javaparser.ast.expr.TypePatternExpr;
 import com.github.javaparser.ast.modules.ModuleDeclaration;
 import com.github.javaparser.ast.nodeTypes.NodeWithAnnotations;
 import com.github.javaparser.ast.nodeTypes.NodeWithArguments;
@@ -178,13 +176,11 @@ final class CommentUtils {
     }
 
     /**
-     * JavaParser 3.29.0 can give a comment to a record-pattern component, an array creation level or an
-     * array type alone, where the printer drops it. Each such comment moves to an enclosing node that
+     * JavaParser 3.29.0 can give a comment to an array creation level or an array type alone, where the printer drops it. Each such comment moves to an enclosing node that
      * prints it. Comments before the node are left where they are.
      */
     static void rehomeUnprintedComments(Node root) {
-        for (Node node : root.findAll(Node.class, node -> node instanceof TypePatternExpr
-                || node instanceof ArrayCreationLevel || node instanceof ArrayType)) {
+        for (Node node : root.findAll(Node.class, node -> node instanceof ArrayCreationLevel || node instanceof ArrayType)) {
             Optional<Comment> comment = node.getComment().filter(candidate ->
                     candidate.getBegin().orElseThrow().isAfter(node.getBegin().orElseThrow()));
             Optional<Node> host = comment.flatMap(ignored -> printingHost(node));
@@ -200,20 +196,17 @@ final class CommentUtils {
         if (node instanceof ArrayCreationLevel) {
             return node.getParentNode().map(parent -> ((ArrayCreationExpr) parent).getElementType());
         }
+        ArrayType arrayType = (ArrayType) node;
         Optional<Node> parent = node.getParentNode();
-        if (node instanceof ArrayType) {
-            while (parent.filter(ArrayType.class::isInstance).isPresent()) {
-                parent = parent.orElseThrow().getParentNode();
-            }
-            return parent;
+        while (parent.filter(ArrayType.class::isInstance).isPresent()) {
+            parent = parent.orElseThrow().getParentNode();
         }
-        // A type pattern outside a record pattern has no host that keeps the comment near it.
-        RecordPatternExpr outermost = null;
-        while (parent.filter(RecordPatternExpr.class::isInstance).isPresent()) {
-            outermost = (RecordPatternExpr) parent.orElseThrow();
-            parent = outermost.getParentNode();
+        // As a type argument, the enclosing type would print the comment before its own scope and that
+        // scope's comments; the element type prints it here, after them.
+        if (parent.filter(ClassOrInterfaceType.class::isInstance).isPresent()) {
+            return Optional.of(arrayType.getElementType());
         }
-        return Optional.ofNullable(outermost).map(RecordPatternExpr::getType);
+        return parent;
     }
 
     /** A node holds one comment, so further ones ride on it and {@link #commentsSharingHost} lists them all. */

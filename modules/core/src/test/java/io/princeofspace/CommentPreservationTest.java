@@ -1039,7 +1039,7 @@ class CommentPreservationTest {
         assertThat(JAVA_25.format(out)).isEqualTo(out);
     }
 
-    // Intent: canonical Rule 10 with TDR-038, a multi-variable for header keeps its type beside a comment.
+    // Intent: canonical Rule 10 with TDR-039, a multi-variable for header keeps its type beside a comment.
     @Test
     void commentAfterFirstForVariable_keepsTheDeclaredType() {
         String input = """
@@ -1099,6 +1099,54 @@ class CommentPreservationTest {
                     .containsOnlyOnce("// metres east")
                     .containsPattern("\\[cols\\]; // grid")
                     .containsPattern("var y\\); // point");
+        }
+        assertThat(JAVA_25.format(out)).isEqualTo(out);
+    }
+
+    // Intent: canonical Rule 10, source order. An array type argument holds the second comment.
+    @Test
+    void commentsAroundAGenericArrayTypeArgument_keepSourceOrder() {
+        String input = """
+                class T {
+                    java.util // package
+                        .List<String[] // element
+                        > f() { return null; }
+                }
+                """;
+
+        String firstPass = new Formatter(JAVA_25_CONFIG, true).format(input);
+        String out = JAVA_25.format(input);
+
+        for (String formatted : new String[] {firstPass, out}) {
+            assertThat(formatted)
+                    .containsOnlyOnce("// package")
+                    .containsOnlyOnce("// element")
+                    .containsSubsequence("// package", "// element");
+        }
+        assertThat(JAVA_25.format(out)).isEqualTo(out);
+    }
+
+    // Intent: canonical Rule 10, source order. A record pattern component holds the second comment.
+    @Test
+    void commentsOnTwoRecordPatternComponents_keepSourceOrder() {
+        String input = """
+                class T {
+                    boolean f(Object o) {
+                        return o instanceof Point(var // first
+                            x, var y // second
+                        );
+                    }
+                }
+                """;
+
+        String firstPass = new Formatter(JAVA_25_CONFIG, true).format(input);
+        String out = JAVA_25.format(input);
+
+        for (String formatted : new String[] {firstPass, out}) {
+            assertThat(formatted)
+                    .containsOnlyOnce("// first")
+                    .containsOnlyOnce("// second")
+                    .containsSubsequence("// first", "// second");
         }
         assertThat(JAVA_25.format(out)).isEqualTo(out);
     }
