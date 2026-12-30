@@ -1315,7 +1315,7 @@ class FormatterTest {
         assertThat(once).contains("\n\n        // ignore");
     }
 
-    // Intent: canonical Rule 10, formatting must not change program meaning (TDR-038).
+    // Intent: canonical Rule 10, formatting must not change program meaning (TDR-039).
     @Test
     void repeatedUnaryOperators_areNotJoined() {
         String input = """
@@ -1332,7 +1332,7 @@ class FormatterTest {
         assertThat(DEFAULT.format(out)).isEqualTo(out);
     }
 
-    // Intent: TDR-038, syntax that JavaParser 3.29.0 newly parses is formatted.
+    // Intent: TDR-039, syntax that JavaParser 3.29.0 newly parses is formatted.
     @Test
     void localEnumsLocalInterfacesAndAnnotationMemberDimensions_areFormatted() {
         String input = """
