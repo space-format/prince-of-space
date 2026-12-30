@@ -3,6 +3,7 @@ package io.princeofspace.internal;
 import com.github.javaparser.JavaToken;
 import com.github.javaparser.Position;
 import com.github.javaparser.TokenRange;
+import com.github.javaparser.ast.ArrayCreationLevel;
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.DataKey;
 import com.github.javaparser.ast.Node;
@@ -19,6 +20,7 @@ import com.github.javaparser.ast.comments.BlockComment;
 import com.github.javaparser.ast.comments.Comment;
 import com.github.javaparser.ast.comments.LineComment;
 import com.github.javaparser.ast.expr.AnnotationExpr;
+import com.github.javaparser.ast.expr.ArrayCreationExpr;
 import com.github.javaparser.ast.expr.AssignExpr;
 import com.github.javaparser.ast.expr.BinaryExpr;
 import com.github.javaparser.ast.expr.ConditionalExpr;
@@ -42,6 +44,7 @@ import com.github.javaparser.ast.stmt.Statement;
 import com.github.javaparser.ast.stmt.SwitchEntry;
 import com.github.javaparser.ast.stmt.SwitchStmt;
 import com.github.javaparser.ast.stmt.ThrowStmt;
+import com.github.javaparser.ast.type.ArrayType;
 import com.github.javaparser.ast.type.ClassOrInterfaceType;
 import org.jspecify.annotations.Nullable;
 
@@ -73,6 +76,7 @@ final class CommentUtils {
     private static final DataKey<NavigableSet<Position>> SOURCE_COMMENT_STARTS = new DataKey<>() {};
     private static final DataKey<List<Comment>> SEMICOLON_SUFFIX = new DataKey<>() {};
     private static final DataKey<List<Comment>> STATEMENT_ENDING = new DataKey<>() {};
+    private static final DataKey<List<Comment>> SHARED_HOST_COMMENTS = new DataKey<>() {};
     private static final DataKey<CaseLabelSuffix> CASE_LABEL_SUFFIX = new DataKey<>() {};
     private static final DataKey<List<Comment>> CHAIN_DOT_PREFIX = new DataKey<>() {};
     private static final DataKey<List<Comment>> CHAIN_RECEIVER_TRAILING = new DataKey<>() {};
@@ -169,6 +173,54 @@ final class CommentUtils {
             owner.addOrphanComment(comment);
             attached.add(comment);
         }
+    }
+
+    /**
+     * JavaParser 3.29.0 can give a comment to an array creation level or an array type alone, where the printer drops it. Each such comment moves to an enclosing node that
+     * prints it. Comments before the node are left where they are.
+     */
+    static void rehomeUnprintedComments(Node root) {
+        for (Node node : root.findAll(Node.class, node -> node instanceof ArrayCreationLevel || node instanceof ArrayType)) {
+            Optional<Comment> comment = node.getComment().filter(candidate ->
+                    candidate.getBegin().orElseThrow().isAfter(node.getBegin().orElseThrow()));
+            Optional<Node> host = comment.flatMap(ignored -> printingHost(node));
+            if (host.isEmpty()) {
+                continue;
+            }
+            node.removeComment();
+            attachInSourceOrder(host.orElseThrow(), comment.orElseThrow());
+        }
+    }
+
+    private static Optional<Node> printingHost(Node node) {
+        if (node instanceof ArrayCreationLevel) {
+            return node.getParentNode().map(parent -> ((ArrayCreationExpr) parent).getElementType());
+        }
+        ArrayType arrayType = (ArrayType) node;
+        Optional<Node> parent = node.getParentNode();
+        while (parent.filter(ArrayType.class::isInstance).isPresent()) {
+            parent = parent.orElseThrow().getParentNode();
+        }
+        // As a type argument, the enclosing type would print the comment before its own scope and that
+        // scope's comments; the element type prints it here, after them.
+        if (parent.filter(ClassOrInterfaceType.class::isInstance).isPresent()) {
+            return Optional.of(arrayType.getElementType());
+        }
+        return parent;
+    }
+
+    /** A node holds one comment, so further ones ride on it and {@link #commentsSharingHost} lists them all. */
+    private static void attachInSourceOrder(Node host, Comment comment) {
+        List<Comment> comments = new ArrayList<>(host.getComment().map(CommentUtils::commentsSharingHost).orElseGet(List::of));
+        comments.add(comment);
+        comments.sort(Comparator.comparing(candidate -> candidate.getBegin().orElseThrow()));
+        host.getComment().ifPresent(previous -> previous.removeData(SHARED_HOST_COMMENTS));
+        host.setComment(comments.get(0));
+        comments.get(0).setData(SHARED_HOST_COMMENTS, comments);
+    }
+
+    static List<Comment> commentsSharingHost(Comment carrier) {
+        return carrier.containsData(SHARED_HOST_COMMENTS) ? carrier.getData(SHARED_HOST_COMMENTS) : List.of(carrier);
     }
 
     /** Encodes decoded comment content without making literal backslashes eligible Unicode escapes. */

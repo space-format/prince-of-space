@@ -35,6 +35,7 @@ import com.github.javaparser.ast.expr.SingleMemberAnnotationExpr;
 import com.github.javaparser.ast.expr.StringLiteralExpr;
 import com.github.javaparser.ast.expr.SwitchExpr;
 import com.github.javaparser.ast.expr.TextBlockLiteralExpr;
+import com.github.javaparser.ast.expr.TypePatternExpr;
 import com.github.javaparser.ast.nodeTypes.NodeWithArguments;
 import com.github.javaparser.ast.nodeTypes.NodeWithVariables;
 import com.github.javaparser.ast.stmt.AssertStmt;
@@ -183,10 +184,26 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
             CommentUtils.normaliseEnclosedExpressionSuffixComments(n);
             CommentUtils.normaliseOperatorAndIfCommentOwners(n);
             inlineBlockComments.collect(n);
+            // Last, so the steps above claim by position what they can: they cannot see comments sharing a host.
+            CommentUtils.rehomeUnprintedComments(n);
             super.visit(n, arg);
         } finally {
             CommentUtils.endSourceUnitScope();
         }
+    }
+
+    @Override
+    protected void printComment(Optional<Comment> comment, Void arg) {
+        comment.ifPresent(carrier ->
+                CommentUtils.commentsSharingHost(carrier).forEach(each -> super.printComment(Optional.of(each), arg)));
+    }
+
+    // JavaParser's printer drops a type pattern's comment, and 3.29.0 gives record-pattern component
+    // comments to the pattern. Printing it here keeps it after the comments of earlier components.
+    @Override
+    public void visit(TypePatternExpr n, Void arg) {
+        printComment(n.getComment(), arg);
+        super.visit(n, arg);
     }
 
     @Override
