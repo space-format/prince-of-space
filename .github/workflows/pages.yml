@@ -11,8 +11,10 @@ on:
     branches: [main]
     paths:
       - "docs/**"
-      - "examples/inputs/**"
-      - "examples/outputs/**"
+      - "examples/scenarios/**"
+      - "modules/core/src/test/java/io/princeofspace/ComposeShowroomViews.java"
+      - "modules/core/src/test/java/io/princeofspace/ExpectedOutputs.java"
+      - "modules/core/src/test/java/io/princeofspace/ShowroomScenario.java"
       - "scripts/generate-compare.py"
       - "modules/external-compare/**"
       - "gradle/libs.versions.toml"

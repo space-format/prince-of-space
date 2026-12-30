@@ -42,9 +42,9 @@ Nyx looks at commits **after the latest `v*.*.*` tag** and applies the **stronge
 
 ### Showroom, examples, and golden files
 
-`examples/inputs/**/FormatterShowcase.java` and `examples/outputs/**` are the public **showcase of formatter output**, not just internal tests. Do **not** default those changes to `fix:` unless you are strictly correcting **wrong** output.
+The scenario folders under `examples/scenarios/` are the public **showcase of formatter output**, not just internal tests. Do **not** default those changes to `fix:` unless you are strictly correcting **wrong** output.
 
-**Heuristic — new showroom scenario → usually `feat`:** If you add a **new numbered scenario** in `FormatterShowcase.java` (or materially expand the showroom story), that almost always means the work is **broad and user-visible**—a bigger correction that covers more cases—so prefer **`feat:`**. It matches releases such as `7e619f8` (scenarios 54–55) better than a narrow `fix:`. A **one-off** layout bug with **no** new scenario can still be **`fix:`** when the story is “wrong output, tight patch.”
+**Heuristic — new showroom scenario → usually `feat`:** If you add a **new numbered scenario** under `examples/scenarios/` (or materially expand the showroom story), that almost always means the work is **broad and user-visible**—a bigger correction that covers more cases—so prefer **`feat:`**. It matches releases such as `7e619f8` (scenarios 54–55) better than a narrow `fix:`. A **one-off** layout bug with **no** new scenario can still be **`fix:`** when the story is “wrong output, tight patch.”
 
 | Situation | Prefer |
 |-----------|--------|
@@ -141,7 +141,7 @@ Re-run a workflow that pushes (e.g. **Sync README coordinates** or push a no-op 
 |---------------|-----------|
 | `./gradlew :core:test` | Default unit/integration suite (JUnit tags exclude `eval`). |
 | `./gradlew :core:evalTest` | Tagged **`eval`** harness (needs corpus env — see task description). Uses configuration-cache-friendly environment wiring. |
-| `./gradlew :core:showroomGoldenTest` | Tagged **`showroom-golden`** — asserts committed `examples/outputs/**` showroom bytes. |
+| `./gradlew :core:showroomGoldenTest` | Tagged **`showroom-golden`** — asserts each scenario's `expected.txt` under `examples/scenarios/`. |
 | `./gradlew :core:widthMeasurementBenchmark -PwidthBenchmarkArgs="<arguments>"` | Local A/B harness for wide-node width measurement: timings, output digests and before/after comparisons. Its arguments are listed in `WidthMeasurementBenchmark`. |
 
 Plain `./gradlew assemble` at the repo root builds JVM artifacts only. To also build the comparison page and the MkDocs site, run `./gradlew assembleWithDocs` or `./gradlew generateDocs` (CI publishes the docs with `generateDocs`). These need Python for the site, plus Node with npm for the comparison page.
@@ -176,8 +176,8 @@ Neither `build/compare.html` nor external formatter outputs are committed to git
 
 - Prefer **small public API** changes — every public type is a compatibility promise.
 - **JSpecify** nullability on public API; **NullAway** runs as **ERROR** on `compileJava` for `io.princeofspace` (main sources only; disabled on `compileTestJava`).
-- Any formatting behavior change should add/update a representative case in `examples/inputs/*/FormatterShowcase.java`
-  and regenerate `examples/outputs/*` (goldens). This keeps human-readable showcase coverage aligned with
+- Any formatting behavior change should add/update a representative scenario under `examples/scenarios/`
+  and regenerate its `expected.txt` (see [showroom scenarios](showroom-scenarios.md)). This keeps human-readable showcase coverage aligned with
   regression tests.
 
 ## Rules and documentation alignment
@@ -189,7 +189,7 @@ When you change what the formatter **outputs** (not just refactors or performanc
 | **Normative output contract** (what “correct” formatting is) | `docs/canonical-formatting-rules.md` — this file wins if other prose disagrees. Update **Rule 1–10** (or their sub-bullets) in the same PR as the code when behavior is intentional. |
 | **User-facing explanation or examples** (config knobs, “why it looks this way”) | `docs/formatting-rules.md` so users and the showroom story stay in sync with the engine. |
 | **Policy or a new/removed public knob, or a significant “why we did this”** | Append a record in `docs/technical-decision-register.md` (TDR). New public `FormatterConfig` options require a TDR per the canonical doc’s change control. |
-| **Regression and showcase** | Unit/integration tests; refresh showroom goldens when `examples/inputs/.../FormatterShowcase.java` or normative rules warrant it. |
+| **Regression and showcase** | Unit/integration tests; refresh showroom goldens when a scenario under `examples/scenarios/` or the normative rules warrant it. |
 
 **Agents and maintainers:** implementation code in `io.princeofspace.internal` may reference canonical rules in comments (for example `R3: …` for Rule 3 in `docs/canonical-formatting-rules.md`) to tie behavior to the contract. If you add such references, they must stay accurate when the rules change.
 

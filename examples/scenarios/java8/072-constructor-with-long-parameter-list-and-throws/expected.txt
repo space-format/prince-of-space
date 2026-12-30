@@ -1,0 +1,127 @@
+// === java 8+ | balanced-closingparen-false ===
+package com.example.showcase;
+
+class Scenario {
+    // Scenario 72: Constructor with long parameter list and throws clause
+    static final class Scenario72ConstructorWithThrowsClause {
+        Scenario72ConstructorWithThrowsClause(
+                String alphaExtraLongSymbolicHandle,
+                String bravoExtraLongSymbolicHandle,
+                int charlieExtraLongSymbolicHandle,
+                long deltaExtraLongSymbolicHandle,
+                java.util.List<String> echoExtraLongSymbolicHandle)
+                throws java.io.IOException,
+                java.lang.IllegalStateException,
+                java.util.concurrent.TimeoutException,
+                java.lang.ClassNotFoundException {
+            if (alphaExtraLongSymbolicHandle == null) {
+                throw new IllegalArgumentException(bravoExtraLongSymbolicHandle);
+            }
+        }
+    }
+}
+// === java 8+ | balanced-closingparen-true ===
+package com.example.showcase;
+
+class Scenario {
+    // Scenario 72: Constructor with long parameter list and throws clause
+    static final class Scenario72ConstructorWithThrowsClause {
+        Scenario72ConstructorWithThrowsClause(
+                String alphaExtraLongSymbolicHandle,
+                String bravoExtraLongSymbolicHandle,
+                int charlieExtraLongSymbolicHandle,
+                long deltaExtraLongSymbolicHandle,
+                java.util.List<String> echoExtraLongSymbolicHandle
+        )
+                throws java.io.IOException,
+                java.lang.IllegalStateException,
+                java.util.concurrent.TimeoutException,
+                java.lang.ClassNotFoundException {
+            if (alphaExtraLongSymbolicHandle == null) {
+                throw new IllegalArgumentException(bravoExtraLongSymbolicHandle);
+            }
+        }
+    }
+}
+// === java 8+ | narrow-closingparen-false ===
+package com.example.showcase;
+
+class Scenario {
+    // Scenario 72: Constructor with long parameter list and throws clause
+    static final class Scenario72ConstructorWithThrowsClause {
+        Scenario72ConstructorWithThrowsClause(
+                String alphaExtraLongSymbolicHandle,
+                String bravoExtraLongSymbolicHandle,
+                int charlieExtraLongSymbolicHandle,
+                long deltaExtraLongSymbolicHandle,
+                java.util.List<String> echoExtraLongSymbolicHandle)
+                throws
+                        java.io.IOException,
+                        java.lang.IllegalStateException,
+                        java.util.concurrent.TimeoutException,
+                        java.lang.ClassNotFoundException {
+            if (alphaExtraLongSymbolicHandle == null) {
+                throw new IllegalArgumentException(bravoExtraLongSymbolicHandle);
+            }
+        }
+    }
+}
+// === java 8+ | narrow-closingparen-true ===
+package com.example.showcase;
+
+class Scenario {
+    // Scenario 72: Constructor with long parameter list and throws clause
+    static final class Scenario72ConstructorWithThrowsClause {
+        Scenario72ConstructorWithThrowsClause(
+                String alphaExtraLongSymbolicHandle,
+                String bravoExtraLongSymbolicHandle,
+                int charlieExtraLongSymbolicHandle,
+                long deltaExtraLongSymbolicHandle,
+                java.util.List<String> echoExtraLongSymbolicHandle
+        )
+                throws
+                        java.io.IOException,
+                        java.lang.IllegalStateException,
+                        java.util.concurrent.TimeoutException,
+                        java.lang.ClassNotFoundException {
+            if (alphaExtraLongSymbolicHandle == null) {
+                throw new IllegalArgumentException(bravoExtraLongSymbolicHandle);
+            }
+        }
+    }
+}
+// === java 8+ | wide-closingparen-false ===
+package com.example.showcase;
+
+class Scenario {
+    // Scenario 72: Constructor with long parameter list and throws clause
+    static final class Scenario72ConstructorWithThrowsClause {
+        Scenario72ConstructorWithThrowsClause(String alphaExtraLongSymbolicHandle, String bravoExtraLongSymbolicHandle,
+                int charlieExtraLongSymbolicHandle, long deltaExtraLongSymbolicHandle,
+                java.util.List<String> echoExtraLongSymbolicHandle)
+                throws java.io.IOException, java.lang.IllegalStateException, java.util.concurrent.TimeoutException,
+                java.lang.ClassNotFoundException {
+            if (alphaExtraLongSymbolicHandle == null) {
+                throw new IllegalArgumentException(bravoExtraLongSymbolicHandle);
+            }
+        }
+    }
+}
+// === java 8+ | wide-closingparen-true ===
+package com.example.showcase;
+
+class Scenario {
+    // Scenario 72: Constructor with long parameter list and throws clause
+    static final class Scenario72ConstructorWithThrowsClause {
+        Scenario72ConstructorWithThrowsClause(String alphaExtraLongSymbolicHandle, String bravoExtraLongSymbolicHandle,
+                int charlieExtraLongSymbolicHandle, long deltaExtraLongSymbolicHandle,
+                java.util.List<String> echoExtraLongSymbolicHandle
+        )
+                throws java.io.IOException, java.lang.IllegalStateException, java.util.concurrent.TimeoutException,
+                java.lang.ClassNotFoundException {
+            if (alphaExtraLongSymbolicHandle == null) {
+                throw new IllegalArgumentException(bravoExtraLongSymbolicHandle);
+            }
+        }
+    }
+}

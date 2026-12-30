@@ -1,0 +1,62 @@
+// === java 8+ | balanced-closingparen-false, narrow-closingparen-false ===
+package com.example.showcase;
+
+class Scenario {
+    // Scenario 18: Complex generic method signature
+    public <T extends Comparable<T> & java.io.Serializable, R extends List<? super T>> R transformAndCollect(
+            List<T> source,
+            Function<T, R> transformer,
+            java.util.function.BinaryOperator<R> combiner) {
+        return source
+            .stream()
+            .map(transformer)
+            .reduce(combiner)
+            .orElseThrow(() -> new IllegalStateException("Cannot transform empty list"));
+    }
+}
+// === java 8+ | balanced-closingparen-true, narrow-closingparen-true ===
+package com.example.showcase;
+
+class Scenario {
+    // Scenario 18: Complex generic method signature
+    public <T extends Comparable<T> & java.io.Serializable, R extends List<? super T>> R transformAndCollect(
+            List<T> source,
+            Function<T, R> transformer,
+            java.util.function.BinaryOperator<R> combiner
+    ) {
+        return source
+            .stream()
+            .map(transformer)
+            .reduce(combiner)
+            .orElseThrow(() -> new IllegalStateException("Cannot transform empty list"));
+    }
+}
+// === java 8+ | wide-closingparen-false ===
+package com.example.showcase;
+
+class Scenario {
+    // Scenario 18: Complex generic method signature
+    public <T extends Comparable<T> & java.io.Serializable, R extends List<? super T>> R transformAndCollect(
+            List<T> source, Function<T, R> transformer, java.util.function.BinaryOperator<R> combiner) {
+        return source
+            .stream()
+            .map(transformer)
+            .reduce(combiner)
+            .orElseThrow(() -> new IllegalStateException("Cannot transform empty list"));
+    }
+}
+// === java 8+ | wide-closingparen-true ===
+package com.example.showcase;
+
+class Scenario {
+    // Scenario 18: Complex generic method signature
+    public <T extends Comparable<T> & java.io.Serializable, R extends List<? super T>> R transformAndCollect(
+            List<T> source, Function<T, R> transformer, java.util.function.BinaryOperator<R> combiner
+    ) {
+        return source
+            .stream()
+            .map(transformer)
+            .reduce(combiner)
+            .orElseThrow(() -> new IllegalStateException("Cannot transform empty list"));
+    }
+}

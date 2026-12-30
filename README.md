@@ -201,8 +201,8 @@ Group ID: **`io.github.space-format.prince-of-space`**. Published versions appea
 
 The `examples/` directory is the best way to evaluate how options affect real output:
 
-- **`examples/inputs/java{8,17,21,25}/FormatterShowcase.java`** — a single unformatted source file covering 46+ scenarios: constructors, method chains, lambdas, binary operators, generics, switch expressions, records, sealed types, text blocks, and more.
-- **`examples/outputs/java{8,17,21,25}/`** — 6 formatted versions per Java level (24 total), one for each combination of `wrapStyle` and `closingParenOnNewLine`.
+- **`examples/scenarios/java{8,17,21,25}/<number>-<name>/`** - one folder per scenario: constructors, method chains, lambdas, binary operators, generics, switch expressions, records, sealed types, text blocks, and more. A scenario is stored once, at the lowest Java level it compiles at.
+- In each folder, **`input.java`** is the unformatted source and **`expected.txt`** the formatted output for every combination of `wrapStyle` and `closingParenOnNewLine` (see [docs/showroom-scenarios.md](docs/showroom-scenarios.md)).
 
 Open the **[published interactive comparator](https://space-format.github.io/prince-of-space/compare.html)** for a side-by-side diff: choose a Java level, then pick any two outputs on the left and right - Prince of Space configurations **or** Google Java Format AOSP, Eclipse JDT, Palantir Java Format AOSP or Prettier with prettier-plugin-java (run via [Spotless](https://github.com/diffplug/spotless)). To build the page locally, run `./gradlew generateCompareHtml` (needs Node with npm) and open `build/compare.html`. Neither the page nor the external formatter outputs are committed to git; the CI `Comparison page` job uploads the page on pull requests and the Pages workflow publishes it. For a narrated walkthrough focused on Prince of Space options, see **[docs/output-showcase.md](docs/output-showcase.md)**.
 

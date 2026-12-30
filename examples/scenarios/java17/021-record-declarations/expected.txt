@@ -1,0 +1,80 @@
+// === java 17+ | balanced-closingparen-false, narrow-closingparen-false ===
+package com.example.showcase;
+
+class Scenario {
+    // Scenario 21: Record declarations
+    record UserProfile(String name, String email, int age) {}
+
+    record DetailedProfile(
+            String firstName,
+            String lastName,
+            String email,
+            String phone,
+            String address,
+            String city,
+            String country,
+            int age) {
+        DetailedProfile {
+            if (age < 0) {
+                throw new IllegalArgumentException("Age must be non-negative: " + age);
+            }
+        }
+    }
+}
+// === java 17+ | balanced-closingparen-true, narrow-closingparen-true ===
+package com.example.showcase;
+
+class Scenario {
+    // Scenario 21: Record declarations
+    record UserProfile(String name, String email, int age) {}
+
+    record DetailedProfile(
+            String firstName,
+            String lastName,
+            String email,
+            String phone,
+            String address,
+            String city,
+            String country,
+            int age
+    ) {
+        DetailedProfile {
+            if (age < 0) {
+                throw new IllegalArgumentException("Age must be non-negative: " + age);
+            }
+        }
+    }
+}
+// === java 17+ | wide-closingparen-false ===
+package com.example.showcase;
+
+class Scenario {
+    // Scenario 21: Record declarations
+    record UserProfile(String name, String email, int age) {}
+
+    record DetailedProfile(String firstName, String lastName, String email, String phone, String address, String city,
+            String country, int age) {
+        DetailedProfile {
+            if (age < 0) {
+                throw new IllegalArgumentException("Age must be non-negative: " + age);
+            }
+        }
+    }
+}
+// === java 17+ | wide-closingparen-true ===
+package com.example.showcase;
+
+class Scenario {
+    // Scenario 21: Record declarations
+    record UserProfile(String name, String email, int age) {}
+
+    record DetailedProfile(String firstName, String lastName, String email, String phone, String address, String city,
+            String country, int age
+    ) {
+        DetailedProfile {
+            if (age < 0) {
+                throw new IllegalArgumentException("Age must be non-negative: " + age);
+            }
+        }
+    }
+}

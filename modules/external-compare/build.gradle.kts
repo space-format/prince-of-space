@@ -15,16 +15,22 @@ val npmPrettierPluginJavaVersion: String =
     extensions.getByType<VersionCatalogsExtension>().named("libs").findVersion("npm-prettier-plugin-java").get().requiredVersion
 
 val externalWorkDir = layout.buildDirectory.dir("external-compare-work")
-val javaLevels = listOf("java8", "java17", "java21", "java25")
+val javaLevels: List<String> =
+    rootProject.layout.projectDirectory.dir("examples/scenarios").asFile
+        .listFiles { file -> file.isDirectory }!!
+        .map { it.name }
+        .sorted()
+val showroomViews = rootProject.layout.buildDirectory.dir("showroom-views")
 val outputFormatters = listOf("google-java-format", "eclipse", "palantir-aosp", "prettier")
 
 val prepareExternalCompareWork by tasks.registering(Sync::class) {
     description = "Stage FormatterShowcase inputs per Java level for each external Spotless formatter."
     group = "documentation"
+    dependsOn(":core:composeShowroomViews")
     into(externalWorkDir)
     outputFormatters.forEach { fmt ->
         javaLevels.forEach { level ->
-            from(rootProject.layout.projectDirectory.file("examples/inputs/$level/FormatterShowcase.java")) {
+            from(showroomViews.map { it.file("$level/FormatterShowcase.java") }) {
                 into("$fmt/$level")
             }
         }

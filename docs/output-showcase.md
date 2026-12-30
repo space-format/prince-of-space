@@ -1,8 +1,7 @@
 # Output Showcase
 
 This page shows the same Java source formatted with different configuration options.
-All examples use the `java17` input from [`examples/inputs/java17/FormatterShowcase.java`](https://github.com/space-format/prince-of-space/blob/main/examples/inputs/java17/FormatterShowcase.java).
-The full set of 24 golden outputs lives in the [`examples/outputs/`](https://github.com/space-format/prince-of-space/tree/main/examples/outputs) directory.
+The examples come from the showroom scenarios in [`examples/scenarios/`](https://github.com/space-format/prince-of-space/tree/main/examples/scenarios), one folder per scenario with its input and expected output.
 
 ---
 
@@ -173,25 +172,9 @@ public FormatterShowcase(
 
 Open the **[published comparator](https://space-format.github.io/prince-of-space/compare.html)** (or run `./gradlew generateCompareHtml` and open `build/compare.html`) in a browser for a live diff viewer: pick a Java version, choose two configurations from the dropdowns, and the two outputs are shown side-by-side with changed lines highlighted. Scroll is synchronized between the two panes.
 
-## Viewing all 24 outputs
+## Viewing every output
 
-The `examples/outputs/` directory contains one file per configuration:
-
-```
-examples/outputs/
-  java8/
-  java17/
-    balanced-closingparen-true.java
-    balanced-closingparen-false.java
-    narrow-closingparen-true.java
-    narrow-closingparen-false.java
-    wide-closingparen-true.java
-    wide-closingparen-false.java
-  java21/
-  java25/
-```
-
-Each file is the full `FormatterShowcase.java` formatted with that combination of options (the two vary-able options are `wrapStyle` and `closingParenOnNewLine`; `indentStyle`, `indentSize`, `lineLength`, and `trailingCommas` are held at their defaults).
+Each scenario folder under `examples/scenarios/java<level>/` holds `input.java` and `expected.txt`, whose sections cover every combination of `wrapStyle` and `closingParenOnNewLine`; `indentStyle`, `indentSize`, `lineLength`, and `trailingCommas` are held at their defaults. To read one configuration as a single file per Java version, use the comparator above. [Showroom scenarios](showroom-scenarios.md) describes the file format.
 
 To regenerate after changing formatting behaviour:
 

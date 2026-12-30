@@ -16,14 +16,12 @@
   "sequenceDiagramSection": {
     "included": false
   },
-  "ignorePatterns": "examples/compare.html\nexamples/external/outputs/**",
   "rules": [
     {
       "rule": "These are formatter inputs and expected results, not application code.\nReview changed output against docs/canonical-formatting-rules.md.\nLook for lost or moved comments, changed annotation targets or multiplicity,\nchanged literal values, unstable layout, and unexplained output changes.\nDo not request unrelated style changes, cleanup, or production-code refactors\ninside showcase inputs or expected outputs. Regeneration alone is not proof\nthat a changed expected result is correct.",
       "id": "showcase-formatter-io",
       "scope": [
-        "examples/inputs/**",
-        "examples/outputs/**"
+        "examples/scenarios/**"
       ]
     },
     {

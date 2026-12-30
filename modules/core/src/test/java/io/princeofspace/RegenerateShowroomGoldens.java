@@ -1,55 +1,38 @@
 package io.princeofspace;
 
-import io.princeofspace.model.FormatterConfig;
-import io.princeofspace.model.JavaLanguageLevel;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.Objects;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * Run with {@code REGENERATE_SHOWROOM=true ./gradlew :core:test --tests RegenerateShowroomGoldens} (or
  * {@code -DregenerateShowroom=true} if your Gradle forwards system properties to the test JVM) to
- * rewrite all {@code examples/outputs/...} showroom goldens from the current formatter.
+ * rewrite every scenario's {@code expected.txt} from the current formatter.
  */
 class RegenerateShowroomGoldens {
 
     @Test
-    void regenerateShowroomOutputs() throws Exception {
+    void regenerateShowroomOutputs() throws IOException {
         Assumptions.assumeTrue(
                 Boolean.parseBoolean(System.getProperty("regenerateShowroom"))
                         || "true".equalsIgnoreCase(System.getenv("REGENERATE_SHOWROOM")),
-                "Set -DregenerateShowroom=true or REGENERATE_SHOWROOM=true to refresh golden files");
+                "Set -DregenerateShowroom=true or REGENERATE_SHOWROOM=true to refresh expected files");
 
-        Path root = FormatterShowcaseGoldenTest.repoRoot();
-        Path inputs = root.resolve("examples/inputs");
-        Path outputs = root.resolve("examples/outputs");
-        JavaLanguageLevel[] levels = {
-            JavaLanguageLevel.of(8), JavaLanguageLevel.of(17),
-            JavaLanguageLevel.of(21), JavaLanguageLevel.of(25)
-        };
-        String[] goldens = {
-            "balanced-closingparen-false.java",
-            "balanced-closingparen-true.java",
-            "narrow-closingparen-false.java",
-            "narrow-closingparen-true.java",
-            "wide-closingparen-false.java",
-            "wide-closingparen-true.java",
-        };
-        for (JavaLanguageLevel level : levels) {
-            String dir = FormatterShowcaseGoldenTest.showcaseDirFor(level);
-            String input = Files.readString(inputs.resolve(dir).resolve("FormatterShowcase.java"), StandardCharsets.UTF_8);
-            for (String name : goldens) {
-                FormatterConfig config = FormatterShowcaseGoldenTest.formatterConfigFor(level, name);
-                Formatter f = new Formatter(config);
-                String out = f.format(input);
-                Path target = outputs.resolve(dir).resolve(name);
-                Files.createDirectories(Objects.requireNonNull(target.getParent(), "golden path has parent"));
-                Files.writeString(target, out, StandardCharsets.UTF_8);
+        for (ShowroomScenario scenario : ShowroomScenario.all(ShowroomScenario.root())) {
+            String source = ShowroomScenario.read(scenario.input());
+            Map<ExpectedOutputs.Variant, String> outputs = new LinkedHashMap<>();
+            for (String config : ShowroomScenario.CONFIGS) {
+                for (int level : scenario.levels()) {
+                    Formatter formatter = new Formatter(ShowroomScenario.config(config, level));
+                    outputs.put(new ExpectedOutputs.Variant(level, config), formatter.format(source));
+                }
             }
+            Files.writeString(scenario.expected(), ExpectedOutputs.render(outputs), StandardCharsets.UTF_8);
         }
     }
 }

@@ -1,0 +1,1 @@
+Covers a blank line before a two-line `//` comment, two blank lines that collapse to one, a Javadoc and an annotated field with no blank line, and the blank line the formatter adds before a method (Rule 9, TDR-038).

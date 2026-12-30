@@ -1,0 +1,1 @@
+An outer call with two arguments, the first of them another multi-argument call with long names. It is a regression guard for continuation indent across nested `(...)`, so inner closing delimiters are not flushed to the outer call's indent column.
