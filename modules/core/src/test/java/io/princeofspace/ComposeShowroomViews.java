@@ -172,12 +172,13 @@ public final class ComposeShowroomViews {
     private static CompilationUnit parse(String source) {
         ParserConfiguration configuration =
                 new ParserConfiguration()
-                        .setLanguageLevel(ParserConfiguration.LanguageLevel.RAW) // Syntax only: scenarios span every level.
+                        .setLanguageLevel(ParserConfiguration.LanguageLevel.BLEEDING_EDGE)
                         // The formatter accepts escaped keywords; positions still refer to the source as written.
                         .setPreprocessUnicodeEscapes(true);
         ParseResult<CompilationUnit> parsed = new JavaParser(configuration).parse(source);
-        // A failed parse can still return a recovered tree, whose ranges are not to be trusted.
-        if (!parsed.isSuccessful()) {
+        // A syntax error can still return a recovered tree, whose ranges are not to be trusted. Only syntax errors carry
+        // a cause; the rest come from language level validators, which wrongly reject `var` in scenario 007b's lambda.
+        if (parsed.getProblems().stream().anyMatch(problem -> problem.getCause().isPresent())) {
             throw new IllegalStateException("A scenario does not parse: " + parsed.getProblems() + "\n" + source);
         }
         return parsed.getResult().orElseThrow();

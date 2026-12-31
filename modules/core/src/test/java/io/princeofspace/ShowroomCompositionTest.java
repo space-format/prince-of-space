@@ -249,7 +249,7 @@ class ShowroomCompositionTest {
                         // Scenario 1:""");
     }
 
-    /* Rule 10: the formatter keeps an escaped keyword as written, so a showroom input may hold one. */
+    /* The composer copies an escaped keyword as written (Rule 10). */
     @Test
     void composesAScenarioWithAnEscapedKeywordAsWritten() {
         String scenario = """
@@ -264,5 +264,25 @@ class ShowroomCompositionTest {
 
         assertThat(ComposeShowroomViews.join(List.of(DECLARATION, scenario), false))
                 .contains("        ret\\u0075rn 42;\n");
+    }
+
+    @Test
+    void composesAScenarioThatYields() {
+        String scenario = """
+                package com.example.showcase;
+
+                class Scenario {
+                    int weight(int day) {
+                        return switch (day) {
+                            default -> {
+                                yield 100;
+                            }
+                        };
+                    }
+                }
+                """;
+
+        assertThat(ComposeShowroomViews.join(List.of(DECLARATION, scenario), false))
+                .contains("                yield 100;\n");
     }
 }
