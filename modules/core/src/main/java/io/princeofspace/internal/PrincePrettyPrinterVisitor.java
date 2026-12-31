@@ -185,6 +185,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
             CommentUtils.normaliseOperatorAndIfCommentOwners(n);
             inlineBlockComments.collect(n);
             // Last, so the steps above claim by position what they can: they cannot see comments sharing a host.
+            CommentUtils.normalisePatternListComments(n);
             CommentUtils.rehomeUnprintedComments(n);
             super.visit(n, arg);
         } finally {
@@ -1390,7 +1391,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                 inlineBlockComments.printEmptyArguments(methodCall, printer);
             }
             if (!isNullOrEmpty(args)) {
-                wrapped = argumentListFormatter.argsNeedWrap(args);
+                wrapped = argumentListFormatter.argsNeedWrap(args) || argumentListFormatter.hasLineCommentedPattern(args);
                 trailingLambda = wrapped && argumentListFormatter.shouldUseTrailingLambdaLayout(args);
                 if (trailingLambda) {
                     // TDR-021: trailing-lambda keeps the lambda header on the call line. The lambda
@@ -1779,7 +1780,10 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
             inlineBlockComments.printAfterDefaultKeyword(entry, printer);
         } else {
             printer.print("case ");
-            argumentListFormatter.printCommaSeparatedExprs(labels, arg);
+            try (LayoutContext.SilentCloseable ignored =
+                    ctx.wrappedDelimitedListScope(argumentListFormatter.hasLineCommentedPattern(labels))) {
+                argumentListFormatter.printCommaSeparatedExprs(labels, arg);
+            }
             if (entry.isDefault()) {
                 printer.print(", default");
             }
