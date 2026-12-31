@@ -1,5 +1,9 @@
 package io.princeofspace;
 
+import com.github.javaparser.JavaParser;
+import com.github.javaparser.ParserConfiguration;
+import com.github.javaparser.ast.CompilationUnit;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -8,7 +12,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * Joins the per-scenario files into one file per Java level, which the {@code :core:composeShowroomViews} task runs.
@@ -26,6 +33,8 @@ public final class ComposeShowroomViews {
     private static final String EMPTY_WRAPPER = "class Scenario {}";
     /* For a scenario that shows a constructor, which is valid Java only inside a class of the same name. */
     private static final String SHOWCASE_WRAPPER = "class FormatterShowcase {";
+
+    private static final Set<String> WRAPPERS = Set.of(WRAPPER, SHOWCASE_WRAPPER, EMPTY_WRAPPER);
 
     private ComposeShowroomViews() {}
 
@@ -77,31 +86,45 @@ public final class ComposeShowroomViews {
         List<String> members = new ArrayList<>();
         List<String> declaration = null;
         for (String output : outputs) {
-            List<String> lines = trim(Arrays.asList(output.split("\n")));
-            if (!lines.isEmpty() && lines.get(0).equals(PACKAGE)) {
-                lines = trim(lines.subList(1, lines.size()));
-            }
-            int wrapper = Math.max(
-                    Math.max(lines.indexOf(WRAPPER), lines.indexOf(SHOWCASE_WRAPPER)), lines.indexOf(EMPTY_WRAPPER));
-            if (wrapper < 0) {
+            List<String> lines = Arrays.asList(output.split("\n"));
+            CompilationUnit unit = parse(output);
+            // Taken from the syntax tree: a text block can hold a line that reads like a wrapper.
+            int outer = unit.getType(0).getBegin().orElseThrow().line - 1;
+            String opening = lines.get(outer);
+            if (!WRAPPERS.contains(opening)) {
                 if (declaration != null) {
-                    throw new IllegalStateException("Two scenarios are not wrapped in 'class Scenario'");
+                    throw new IllegalStateException(
+                            "Two scenarios are not wrapped in 'class Scenario' or 'class FormatterShowcase'");
                 }
-                declaration = withoutClosingBrace(lines);
+                List<String> file = trim(lines);
+                if (file.get(0).equals(PACKAGE)) {
+                    file = trim(file.subList(1, file.size()));
+                }
+                declaration = withoutClosingBrace(file);
                 continue;
             }
             // Comments go above every import: google-java-format and palantir refuse a comment between two imports.
             // No blank line between two scenarios' imports either, because the formatter keeps none there.
-            List<String> above = trim(lines.subList(0, wrapper));
-            int firstImport = 0;
-            while (firstImport < above.size() && !above.get(firstImport).startsWith("import ")) {
-                firstImport++;
+            Set<Integer> importLines = unit.getImports().stream()
+                    .map(declared -> declared.getRange().orElseThrow())
+                    .flatMap(range -> IntStream.rangeClosed(range.begin.line - 1, range.end.line - 1).boxed())
+                    .collect(Collectors.toSet());
+            List<String> own = new ArrayList<>();
+            boolean belowAnImport = false;
+            for (int index = 0; index < outer; index++) {
+                String line = lines.get(index);
+                if (importLines.contains(index)) {
+                    imports.add(line);
+                    belowAnImport = true;
+                } else if (!line.equals(PACKAGE) && !(line.isBlank() && belowAnImport)) {
+                    own.add(line);
+                }
             }
-            comments.addAll(above.subList(0, firstImport));
-            imports.addAll(above.subList(firstImport, above.size()));
-            if (!lines.get(wrapper).equals(EMPTY_WRAPPER)) {
-                addBlock(members, withoutClosingBrace(lines.subList(wrapper, lines.size())).subList(1,
-                        lines.size() - wrapper - 1));
+            // A blank line between a heading comment and its imports stays, as the input has it.
+            comments.addAll(importLines.isEmpty() ? trim(own) : withoutLeadingBlanks(own));
+            if (!opening.equals(EMPTY_WRAPPER)) {
+                List<String> body = withoutClosingBrace(trim(lines.subList(outer, lines.size())));
+                addBlock(members, body.subList(1, body.size()));
             }
         }
         if (declaration == null) {
@@ -119,6 +142,15 @@ public final class ComposeShowroomViews {
         }
         file.add("}");
         return String.join("\n", file) + "\n";
+    }
+
+    private static CompilationUnit parse(String source) {
+        ParserConfiguration configuration =
+                new ParserConfiguration().setLanguageLevel(ParserConfiguration.LanguageLevel.BLEEDING_EDGE);
+        return new JavaParser(configuration)
+                .parse(source)
+                .getResult()
+                .orElseThrow(() -> new IllegalStateException("A scenario does not parse:\n" + source));
     }
 
     /** The lines of a type without the brace that closes it, which {@code {}} shares with the opening line. */
@@ -145,6 +177,14 @@ public final class ComposeShowroomViews {
             target.add("");
         }
         target.addAll(lines);
+    }
+
+    private static List<String> withoutLeadingBlanks(List<String> lines) {
+        int from = 0;
+        while (from < lines.size() && lines.get(from).isBlank()) {
+            from++;
+        }
+        return lines.subList(from, lines.size());
     }
 
     private static List<String> trim(List<String> lines) {

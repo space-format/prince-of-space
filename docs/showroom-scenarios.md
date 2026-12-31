@@ -41,7 +41,7 @@ A scenario that shows a constructor wraps it in `class FormatterShowcase {` inst
 Java.
 
 One scenario, `java8/001-class-declaration`, is not wrapped: it declares the class that every other scenario's members
-are joined into, so no second input may declare a type outside `class Scenario`.
+are joined into, so no second input may declare a type outside `class Scenario` or `class FormatterShowcase`.
 
 ## Adding or changing a scenario
 

@@ -169,4 +169,60 @@ class ShowroomCompositionTest {
                 }
                 """);
     }
+
+    @Test
+    void movesACommentThatFollowsAnImportAboveEveryImport() {
+        String heading = """
+                package com.example.showcase;
+
+                import java.util.concurrent.Executors;
+                // The pool that runs one virtual thread per task
+                import java.util.concurrent.ExecutorService;
+
+                class Scenario {
+                }
+                """;
+
+        assertThat(ComposeShowroomViews.join(List.of(HEADING, heading, DECLARATION), false))
+                .startsWith("""
+                        package com.example.showcase;
+
+                        // Scenario 67: Import-section commentary anchors
+                        // The pool that runs one virtual thread per task
+                        import java.util.List;
+                        import java.util.concurrent.Executors;
+                        import java.util.concurrent.ExecutorService;
+
+                        // Scenario 1:""");
+    }
+
+    @Test
+    void takesTheOuterClassAsTheWrapper_notALineInATextBlock() {
+        String scenario = """
+                package com.example.showcase;
+
+                class FormatterShowcase {
+                    // Scenario 36: Constructor chaining with long argument list
+                    public FormatterShowcase() {
+                        this(\"""
+                class Scenario {
+                \""");
+                    }
+                }
+                """;
+
+        assertThat(ComposeShowroomViews.join(List.of(DECLARATION, scenario), false)).isEqualTo("""
+                package com.example.showcase;
+
+                // Scenario 1: Class declaration with long implements list
+                public class FormatterShowcase implements Cloneable, AutoCloseable {
+                    // Scenario 36: Constructor chaining with long argument list
+                    public FormatterShowcase() {
+                        this(\"""
+                class Scenario {
+                \""");
+                    }
+                }
+                """);
+    }
 }
