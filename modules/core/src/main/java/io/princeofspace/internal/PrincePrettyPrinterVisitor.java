@@ -6,6 +6,7 @@ import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.Modifier;
 import com.github.javaparser.ast.Node;
 import com.github.javaparser.ast.NodeList;
+import com.github.javaparser.ast.body.AnnotationDeclaration;
 import com.github.javaparser.ast.body.BodyDeclaration;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 import com.github.javaparser.ast.body.ConstructorDeclaration;
@@ -1519,6 +1520,11 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
     @Override
     public void visit(EnumDeclaration n, Void arg) {
         declarationFormatter.formatEnum(n, arg);
+    }
+
+    @Override
+    public void visit(AnnotationDeclaration n, Void arg) {
+        declarationFormatter.formatAnnotationDeclaration(n, arg);
     }
 
     @Override
