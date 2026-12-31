@@ -241,27 +241,26 @@ class StrictConvergenceRegressionsTest {
                 void m(boolean x) {
                     try {
                         a();
-                    }// ignored
-                     catch (E e) {
+                    } catch (E e) {
                         c();
                     }
+                    // ignored
 
                     b();
 
                     if (x) {
                         a();
-                    }
-                    // other
-                    else {
+                    } else {
                         c();
                     }
+                    // other
 
                     b();
 
                     do {
                         a();
-                    } while (// again
-                    x);
+                    } while (x);
+                    // again
 
                     b();
                 }
@@ -306,27 +305,26 @@ class StrictConvergenceRegressionsTest {
                             () -> {
                         try {
                             a();
-                        }// ignored
-                         catch (E e) {
+                        } catch (E e) {
                             c();
                         }
+                        // ignored
 
                         b();
 
                         if (x) {
                             a();
-                        }
-                        // other
-                        else {
+                        } else {
                             c();
                         }
+                        // other
 
                         b();
 
                         do {
                             a();
-                        } while (// again
-                        x);
+                        } while (x);
+                        // again
 
                         b();
 

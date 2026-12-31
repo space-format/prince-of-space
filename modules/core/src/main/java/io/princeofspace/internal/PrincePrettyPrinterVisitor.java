@@ -175,6 +175,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         CommentUtils.beginSourceUnitScope(n);
         try {
             CommentUtils.collectStatementSemicolonComments(n);
+            CommentUtils.normaliseStatementSuffixCommentOwners(n);
             CommentUtils.normaliseInitializerPrefixCommentOwners(n);
             CommentUtils.normaliseAnonymousBodyCommentOwners(n);
             CommentUtils.normaliseCallCommentOwners(n);
@@ -824,6 +825,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                 printer.println();
             }
             s.accept(this, arg);
+            printTrailingComments(CommentUtils.takeCaseEndingSuffix(s));
             // A comment printed after the statement has ended the line; another break would add a blank line.
             if (printer.getCursor().column > 0) {
                 printer.println();

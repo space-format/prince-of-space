@@ -39,10 +39,13 @@ import com.github.javaparser.ast.expr.SwitchExpr;
 import com.github.javaparser.ast.modules.ModuleDeclaration;
 import com.github.javaparser.ast.nodeTypes.NodeWithAnnotations;
 import com.github.javaparser.ast.nodeTypes.NodeWithArguments;
+import com.github.javaparser.ast.nodeTypes.NodeWithStatements;
 import com.github.javaparser.ast.stmt.BlockStmt;
+import com.github.javaparser.ast.stmt.DoStmt;
 import com.github.javaparser.ast.stmt.ExplicitConstructorInvocationStmt;
 import com.github.javaparser.ast.stmt.ExpressionStmt;
 import com.github.javaparser.ast.stmt.IfStmt;
+import com.github.javaparser.ast.stmt.LabeledStmt;
 import com.github.javaparser.ast.stmt.ReturnStmt;
 import com.github.javaparser.ast.stmt.Statement;
 import com.github.javaparser.ast.stmt.SwitchEntry;
@@ -84,6 +87,7 @@ final class CommentUtils {
     private static final DataKey<List<Comment>> STATEMENT_ENDING = new DataKey<>() {};
     private static final DataKey<List<Comment>> SHARED_HOST_COMMENTS = new DataKey<>() {};
     private static final DataKey<CaseLabelSuffix> CASE_LABEL_SUFFIX = new DataKey<>() {};
+    private static final DataKey<List<Comment>> CASE_ENDING_SUFFIX = new DataKey<>() {};
     private static final DataKey<List<Comment>> CHAIN_DOT_PREFIX = new DataKey<>() {};
     private static final DataKey<List<Comment>> CHAIN_RECEIVER_TRAILING = new DataKey<>() {};
     private static final DataKey<List<Comment>> CHAIN_DOT_SUFFIX = new DataKey<>() {};
@@ -583,6 +587,57 @@ final class CommentUtils {
             }
             InlineBlockComments.addRetainedWidths(terminal, end, comments);
         });
+    }
+
+    /**
+     * Moves a line comment out of a multi-line statement that ends before it on the same line. JavaParser attaches it
+     * to a nested node that starts on that line, such as a catch clause. The comment goes to the block or switch entry
+     * that holds the statement directly before it.
+     */
+    static void normaliseStatementSuffixCommentOwners(Node root) {
+        for (Statement statement : root.findAll(Statement.class, CommentUtils::isListedStatement)) {
+            Position end = statement.getEnd().orElseThrow();
+            Position nextLine = new Position(end.line + 1, 1);
+            if (!scopedGapMayContainComments(end, nextLine) || !endsInBlockOrDoWhile(statement)) {
+                continue;
+            }
+            Optional<Comment> misplaced = statement.getAllContainedComments().stream()
+                    .filter(comment -> isMisplacedStatementSuffix(comment, end)).findFirst();
+            if (misplaced.isEmpty()) {
+                continue;
+            }
+            // Later code on the line, such as an enclosing brace, ends the statement that the comment follows.
+            Position suffixStart = previousCodeToken(misplaced.orElseThrow().getTokenRange().orElseThrow().getBegin())
+                    .orElseThrow().getRange().orElseThrow().end;
+            statement.findAncestor(owner -> hasListedStatementEndingAt(owner, suffixStart), Node.class).ifPresent(owner -> {
+                // Take the whole suffix, so a block comment before the line comment keeps its place.
+                for (Comment comment : takeCommentsBetween(owner, suffixStart, nextLine, comment -> true)) {
+                    owner.addOrphanComment(comment);
+                }
+            });
+        }
+    }
+
+    private static boolean isListedStatement(Node node) {
+        return node instanceof Statement && node.getParentNode().filter(NodeWithStatements.class::isInstance).isPresent();
+    }
+
+    private static boolean endsInBlockOrDoWhile(Statement statement) {
+        return statement.getTokenRange().orElseThrow().getEnd().getText().equals("}")
+                || statement.findFirst(DoStmt.class, loop -> loop.getEnd().equals(statement.getEnd())).isPresent();
+    }
+
+    private static boolean hasListedStatementEndingAt(Node owner, Position end) {
+        return owner instanceof NodeWithStatements<?> body && body.getStatements().stream()
+                .anyMatch(statement -> statement.getEnd().filter(end::equals).isPresent());
+    }
+
+    private static boolean isMisplacedStatementSuffix(Comment comment, Position statementEnd) {
+        // An unbraced body or labeled statement that fits on the last line keeps its own trailing comment.
+        return comment instanceof LineComment && comment.getBegin().filter(statementEnd::isBefore).isPresent()
+                && comment.getCommentedNode().filter(node -> node.getEnd().filter(statementEnd::equals).isPresent())
+                        .filter(node -> isListedStatement(node) || node.getParentNode().filter(LabeledStmt.class::isInstance).isPresent())
+                        .isEmpty();
     }
 
     /** Detaches comments at an argument or initializer boundary before nested expressions can hoist them. */
@@ -1287,9 +1342,9 @@ final class CommentUtils {
                 .orElseGet(List::of);
     }
 
-    /** Keeps case-label suffixes with their labels and final comments inside the switch. */
+    /** Keeps case suffixes beside their label or last statement and final comments inside the switch. */
     static void normaliseSwitchEntryComments(Node root) {
-        captureCaseLabelSuffixes(root);
+        captureCaseSuffixes(root);
         for (SwitchStmt statement : root.findAll(SwitchStmt.class)) {
             normaliseFinalSwitchEntryComments(root, statement, statement.getEntries());
         }
@@ -1313,42 +1368,54 @@ final class CommentUtils {
         }
     }
 
-    private static void captureCaseLabelSuffixes(Node root) {
+    private static void captureCaseSuffixes(Node root) {
         if (root.findData(SOURCE_COMMENT_STARTS).map(Map::isEmpty).orElse(false)) {
             return;
         }
-        Map<Position, Comment> byPosition = null;
-        Set<Position> captured = new HashSet<>();
-        for (SwitchEntry entry : root.findAll(SwitchEntry.class,
-                candidate -> candidate.getType() == SwitchEntry.Type.STATEMENT_GROUP)) {
-            var colon = caseLabelColon(entry);
-            if (colon.isEmpty()) {
-                continue;
-            }
-            Position colonEnd = colon.orElseThrow().getRange().orElseThrow().end;
-            if (!sourceGapMayContainComments(entry, colonEnd, new Position(colonEnd.line + 1, 1))) {
-                continue;
-            }
-            if (byPosition == null) {
-                byPosition = new HashMap<>();
-                for (Comment comment : root.getAllContainedComments()) {
-                    if (comment.getBegin().isPresent()) {
-                        byPosition.put(comment.getBegin().orElseThrow(), comment);
-                    }
-                }
-            }
-            List<Comment> suffix = caseLabelSuffix(colon.orElseThrow(), colonEnd.line, byPosition);
-            if (!suffix.isEmpty()) {
-                boolean followsLabelComment = entry.getBegin()
-                        .map(begin -> sourceGapMayContainComments(entry, begin, colonEnd)).orElse(false);
-                entry.setData(CASE_LABEL_SUFFIX, new CaseLabelSuffix(suffix, followsLabelComment));
-                for (Comment comment : suffix) {
-                    captured.add(comment.getBegin().orElseThrow());
-                }
-            }
+        List<SwitchEntry> entries = root.findAll(SwitchEntry.class,
+                candidate -> candidate.getType() == SwitchEntry.Type.STATEMENT_GROUP);
+        if (entries.isEmpty()) {
+            return;
         }
-        // JavaParser can attach a comment after ':' to the label expression or the next entry.
+        Map<Position, Comment> byPosition = new HashMap<>();
+        for (Comment comment : root.getAllContainedComments()) {
+            comment.getBegin().ifPresent(begin -> byPosition.put(begin, comment));
+        }
+        Set<Position> captured = new HashSet<>();
+        for (SwitchEntry entry : entries) {
+            caseLabelColon(entry).ifPresent(colon -> {
+                List<Comment> suffix = sameLineSuffix(colon, byPosition);
+                if (!suffix.isEmpty() && suffix.stream().allMatch(CommentUtils::isLineOrBlock)) {
+                    Position colonEnd = colon.getRange().orElseThrow().end;
+                    boolean followsLabelComment = entry.getBegin()
+                            .map(begin -> sourceGapMayContainComments(entry, begin, colonEnd)).orElse(false);
+                    entry.setData(CASE_LABEL_SUFFIX, new CaseLabelSuffix(suffix, followsLabelComment));
+                    suffix.forEach(comment -> captured.add(comment.getBegin().orElseThrow()));
+                }
+            });
+            entry.getStatements().getLast().filter(CommentUtils::endsBeforeAnotherLabel).ifPresent(last -> {
+                List<Comment> suffix = sameLineSuffix(last.getTokenRange().orElseThrow().getEnd(), byPosition);
+                // A comment still inside the statement belongs to a one-line body, such as an unbraced `break;`.
+                if (!suffix.isEmpty() && last.getAllContainedComments().stream().noneMatch(comment -> comment.getBegin()
+                        .filter(last.getEnd().orElseThrow()::isBefore).isPresent())) {
+                    last.setData(CASE_ENDING_SUFFIX, suffix);
+                    suffix.forEach(comment -> captured.add(comment.getBegin().orElseThrow()));
+                }
+            });
+        }
+        // JavaParser can attach these comments to the label expression, a nested node or the next entry.
         removeCommentOwnersAtPositions(root, captured);
+    }
+
+    /** On its own line, a comment after such a statement would belong to the next label when parsed again. */
+    private static boolean endsBeforeAnotherLabel(Statement last) {
+        return last.getBegin().orElseThrow().line < last.getEnd().orElseThrow().line && endsInBlockOrDoWhile(last)
+                && nextCodeToken(last.getTokenRange().orElseThrow().getEnd())
+                        .filter(next -> !next.getText().equals("}")).isPresent();
+    }
+
+    static List<Comment> takeCaseEndingSuffix(Statement statement) {
+        return takeCapturedComments(statement, CASE_ENDING_SUFFIX);
     }
 
     private static Optional<JavaToken> caseLabelColon(SwitchEntry entry) {
@@ -1359,9 +1426,10 @@ final class CommentUtils {
     }
 
     /** Returns the same-line comment group only if it ends in a line comment. */
-    private static List<Comment> caseLabelSuffix(JavaToken colon, int line, Map<Position, Comment> byPosition) {
+    private static List<Comment> sameLineSuffix(JavaToken left, Map<Position, Comment> byPosition) {
+        int line = left.getRange().orElseThrow().end.line;
         List<Comment> comments = new ArrayList<>();
-        var token = colon.getNextToken();
+        var token = left.getNextToken();
         while (token.isPresent()) {
             JavaToken next = token.orElseThrow();
             token = next.getNextToken();
@@ -1373,7 +1441,7 @@ final class CommentUtils {
                 break;
             }
             Comment comment = byPosition.get(next.getRange().orElseThrow().begin);
-            if (comment == null || !isLineOrBlock(comment)) {
+            if (comment == null) {
                 break;
             }
             comments.add(comment);
