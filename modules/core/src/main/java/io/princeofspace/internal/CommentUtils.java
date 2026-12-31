@@ -254,18 +254,23 @@ final class CommentUtils {
         return byPosition;
     }
 
-    /** A line comment that ends the pattern's last line belongs to the pattern, with any comments before it. */
+    /**
+     * A line comment that ends the pattern's last line belongs to the pattern, with any comments before it.
+     * A block comment there moves the end of that line to the line it closes on.
+     */
     private static int endOfPatternComments(List<Comment> comments, int from, Node pattern, Position next) {
         Position end = pattern.getEnd().orElseThrow();
         int to = from;
         while (to < comments.size() && startOf(comments.get(to)).isBefore(end)) {
             to++;
         }
-        for (int i = to; i < comments.size() && startOf(comments.get(i)).line == end.line
+        int line = end.line;
+        for (int i = to; i < comments.size() && startOf(comments.get(i)).line == line
                 && startOf(comments.get(i)).isBefore(next); i++) {
             if (comments.get(i) instanceof LineComment) {
                 return i + 1;
             }
+            line = comments.get(i).getEnd().orElseThrow().line;
         }
         return to;
     }

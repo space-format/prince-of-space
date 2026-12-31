@@ -1472,6 +1472,34 @@ class CommentPreservationTest {
                 """);
     }
 
+    // Intent: as above, for a block comment after the pattern that ends on a later line, as reported in the review of
+    // pull request 243.
+    @ParameterizedTest
+    @EnumSource(WrapStyle.class)
+    void lineCommentAfterAMultiLineBlockComment_staysAboveThePatternBeforeBoth(WrapStyle style) {
+        assertPatternLayout(style, true, """
+                class T {
+                    boolean f(Object o) {
+                        return o instanceof Row(var x /* metres
+                            */, // east
+                            var y);
+                    }
+                }
+                """, """
+                class T {
+                    boolean f(Object o) {
+                        return o instanceof Row(
+                                /* metres
+                            */
+                                // east
+                                var x,
+                                var y
+                        );
+                    }
+                }
+                """);
+    }
+
     // Intent: as above, for a case pattern.
     @ParameterizedTest
     @EnumSource(WrapStyle.class)
