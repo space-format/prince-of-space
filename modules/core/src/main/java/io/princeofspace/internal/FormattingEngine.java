@@ -46,11 +46,12 @@ public final class FormattingEngine {
 
     private static final Logger LOG = System.getLogger(FormattingEngine.class.getName());
     private static final int LAMBDA_VAR_RELEASE = 11;
+    private static final String SUB = "\u001A";
 
     private final int maxConvergencePasses;
     private final boolean fastSinglePass;
     private final boolean supportsLambdaVar;
-    private final JavaParser parser;
+    private final ParserConfiguration parserConfiguration;
     private final PrettyPrinter prettyPrinter;
 
     /**
@@ -86,9 +87,8 @@ public final class FormattingEngine {
         this.maxConvergencePasses = Math.max(0, maxConvergencePasses);
         this.fastSinglePass = fastSinglePass;
         this.supportsLambdaVar = config.javaLanguageLevel().level() >= LAMBDA_VAR_RELEASE;
-        ParserConfiguration parserConfig = new ParserConfiguration()
+        this.parserConfiguration = new ParserConfiguration()
                 .setLanguageLevel(JavaParserLanguageLevels.toLanguageLevel(config.javaLanguageLevel()));
-        this.parser = new JavaParser(parserConfig);
         this.prettyPrinter = new PrettyPrinter(config);
     }
 
@@ -211,7 +211,9 @@ public final class FormattingEngine {
             }
             return new FormatResult.ParseFailure(List.of(invalid.getMessage()));
         }
-        ParseResult<CompilationUnit> result = parser.parse(decoded.source());
+        // A JavaParser keeps the tokens of an unfinished Markdown comment and adds them to the next source it parses.
+        ParseResult<CompilationUnit> result =
+                new JavaParser(parserConfiguration).parse(endLastMarkdownComment(decoded.source()));
         long tAfterParse = System.nanoTime();
         if (!result.isSuccessful() && supportsLambdaVar) {
             removeSpuriousLambdaVarProblems(result);
@@ -244,6 +246,21 @@ public final class FormattingEngine {
                     shebang + FormatterConfig.DEFAULT_PRINTER_LINE_SEPARATOR + success.formattedSource());
         }
         return formatted;
+    }
+
+    /**
+     * Ends the source with two line endings when it may end in a Markdown comment. JavaParser 3.29.0 returns such a
+     * comment only once code, another comment or a second line ending follows it, and otherwise loses it. Not needed
+     * from the first release that has <a href="https://github.com/javaparser/javaparser/pull/5494">javaparser#5494</a>.
+     */
+    private static String endLastMarkdownComment(String source) {
+        if (!source.contains("///")) {
+            return source;
+        }
+        // JavaParser reads nothing after a SUB character, which JLS 3.5 ignores at the end of a source.
+        String stripped = source.stripTrailing();
+        String text = stripped.endsWith(SUB) ? stripped.substring(0, stripped.length() - SUB.length()) : source;
+        return text + "\n\n";
     }
 
     private static void removeSpuriousLambdaVarProblems(ParseResult<CompilationUnit> result) {
