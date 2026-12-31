@@ -249,6 +249,30 @@ class ShowroomCompositionTest {
                         // Scenario 1:""");
     }
 
+    @Test
+    void keepsABlankLineInsideABlockCommentThatItMoves() {
+        String heading = """
+                package com.example.showcase;
+
+                import java.util.concurrent.Executors; /* The pool that runs
+
+                one virtual thread per task */
+
+                class Scenario {
+                }
+                """;
+
+        assertThat(ComposeShowroomViews.join(List.of(heading, DECLARATION), false))
+                .startsWith("""
+                        package com.example.showcase;
+
+                        /* The pool that runs
+
+                        one virtual thread per task */
+                        import java.util.concurrent.Executors;
+                        """);
+    }
+
     /* The composer copies an escaped keyword as written (Rule 10). */
     @Test
     void composesAScenarioWithAnEscapedKeywordAsWritten() {

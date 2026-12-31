@@ -12,8 +12,10 @@ on:
     paths:
       - "docs/**"
       - "examples/scenarios/**"
+      - "modules/core/build.gradle.kts"
       - "modules/core/src/test/java/io/princeofspace/ComposeShowroomViews.java"
       - "modules/core/src/test/java/io/princeofspace/ExpectedOutputs.java"
+      - "modules/core/src/test/java/io/princeofspace/RepoPaths.java"
       - "modules/core/src/test/java/io/princeofspace/ShowroomScenario.java"
       - "scripts/generate-compare.py"
       - "modules/external-compare/**"

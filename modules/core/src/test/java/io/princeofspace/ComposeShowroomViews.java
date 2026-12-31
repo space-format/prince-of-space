@@ -139,6 +139,10 @@ public final class ComposeShowroomViews {
         List<Range> packageSpan = unit.getPackageDeclaration().flatMap(Node::getRange).stream().toList();
         List<Range> importSpans =
                 unit.getImports().stream().flatMap(node -> node.getRange().stream()).toList();
+        // A comment at the top of the file can belong to the unit itself, which its contained comments leave out.
+        List<Range> commentSpans = Stream.concat(unit.getComment().stream(), unit.getAllContainedComments().stream())
+                .flatMap(node -> node.getRange().stream())
+                .toList();
         List<String> own = new ArrayList<>();
         boolean belowAnImport = false;
         for (int index = 0; index < heading.size(); index++) {
@@ -161,7 +165,10 @@ public final class ComposeShowroomViews {
             imports.addAll(declared);
             belowAnImport |= !declared.isEmpty();
             boolean cut = rest.length() != line.length();
-            if (cut ? !rest.toString().isBlank() : !(line.isBlank() && belowAnImport)) {
+            boolean commented =
+                    commentSpans.stream().anyMatch(span -> span.begin.line < number && number < span.end.line);
+            // A blank line that only separated imports goes; one inside a comment is part of its text.
+            if (cut ? !rest.toString().isBlank() : commented || !(line.isBlank() && belowAnImport)) {
                 own.add(cut ? rest.toString().strip() : line);
             }
         }
