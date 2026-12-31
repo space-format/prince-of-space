@@ -605,8 +605,14 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                 commentsAtEnd++;
             }
         }
-        for (int i = 0; i < commentsAtEnd; i++) {
-            Node c = everything.get(everything.size() - commentsAtEnd + i);
+        boolean keepsBlankLines = holdsStatementList(node);
+        for (int i = everything.size() - commentsAtEnd; i < everything.size(); i++) {
+            Node c = everything.get(i);
+            // R9: a blank line below a case label goes, like one below an opening brace.
+            if (keepsBlankLines && i > 0 && !(everything.get(i - 1) instanceof Expression)
+                    && CommentUtils.hasSourceBlankLineBetween(everything.get(i - 1), c)) {
+                printer.println();
+            }
             c.accept(this, null);
             if (c instanceof Comment comment && comment.isOrphan()) {
                 CommentUtils.removeOrphanCommentByIdentity(node, comment);
@@ -704,7 +710,10 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         boolean keepContinuationAfterOrphanComment =
                 isAnnotationArrayValueContext(parent)
                         || isTryResourceContext(parent, node);
-        for (Comment c : toPrint) {
+        boolean keepsBlankLines = node instanceof FieldDeclaration
+                || (node instanceof Statement && holdsStatementList(parent));
+        for (int i = 0; i < toPrint.size(); i++) {
+            Comment c = toPrint.get(i);
             if (keepContinuationAfterOrphanComment && c instanceof BlockComment blockComment) {
                 printNormalizedAnnotationArrayBlockComment(blockComment);
             } else {
@@ -713,10 +722,15 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
             if (keepContinuationAfterOrphanComment) {
                 ctx.printCont();
             }
-            if (c.isOrphan()) {
-                CommentUtils.removeOrphanCommentByIdentity(parent, c);
+            // R9: only detached comments need this; JavaParser attaches none that a blank line follows.
+            if (keepsBlankLines
+                    && CommentUtils.hasSourceBlankLineBetween(c, i + 1 < toPrint.size() ? toPrint.get(i + 1) : node)) {
+                printer.println();
             }
         }
+        // Each removal rebuilds the parent's list, so one per comment is quadratic in a long group.
+        CommentUtils.removeOrphanCommentsByIdentity(
+                parent, toPrint.stream().filter(Comment::isOrphan).toList());
     }
 
     private static boolean isAnnotationArrayValueContext(Node parent) {
@@ -756,29 +770,10 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         printer.print(" */");
     }
 
-    /**
-     * Returns whether the source has a blank line between {@code member} and the leading comments of the next one.
-     */
-    private static boolean hasSourceBlankLineAfter(BodyDeclaration<?> member) {
-        boolean afterLineBreak = false;
-        Optional<JavaToken> next = member.getTokenRange().flatMap(range -> range.getEnd().getNextToken());
-        while (next.isPresent()) {
-            JavaToken token = next.get();
-            JavaToken.Category category = token.getCategory();
-            if (category.isEndOfLine()) {
-                if (afterLineBreak) {
-                    return true;
-                }
-                afterLineBreak = true;
-            } else if (token.getText().equals(";")) {
-                // A stray `;` is not printed, so its line must not count as a blank one.
-                afterLineBreak = false;
-            } else if (!category.isWhitespace() && (afterLineBreak || !category.isComment())) {
-                return false;
-            }
-            next = token.getNextToken();
-        }
-        return false;
+    /** Returns whether R9 keeps blank lines between the direct children: in a block or under a colon-style label. */
+    private static boolean holdsStatementList(Node node) {
+        return node instanceof BlockStmt
+                || (node instanceof SwitchEntry entry && entry.getType() == SwitchEntry.Type.STATEMENT_GROUP);
     }
 
     @Override
@@ -789,7 +784,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                 printer.println();
                 // R9: exactly one blank line around non-field members; between fields, only a source blank line.
                 if (!(prev instanceof FieldDeclaration && member instanceof FieldDeclaration)
-                        || hasSourceBlankLineAfter(prev)) {
+                        || CommentUtils.hasSourceBlankLineBefore(member, prev)) {
                     printer.println();
                 }
             }
@@ -813,27 +808,27 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         printer.println("{");
         if (n.getStatements() != null) {
             printer.indent();
-            @Nullable Statement prev = null;
-            for (Statement s : n.getStatements()) {
-                // R9 + R10: measure the source gap to a leading comment, not past it to the statement.
-                if (prev != null && prev.getRange().isPresent() && s.getRange().isPresent()) {
-                    int prevEnd = prev.getRange().get().end.line;
-                    int curStart = s.getRange().get().begin.line;
-                    if (curStart > prevEnd + 1) {
-                        int gapStart = CommentUtils.firstLineInStatementGap(n, prev, s);
-                        if (gapStart > prevEnd + 1) {
-                            printer.println();
-                        }
-                    }
-                }
-                s.accept(this, arg);
-                printer.println();
-                prev = s;
-            }
+            printStatements(n.getStatements(), arg);
         }
         printOrphanCommentsEnding(n);
         printer.unindent();
         printer.print("}");
+    }
+
+    /** Prints a statement list one per line, keeping one source blank line between neighbours (R9). */
+    private void printStatements(NodeList<Statement> statements, Void arg) {
+        @Nullable Statement prev = null;
+        for (Statement s : statements) {
+            if (prev != null && CommentUtils.hasSourceBlankLineBefore(s, prev)) {
+                printer.println();
+            }
+            s.accept(this, arg);
+            // A comment printed after the statement has ended the line; another break would add a blank line.
+            if (printer.getCursor().column > 0) {
+                printer.println();
+            }
+            prev = s;
+        }
     }
 
     @Override
@@ -1604,8 +1599,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
     }
 
     // R2: block lambda uses K&R '{'. R1: empty block with comments must print braces+comments so
-    // re-parse does not re-attach comment nodes outside the block. R9: optional blank line between
-    // statements in block body mirrors method body rules.
+    // re-parse does not re-attach comment nodes outside the block.
     @Override
     public void visit(LambdaExpr n, Void arg) {
         printOrphanCommentsBeforeThisChildNode(n);
@@ -1635,23 +1629,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
             printer.print("{");
             printer.println();
             printer.indent();
-            @Nullable Statement prev = null;
-            for (Statement s : block.getStatements()) {
-                // Mirror {@link #visit(BlockStmt)} blank-line rules (R9/R10).
-                if (prev != null && prev.getRange().isPresent() && s.getRange().isPresent()) {
-                    int prevEnd = prev.getRange().get().end.line;
-                    int curStart = s.getRange().get().begin.line;
-                    if (curStart > prevEnd + 1) {
-                        int gapStart = CommentUtils.firstLineInStatementGap(block, prev, s);
-                        if (gapStart > prevEnd + 1) {
-                            printer.println();
-                        }
-                    }
-                }
-                s.accept(this, arg);
-                printer.println();
-                prev = s;
-            }
+            printStatements(block.getStatements(), arg);
             printOrphanCommentsEnding(block);
             printer.unindent();
             printer.print("}");
@@ -1831,10 +1809,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         }
         printer.println();
         printer.indent();
-        for (Statement s : stmts) {
-            s.accept(this, arg);
-            printer.println();
-        }
+        printStatements(stmts, arg);
         printOrphanCommentsEnding(entry);
         printer.unindent();
     }

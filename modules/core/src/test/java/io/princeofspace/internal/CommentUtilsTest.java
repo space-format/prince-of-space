@@ -74,14 +74,12 @@ class CommentUtilsTest {
     }
 
     @Test
-    void firstLineInStatementGap_returnsLeadingCommentLine() {
+    void firstPrintedAfter_returnsLeadingComment() {
         BlockStmt block = StaticJavaParser.parseBlock("{ int a = 1;\n\n // keep spacing\n int b = 2; }");
         Statement first = block.getStatement(0);
         Statement second = block.getStatement(1);
-        int previousEndLine = first.getRange().orElseThrow().end.line;
 
-        assertThat(CommentUtils.firstLineInStatementGap(block, first, second))
-                .isEqualTo(previousEndLine + 2);
+        assertThat(CommentUtils.firstPrintedAfter(first, second)).isSameAs(second.getComment().orElseThrow());
     }
 
     @Test

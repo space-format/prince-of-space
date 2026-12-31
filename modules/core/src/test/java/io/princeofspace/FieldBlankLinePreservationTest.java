@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Rule 9: blank lines between consecutive fields come from the source. */
+/** Rule 9 and TDR-038: blank lines between fields and around their comments come from the source. */
 class FieldBlankLinePreservationTest {
 
     private final Formatter formatter = new Formatter(FormatterConfig.defaults());
@@ -238,6 +238,132 @@ class FieldBlankLinePreservationTest {
                 """;
 
         assertFormatsTo(input, expected);
+    }
+
+    @Test
+    void keepsSourceBlankLineBetweenCommentAndField() {
+        String input = """
+                class T {
+                    // section
+
+                    int a;
+                    // section
+
+                    int b;
+
+                    void m() {}
+
+                    /* section */
+
+                    int c;
+
+                    enum E {
+                        X;
+                        // section
+
+                        static final int A = 1;
+                    }
+
+                    record R(int x) {
+                        // section
+
+                        static final int A = 1;
+                    }
+
+                    interface I {
+                        // section
+
+                        int A = 1;
+                    }
+                }
+                """;
+
+        assertFormatsTo(input, input);
+    }
+
+    @Test
+    void keepsSourceBlankLineBetweenTwoCommentsAboveField() {
+        String input = """
+                class T {
+                    // section
+
+                    // explains a
+                    int a;
+                    // section
+
+                    /* explains b */
+                    int b;
+                    Object anonymous = new Object() {
+                        // section
+
+                        // explains c
+                        int c;
+                    };
+                }
+                """;
+
+        assertFormatsTo(input, input);
+    }
+
+    @Test
+    void keepsSourceBlankLineAfterCommentThatStartsOnLineOfPreviousField() {
+        String input = """
+                class T {
+                    int a; /* x
+                    y */
+
+                    int b;
+                }
+                """;
+        String expected = """
+                class T {
+                    int a;
+                    /* x
+                    y */
+
+                    int b;
+                }
+                """;
+
+        assertFormatsTo(input, expected);
+    }
+
+    @Test
+    void keepsSourceBlankLineAfterInlineCommentThatEndsInOpeningBrace() {
+        String input = """
+                class T {
+                    int a; /* note */ // example {
+
+                    int b;
+                }
+                """;
+
+        assertFormatsTo(input, input);
+    }
+
+    @Test
+    void keepsCommentsBelowSemicolonOfEnumWithoutConstants() {
+        String input = """
+                class T {
+                    enum A {
+                        ;
+                        // section
+
+                        static int a;
+                    }
+
+                    enum B {
+                        // no constants
+                        ;
+                        // section
+
+                        // explains b
+                        static int b;
+                    }
+                }
+                """;
+
+        assertFormatsTo(input, input);
     }
 
     private void assertFormatsTo(String input, String expected) {

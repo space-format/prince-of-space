@@ -7,6 +7,7 @@ import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 import com.github.javaparser.ast.body.ConstructorDeclaration;
 import com.github.javaparser.ast.body.EnumConstantDeclaration;
 import com.github.javaparser.ast.body.EnumDeclaration;
+import com.github.javaparser.ast.body.FieldDeclaration;
 import com.github.javaparser.ast.body.MethodDeclaration;
 import com.github.javaparser.ast.body.Parameter;
 import com.github.javaparser.ast.body.ReceiverParameter;
@@ -76,9 +77,12 @@ final class DeclarationFormatter {
                                 e.getRange().map(r -> r.begin.line).orElse(Integer.MAX_VALUE));
             }
         }
+        boolean firstIsField = !members.isEmpty() && members.get(0) instanceof FieldDeclaration;
+        // An enum without constants prints ';' before its first field, so comments below it must wait for that field.
+        boolean semicolonFirst = firstIsField && enumEntriesOrNull != null && enumEntriesOrNull.isEmpty();
         List<Comment> move = new ArrayList<>();
         for (Comment c : new ArrayList<>(typeDecl.getOrphanComments())) {
-            if (c.getRange().isEmpty()) {
+            if (c.getRange().isEmpty() || (semicolonFirst && CommentUtils.followsSemicolon(c))) {
                 continue;
             }
             if (c.getRange().get().begin.line < firstLine) {
@@ -88,9 +92,15 @@ final class DeclarationFormatter {
         move.sort(
                 Comparator.comparingInt((Comment c) -> c.getRange().orElseThrow().begin.line)
                         .thenComparingInt(c -> c.getRange().orElseThrow().begin.column));
-        for (Comment c : move) {
+        for (int i = 0; i < move.size(); i++) {
+            Comment c = move.get(i);
             c.remove();
             ctx.printComment(Optional.of(c), arg);
+            // R9: a comment above a field keeps the source blank line below it.
+            if (firstIsField && enumEntriesOrNull == null && CommentUtils.hasSourceBlankLineBetween(
+                    c, i + 1 < move.size() ? move.get(i + 1) : members.get(0))) {
+                ctx.println();
+            }
         }
     }
 

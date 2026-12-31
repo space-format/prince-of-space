@@ -315,6 +315,16 @@ final class CommentUtils {
         removeOrphanComments(owner, orphan -> orphan == comment);
     }
 
+    /** Removes all given comments in one rebuild, by identity like {@link #removeOrphanCommentByIdentity}. */
+    static void removeOrphanCommentsByIdentity(Node owner, Collection<Comment> comments) {
+        if (comments.isEmpty()) {
+            return;
+        }
+        Set<Comment> removed = Collections.newSetFromMap(new IdentityHashMap<>());
+        removed.addAll(comments);
+        removeOrphanComments(owner, removed::contains);
+    }
+
     private static void removeOrphanComments(Node owner, Predicate<Comment> matches) {
         if (owner.getOrphanComments().isEmpty()) {
             return;
@@ -863,6 +873,11 @@ final class CommentUtils {
         return previous;
     }
 
+    static boolean followsSemicolon(Comment comment) {
+        return comment.getTokenRange().flatMap(range -> previousCodeToken(range.getBegin()))
+                .filter(token -> token.getText().equals(";")).isPresent();
+    }
+
     /** Keeps comments at operator and branch boundaries outside the nodes to which JavaParser attaches them. */
     static void normaliseOperatorAndIfCommentOwners(Node root) {
         for (ConditionalExpr expression : root.findAll(ConditionalExpr.class)) {
@@ -1154,7 +1169,8 @@ final class CommentUtils {
         Optional<Position> start = last.getStatements().isEmpty() ? last.getEnd()
                 : last.getStatements().get(last.getStatements().size() - 1).getEnd();
         if (start.isPresent()) {
-            for (Comment comment : takeCommentsBetween(root, start.orElseThrow(), owner.getEnd().orElseThrow())) {
+            for (Comment comment : takeCommentsBetween(root, start.orElseThrow(), owner.getEnd().orElseThrow(),
+                    comment -> isLineOrBlock(comment) || last.getType() == SwitchEntry.Type.STATEMENT_GROUP)) {
                 last.addOrphanComment(comment);
             }
         }
@@ -1255,33 +1271,64 @@ final class CommentUtils {
         }
     }
 
+    /** Returns whether the source has a blank line before {@code node} or, if it has any, its leading comments. */
+    static boolean hasSourceBlankLineBefore(Node node, Node previous) {
+        // Most neighbours are on adjacent lines, so check that before looking for comments.
+        return hasRoomForBlankLine(previous, node)
+                && hasSourceBlankLineBetween(previous, firstPrintedAfter(previous, node));
+    }
+
+    private static boolean hasRoomForBlankLine(Node left, Node right) {
+        return left.getEnd().isPresent() && right.getBegin().isPresent()
+                && right.getBegin().orElseThrow().line > left.getEnd().orElseThrow().line + 1;
+    }
+
     /**
-     * Returns the first source line in a statement gap using comments that can still print before
-     * the current statement after the previous statement has printed. Comments retained by the
-     * previous statement, including nested suffixes, therefore leave its following blank line intact.
+     * Returns the leading comment of {@code current} that prints first after {@code previous}, or
+     * {@code current} when none does. A comment that {@code previous} has already printed, such as a
+     * suffix beside its semicolon, is no longer attached and does not count.
      */
-    static int firstLineInStatementGap(BlockStmt block, Statement previous, Statement current) {
-        Position previousEnd = previous.getRange().orElseThrow().end;
-        int firstLine = current.getRange().orElseThrow().begin.line;
-        if (!scopedGapMayContainComments(previousEnd, new Position(firstLine, 1))) {
-            // No source comment starts between the previous statement and this statement's
-            // first line, so the walk below could not find an earlier line. It would copy every
-            // comment in the statement's subtree at each nesting level (#188).
-            return firstLine;
+    static Node firstPrintedAfter(Node previous, Node current) {
+        Position start = previous.getEnd().orElseThrow();
+        Position end = current.getBegin().orElseThrow();
+        if (!scopedGapMayContainComments(start, end)) {
+            return current;
         }
-        List<Comment> printableComments = new ArrayList<>(block.getOrphanComments());
-        current.getComment().ifPresent(printableComments::add);
-        printableComments.addAll(current.getAllContainedComments());
-        for (Comment comment : printableComments) {
-            if (comment.getRange().isEmpty()) {
-                continue;
-            }
-            Position begin = comment.getRange().get().begin;
-            if (begin.isAfter(previousEnd) && begin.line < firstLine) {
-                firstLine = begin.line;
-            }
+        List<Comment> leading = new ArrayList<>(
+                current.getParentNode().map(Node::getOrphanComments).orElseGet(List::of));
+        current.getComment().ifPresent(leading::add);
+        return leading.stream()
+                .filter(comment -> comment.getBegin()
+                        .filter(begin -> begin.isAfter(start) && begin.isBefore(end)).isPresent())
+                .min(Comparator.comparing(comment -> comment.getBegin().orElseThrow()))
+                .map(Node.class::cast)
+                .orElse(current);
+    }
+
+    /**
+     * Returns whether a source line between two nodes holds only whitespace. The walk reads tokens
+     * because a line that holds only a comment or a stray {@code ;} is not blank.
+     */
+    static boolean hasSourceBlankLineBetween(Node left, Node right) {
+        if (!hasRoomForBlankLine(left, right)) {
+            return false;
         }
-        return firstLine;
+        Position end = right.getBegin().orElseThrow();
+        boolean lineIsBlank = false;
+        var token = left.getTokenRange().flatMap(range -> range.getEnd().getNextToken());
+        while (token.flatMap(JavaToken::getRange).filter(range -> range.begin.isBefore(end)).isPresent()) {
+            JavaToken next = token.orElseThrow();
+            if (next.getCategory().isEndOfLine()) {
+                if (lineIsBlank) {
+                    return true;
+                }
+                lineIsBlank = true;
+            } else if (!next.getCategory().isWhitespace()) {
+                lineIsBlank = false;
+            }
+            token = next.getNextToken();
+        }
+        return false;
     }
 
     /**

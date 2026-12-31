@@ -18,6 +18,21 @@ class BlankLineNormalizerTest {
     }
 
     @Test
+    void blankAfterOpenBrace_removedWhenLineHasSlashesOutsideLineComment() {
+        assertThat(BlankLineNormalizer.normalize("open(\"http://host\", () -> {\n\n    foo();\n});"))
+                .isEqualTo("open(\"http://host\", () -> {\n    foo();\n});");
+        assertThat(BlankLineNormalizer.normalize("/*\n// if (ready) {\n\nfoo();\n*/"))
+                .isEqualTo("/*\n// if (ready) {\nfoo();\n*/");
+    }
+
+    @Test
+    void blankAfterLineCommentThatEndsInBrace_preservedAcrossLineSeparatorCharacter() {
+        String input = "foo(); // one\u2028two {\n\nbar();";
+
+        assertThat(BlankLineNormalizer.normalize(input)).isEqualTo(input);
+    }
+
+    @Test
     void blankBeforeCloseBrace_removed() {
         assertThat(BlankLineNormalizer.normalize("{\n    foo();\n\n}"))
                 .isEqualTo("{\n    foo();\n}");

@@ -116,9 +116,13 @@ For wrapped argument/parameter-like lists:
 - A blank line contains only whitespace. Apply these rules inside ordinary `/* ... */` comments too; lines containing `*` are not blank.
 - Preserve blank lines inside text blocks, including those beside literal braces.
 - Outside text blocks, collapse multiple blank lines to at most one.
-- Within statement blocks, preserve one source blank line before the first comment that prints before the next statement, including a trailing line comment that moves above its statement. Do not manufacture a blank line when that comment immediately follows the previous statement (TDR-038).
-- Outside text blocks, remove blank lines immediately after an opening brace or before a closing brace.
-- Between two consecutive fields, print one blank line if the source has one directly before the second field's leading comments, or before the field itself when it has none. Otherwise print none. Blank lines between or after those comments are removed (TDR-038).
+- Between two statements in a statement block, or directly under one colon-style `case` or `default` label, preserve one source blank line. A comment there counts like a statement: preserve one source blank line above it, below it, and between two comments. This includes comments before the first statement and after the last one. The comments that end a colon-style `switch` body count with its last label. Do not manufacture a blank line where the source has none. A trailing line comment that moves above its statement belongs to that statement, so a blank line before the statement goes above the comment (TDR-038).
+- Outside text blocks, remove blank lines immediately after an opening brace or before a closing brace. A brace that ends the text of a `//` comment is not an opening brace.
+- Remove blank lines between a colon-style label and the first statement or comment under it. A comment that comes first under a label still keeps the source blank line between it and the statement below it.
+- Remove blank lines between one label and the next: from the last statement, or from the label itself when it has none, to the next label. Comments there print with the next label, so blank lines beside them are removed too.
+- Remove blank lines between arrow rules, and beside comments between them or after the last one. A braced body follows the rules for statement blocks.
+- Between two consecutive fields, print one blank line if the source has one directly before the second field's leading comments, or before the field itself when it has none. Otherwise print none (TDR-038).
+- Between a field's leading comments, and between the last of them and the field, preserve one source blank line and do not manufacture one (TDR-038).
 - Separate all other adjacent members of a type body with exactly one blank line, whatever the source has.
 
 ### Rule 10: Comments and annotation safety
