@@ -225,4 +225,44 @@ class ShowroomCompositionTest {
                 }
                 """);
     }
+
+    @Test
+    void movesAWholeBlockCommentThatOpensAfterAnImport() {
+        String heading = """
+                package com.example.showcase;
+
+                import java.util.concurrent.Executors; /* The pool that runs
+                one virtual thread per task */
+
+                class Scenario {
+                }
+                """;
+
+        assertThat(ComposeShowroomViews.join(List.of(heading, DECLARATION), false))
+                .startsWith("""
+                        package com.example.showcase;
+
+                        /* The pool that runs
+                        one virtual thread per task */
+                        import java.util.concurrent.Executors;
+
+                        // Scenario 1:""");
+    }
+
+    /* Rule 10: the formatter keeps an escaped keyword as written, so a showroom input may hold one. */
+    @Test
+    void composesAScenarioWithAnEscapedKeywordAsWritten() {
+        String scenario = """
+                package com.example.showcase;
+
+                class Scenario {
+                    int answer() {
+                        ret\\u0075rn 42;
+                    }
+                }
+                """;
+
+        assertThat(ComposeShowroomViews.join(List.of(DECLARATION, scenario), false))
+                .contains("        ret\\u0075rn 42;\n");
+    }
 }

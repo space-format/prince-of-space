@@ -1,8 +1,11 @@
 package io.princeofspace;
 
 import com.github.javaparser.JavaParser;
+import com.github.javaparser.ParseResult;
 import com.github.javaparser.ParserConfiguration;
+import com.github.javaparser.Range;
 import com.github.javaparser.ast.CompilationUnit;
+import com.github.javaparser.ast.Node;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -14,8 +17,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * Joins the per-scenario files into one file per Java level, which the {@code :core:composeShowroomViews} task runs.
@@ -105,23 +107,7 @@ public final class ComposeShowroomViews {
             }
             // Comments go above every import: google-java-format and palantir refuse a comment between two imports.
             // No blank line between two scenarios' imports either, because the formatter keeps none there.
-            Set<Integer> importLines = unit.getImports().stream()
-                    .map(declared -> declared.getRange().orElseThrow())
-                    .flatMap(range -> IntStream.rangeClosed(range.begin.line - 1, range.end.line - 1).boxed())
-                    .collect(Collectors.toSet());
-            List<String> own = new ArrayList<>();
-            boolean belowAnImport = false;
-            for (int index = 0; index < outer; index++) {
-                String line = lines.get(index);
-                if (importLines.contains(index)) {
-                    imports.add(line);
-                    belowAnImport = true;
-                } else if (!line.equals(PACKAGE) && !(line.isBlank() && belowAnImport)) {
-                    own.add(line);
-                }
-            }
-            // A blank line between a heading comment and its imports stays, as the input has it.
-            comments.addAll(importLines.isEmpty() ? trim(own) : withoutLeadingBlanks(own));
+            splitHeading(unit, lines.subList(0, outer), comments, imports);
             if (!opening.equals(EMPTY_WRAPPER)) {
                 List<String> body = withoutClosingBrace(trim(lines.subList(outer, lines.size())));
                 addBlock(members, body.subList(1, body.size()));
@@ -144,13 +130,57 @@ public final class ComposeShowroomViews {
         return String.join("\n", file) + "\n";
     }
 
+    /**
+     * Sorts the lines above a wrapper into comments and imports, and drops the package declaration. Declarations are cut
+     * out by column, because a comment can open on the same line after one.
+     */
+    private static void splitHeading(
+            CompilationUnit unit, List<String> heading, List<String> comments, List<String> imports) {
+        List<Range> packageSpan = unit.getPackageDeclaration().flatMap(Node::getRange).stream().toList();
+        List<Range> importSpans =
+                unit.getImports().stream().flatMap(node -> node.getRange().stream()).toList();
+        List<String> own = new ArrayList<>();
+        boolean belowAnImport = false;
+        for (int index = 0; index < heading.size(); index++) {
+            int number = index + 1;
+            String line = heading.get(index);
+            StringBuilder rest = new StringBuilder(line);
+            List<String> declared = new ArrayList<>();
+            // From the right, so that the columns still to be cut keep their place.
+            for (Range span : Stream.concat(packageSpan.stream(), importSpans.stream())
+                    .filter(span -> span.begin.line <= number && number <= span.end.line)
+                    .sorted(Comparator.comparingInt((Range span) -> span.begin.column).reversed())
+                    .toList()) {
+                int from = span.begin.line == number ? span.begin.column - 1 : 0;
+                int to = span.end.line == number ? span.end.column : line.length();
+                if (importSpans.contains(span)) {
+                    declared.add(0, line.substring(from, to));
+                }
+                rest.delete(from, to);
+            }
+            imports.addAll(declared);
+            belowAnImport |= !declared.isEmpty();
+            boolean cut = rest.length() != line.length();
+            if (cut ? !rest.toString().isBlank() : !(line.isBlank() && belowAnImport)) {
+                own.add(cut ? rest.toString().strip() : line);
+            }
+        }
+        // A blank line between a heading comment and its imports stays, as the input has it.
+        comments.addAll(belowAnImport ? withoutLeadingBlanks(own) : trim(own));
+    }
+
     private static CompilationUnit parse(String source) {
         ParserConfiguration configuration =
-                new ParserConfiguration().setLanguageLevel(ParserConfiguration.LanguageLevel.BLEEDING_EDGE);
-        return new JavaParser(configuration)
-                .parse(source)
-                .getResult()
-                .orElseThrow(() -> new IllegalStateException("A scenario does not parse:\n" + source));
+                new ParserConfiguration()
+                        .setLanguageLevel(ParserConfiguration.LanguageLevel.RAW) // Syntax only: scenarios span every level.
+                        // The formatter accepts escaped keywords; positions still refer to the source as written.
+                        .setPreprocessUnicodeEscapes(true);
+        ParseResult<CompilationUnit> parsed = new JavaParser(configuration).parse(source);
+        // A failed parse can still return a recovered tree, whose ranges are not to be trusted.
+        if (!parsed.isSuccessful()) {
+            throw new IllegalStateException("A scenario does not parse: " + parsed.getProblems() + "\n" + source);
+        }
+        return parsed.getResult().orElseThrow();
     }
 
     /** The lines of a type without the brace that closes it, which {@code {}} shares with the opening line. */
