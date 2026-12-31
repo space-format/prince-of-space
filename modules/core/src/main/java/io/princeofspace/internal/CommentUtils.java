@@ -598,12 +598,17 @@ final class CommentUtils {
         for (Statement statement : root.findAll(Statement.class, CommentUtils::isListedStatement)) {
             Position end = statement.getEnd().orElseThrow();
             Position nextLine = new Position(end.line + 1, 1);
-            if (!scopedGapMayContainComments(end, nextLine) || !endsInBlockOrDoWhile(statement)
-                    || statement.getAllContainedComments().stream()
-                            .noneMatch(comment -> isMisplacedStatementSuffix(comment, end))) {
+            if (!scopedGapMayContainComments(end, nextLine) || !endsInBlockOrDoWhile(statement)) {
                 continue;
             }
-            Position suffixStart = lastCodePositionOnLine(statement.getTokenRange().orElseThrow().getEnd());
+            Optional<Comment> misplaced = statement.getAllContainedComments().stream()
+                    .filter(comment -> isMisplacedStatementSuffix(comment, end)).findFirst();
+            if (misplaced.isEmpty()) {
+                continue;
+            }
+            // Later code on the line, such as an enclosing brace, ends the statement that the comment follows.
+            Position suffixStart = previousCodeToken(misplaced.orElseThrow().getTokenRange().orElseThrow().getBegin())
+                    .orElseThrow().getRange().orElseThrow().end;
             statement.findAncestor(owner -> hasListedStatementEndingAt(owner, suffixStart), Node.class).ifPresent(owner -> {
                 // Take the whole suffix, so a block comment before the line comment keeps its place.
                 for (Comment comment : takeCommentsBetween(owner, suffixStart, nextLine, comment -> true)) {
@@ -625,16 +630,6 @@ final class CommentUtils {
     private static boolean hasListedStatementEndingAt(Node owner, Position end) {
         return owner instanceof NodeWithStatements<?> body && body.getStatements().stream()
                 .anyMatch(statement -> statement.getEnd().filter(end::equals).isPresent());
-    }
-
-    private static Position lastCodePositionOnLine(JavaToken token) {
-        Position last = token.getRange().orElseThrow().end;
-        var next = nextCodeToken(token);
-        while (next.isPresent() && next.orElseThrow().getRange().orElseThrow().begin.line == last.line) {
-            last = next.orElseThrow().getRange().orElseThrow().end;
-            next = nextCodeToken(next.orElseThrow());
-        }
-        return last;
     }
 
     private static boolean isMisplacedStatementSuffix(Comment comment, Position statementEnd) {

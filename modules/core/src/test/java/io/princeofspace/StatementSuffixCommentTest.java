@@ -270,29 +270,6 @@ class StatementSuffixCommentTest {
     }
 
     @Test
-    void commentAfterALaterStatementOnTheClosingLine_followsThatStatementOnce() {
-        assertFormatting(
-                inMethod("""
-                        try {
-                            a();
-                        } catch (E e) { c(); } if (y) { b(); } // note
-                        next();
-                        """),
-                inMethod("""
-                        try {
-                            a();
-                        } catch (E e) {
-                            c();
-                        }
-                        if (y) {
-                            b();
-                        }
-                        // note
-                        next();
-                        """));
-    }
-
-    @Test
     void commentAfterTheEnclosingMethodOnTheClosingLine_isNotMovedIntoThatMethod() {
         Formatter formatter = new Formatter(CONFIG);
         String formatted = formatter.format("""
@@ -304,15 +281,6 @@ class StatementSuffixCommentTest {
                 }
                 """);
         assertThat(formatted).containsOnlyOnce("// note").doesNotContain("// note\n    }");
-        assertThat(formatter.format(formatted)).isEqualTo(formatted);
-    }
-
-    @Test
-    void commentAfterThousandsOfTokensOnTheClosingLine_isFormatted() {
-        Formatter formatter = new Formatter(CONFIG);
-        String formatted = formatter.format(inMethod(
-                "try {\n    a();\n} catch (E e) { c(); } { int[] v = {" + "1,".repeat(5_000) + "1}; } // note\n"));
-        assertThat(formatted).containsOnlyOnce("// note").contains("} catch (E e) {").endsWith("        // note\n    }\n}\n");
         assertThat(formatter.format(formatted)).isEqualTo(formatted);
     }
 

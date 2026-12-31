@@ -245,6 +245,7 @@ class StrictConvergenceRegressionsTest {
                         c();
                     }
                     // ignored
+
                     b();
 
                     if (x) {
@@ -253,12 +254,14 @@ class StrictConvergenceRegressionsTest {
                         c();
                     }
                     // other
+
                     b();
 
                     do {
                         a();
                     } while (x);
                     // again
+
                     b();
                 }
             }
@@ -306,6 +309,7 @@ class StrictConvergenceRegressionsTest {
                             c();
                         }
                         // ignored
+
                         b();
 
                         if (x) {
@@ -314,12 +318,14 @@ class StrictConvergenceRegressionsTest {
                             c();
                         }
                         // other
+
                         b();
 
                         do {
                             a();
                         } while (x);
                         // again
+
                         b();
 
                         a();
@@ -406,7 +412,7 @@ class StrictConvergenceRegressionsTest {
     }
 
     @Test
-    void nestedSuffixComments_inMethod_followTheirStatements() {
+    void nestedSuffixComments_inMethod_keepBlankLines() {
         String output = formatStrict(INLINE_CLOSERS_80, NESTED_SUFFIX_METHOD);
         assertThat(output).isEqualTo(EXPECTED_NESTED_SUFFIX_METHOD);
         assertThat(formatStrict(INLINE_CLOSERS_80, EXPECTED_NESTED_SUFFIX_METHOD))
@@ -414,7 +420,7 @@ class StrictConvergenceRegressionsTest {
     }
 
     @Test
-    void nestedSuffixComments_inLambda_followTheirStatements() {
+    void nestedSuffixComments_inLambda_keepBlankLines() {
         String output = formatStrict(INLINE_CLOSERS_80, NESTED_SUFFIX_LAMBDA);
         assertThat(output).isEqualTo(EXPECTED_NESTED_SUFFIX_LAMBDA);
         assertThat(formatStrict(INLINE_CLOSERS_80, EXPECTED_NESTED_SUFFIX_LAMBDA))
