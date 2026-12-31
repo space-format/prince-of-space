@@ -226,7 +226,7 @@ final class CommentUtils {
         }
     }
 
-    /** Sorted by position, which also drops the copy an earlier step can leave on a second node. */
+    /** Sorted by position, which also keeps a comment that two of these lookups find from printing twice. */
     private static Map<Position, Comment> patternListComments(Node list, NodeList<? extends Expression> patterns) {
         List<Comment> comments = new ArrayList<>(list.getOrphanComments());
         for (Expression pattern : patterns) {
