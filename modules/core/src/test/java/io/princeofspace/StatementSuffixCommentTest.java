@@ -483,6 +483,8 @@ class StatementSuffixCommentTest {
                             case 2:
                                 a();
                                 break; // about the break
+                            case 3:
+                                if (x) { a(); } // about the call
                             default:
                                 b();
                         }
@@ -496,6 +498,11 @@ class StatementSuffixCommentTest {
                                 a();
                                 // about the break
                                 break;
+                            case 3:
+                                // about the call
+                                if (x) {
+                                    a();
+                                }
                             default:
                                 b();
                         }
