@@ -11,9 +11,10 @@ examples/scenarios/java<level>/<number>-<name>/
   notes.md        optional: what the scenario guards against
 ```
 
-`<level>` is the lowest Java level the scenario compiles at. A scenario is stored once, there, and applies to that
-level and every higher one, so `java8/` scenarios are part of every Java version and `java25/` scenarios only of
-Java 25 and later.
+`<level>` is the first of the comparison page's Java versions, 8, 17, 21 or 25, that shows the scenario. A scenario is
+stored once, there, and applies to that level and every higher one, so `java8/` scenarios are part of every Java
+version and `java25/` scenarios only of Java 25 and later. Scenarios moved from the old per-level files stay at the
+version that first had them, which for some is higher than their syntax needs.
 
 The folder name is the scenario's identity and must be unique across all levels. The number is a sort prefix that sets
 where the scenario appears on the comparison page; several scenarios may share one.
@@ -33,15 +34,19 @@ class Scenario {
 ```
 
 `class Scenario` only makes the file complete: the comparison page drops it and joins the members of every scenario
-into one class. Imports and comments above it are moved to the head of that class's file. Keep the `// Scenario`
-comment, which labels the block on the page.
+into one class. Imports and comments above it are moved to the head of that class's file, all the comments first and
+then all the imports. Keep the `// Scenario` comment, which labels the block on the page.
+
+A scenario that shows a constructor wraps it in `class FormatterShowcase {` instead, so that the constructor is valid
+Java.
 
 One scenario, `java8/001-class-declaration`, is not wrapped: it declares the class that every other scenario's members
 are joined into, so no second input may declare a type outside `class Scenario`.
 
 ## Adding or changing a scenario
 
-1. Create the folder under the lowest level and write `input.java`, or edit an existing one.
+1. Create the folder under the lowest of the page's Java versions that it compiles at and write `input.java`, or edit
+   an existing one.
 2. Run `REGENERATE_SHOWROOM=true ./gradlew :core:test --tests RegenerateShowroomGoldens` to write `expected.txt`.
 3. Read the diff of `expected.txt` and commit both files.
 

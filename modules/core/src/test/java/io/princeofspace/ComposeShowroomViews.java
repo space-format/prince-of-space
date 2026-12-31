@@ -24,6 +24,8 @@ public final class ComposeShowroomViews {
     /* A scenario that is only part of a type sits in this class, which the composed view replaces with its own. */
     private static final String WRAPPER = "class Scenario {";
     private static final String EMPTY_WRAPPER = "class Scenario {}";
+    /* For a scenario that shows a constructor, which is valid Java only inside a class of the same name. */
+    private static final String SHOWCASE_WRAPPER = "class FormatterShowcase {";
 
     private ComposeShowroomViews() {}
 
@@ -70,7 +72,8 @@ public final class ComposeShowroomViews {
      * formatter removes one there (Rule 9).
      */
     static String join(List<String> outputs, boolean unformatted) {
-        List<String> heading = new ArrayList<>();
+        List<String> comments = new ArrayList<>();
+        List<String> imports = new ArrayList<>();
         List<String> members = new ArrayList<>();
         List<String> declaration = null;
         for (String output : outputs) {
@@ -78,7 +81,8 @@ public final class ComposeShowroomViews {
             if (!lines.isEmpty() && lines.get(0).equals(PACKAGE)) {
                 lines = trim(lines.subList(1, lines.size()));
             }
-            int wrapper = Math.max(lines.indexOf(WRAPPER), lines.indexOf(EMPTY_WRAPPER));
+            int wrapper = Math.max(
+                    Math.max(lines.indexOf(WRAPPER), lines.indexOf(SHOWCASE_WRAPPER)), lines.indexOf(EMPTY_WRAPPER));
             if (wrapper < 0) {
                 if (declaration != null) {
                     throw new IllegalStateException("Two scenarios are not wrapped in 'class Scenario'");
@@ -86,8 +90,16 @@ public final class ComposeShowroomViews {
                 declaration = withoutClosingBrace(lines);
                 continue;
             }
-            addBlock(heading, lines.subList(0, wrapper));
-            if (lines.get(wrapper).equals(WRAPPER)) {
+            // Comments go above every import: google-java-format and palantir refuse a comment between two imports.
+            // No blank line between two scenarios' imports either, because the formatter keeps none there.
+            List<String> above = trim(lines.subList(0, wrapper));
+            int firstImport = 0;
+            while (firstImport < above.size() && !above.get(firstImport).startsWith("import ")) {
+                firstImport++;
+            }
+            comments.addAll(above.subList(0, firstImport));
+            imports.addAll(above.subList(firstImport, above.size()));
+            if (!lines.get(wrapper).equals(EMPTY_WRAPPER)) {
                 addBlock(members, withoutClosingBrace(lines.subList(wrapper, lines.size())).subList(1,
                         lines.size() - wrapper - 1));
             }
@@ -96,6 +108,8 @@ public final class ComposeShowroomViews {
             throw new IllegalStateException("No scenario declares the class that holds the others");
         }
         List<String> file = new ArrayList<>(List.of(PACKAGE));
+        List<String> heading = new ArrayList<>(comments);
+        heading.addAll(imports);
         addBlock(file, heading);
         addBlock(file, declaration);
         if (unformatted) {

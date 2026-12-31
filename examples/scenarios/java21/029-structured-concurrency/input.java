@@ -1,5 +1,7 @@
 package com.example.showcase;
 
+import java.util.concurrent.StructuredTaskScope;
+
 class Scenario {
     // Scenario 29: Structured concurrency
     record LoadedProfile(String name, List<String> orders, double balance) {}

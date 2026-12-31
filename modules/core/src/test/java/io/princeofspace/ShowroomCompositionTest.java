@@ -112,4 +112,61 @@ class ShowroomCompositionTest {
                 }
                 """);
     }
+
+    @Test
+    void keepsImportsOfSeveralScenariosTogetherBelowEveryComment() {
+        String before = """
+                package com.example.showcase;
+
+                import java.util.concurrent.Executors;
+
+                class Scenario {
+                }
+                """;
+        String after = """
+                package com.example.showcase;
+
+                import java.util.concurrent.StructuredTaskScope;
+
+                class Scenario {
+                }
+                """;
+
+        assertThat(ComposeShowroomViews.join(List.of(before, HEADING, after, DECLARATION), false))
+                .startsWith("""
+                        package com.example.showcase;
+
+                        // Scenario 67: Import-section commentary anchors
+                        import java.util.concurrent.Executors;
+                        import java.util.List;
+                        import java.util.concurrent.StructuredTaskScope;
+
+                        // Scenario 1:""");
+    }
+
+    @Test
+    void dropsTheWrapperThatMakesAConstructorValidJava() {
+        String constructor = """
+                package com.example.showcase;
+
+                class FormatterShowcase {
+                    // Scenario 36: Constructor chaining with long argument list
+                    public FormatterShowcase(String legacyFieldOnly) {
+                        this(legacyFieldOnly, true);
+                    }
+                }
+                """;
+
+        assertThat(ComposeShowroomViews.join(List.of(DECLARATION, constructor), false)).isEqualTo("""
+                package com.example.showcase;
+
+                // Scenario 1: Class declaration with long implements list
+                public class FormatterShowcase implements Cloneable, AutoCloseable {
+                    // Scenario 36: Constructor chaining with long argument list
+                    public FormatterShowcase(String legacyFieldOnly) {
+                        this(legacyFieldOnly, true);
+                    }
+                }
+                """);
+    }
 }
