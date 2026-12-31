@@ -5,6 +5,7 @@ import io.princeofspace.model.JavaLanguageLevel;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.stream.Stream;
 
@@ -17,35 +18,30 @@ class EndOfFileMarkdownCommentTest {
             .javaLanguageLevel(JavaLanguageLevel.of(25))
             .build();
 
-    private record Shape(String name, String input, String expected) {
-        @Override
-        public String toString() {
-            return name;
-        }
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "class A {}\n/// note",
+        "class A {}\n/// note\n",
+        "class A {}\n/// note\n\n",
+        "class A {}\r\n/// note\r\n",
+        "class A {}\n/// note\n\u001A",
+        "class A {}\n/// note\n\u001A\n"
+    })
+    void markdownCommentStaysAfterTheLastTypeForEveryFileEnding(String input) {
+        assertFormatsTo(new Formatter(CONFIG), input, "class A {\n}\n/// note\n");
     }
 
-    static Stream<Shape> fileEndings() {
+    static Stream<Arguments> otherLastElements() {
         return Stream.of(
-                new Shape("no line ending", "class A {}\n/// note", "class A {\n}\n/// note\n"),
-                new Shape("one line ending", "class A {}\n/// note\n", "class A {\n}\n/// note\n"),
-                new Shape("blank line", "class A {}\n/// note\n\n", "class A {\n}\n/// note\n"),
-                new Shape("Windows line ending", "class A {}\r\n/// note\r\n", "class A {\n}\n/// note\n"),
-                new Shape("final SUB character", "class A {}\n/// note\n\u001A", "class A {\n}\n/// note\n"),
-                new Shape("SUB character and line ending", "class A {}\n/// note\n\u001A\n", "class A {\n}\n/// note\n"),
-                new Shape("comment of two lines", "class A {}\n/// one\n/// two\n", "class A {\n}\n/// one\n/// two\n"),
-                new Shape("after an enum", "enum E { A }\n/// note\n", "enum E {\n    A\n}\n/// note\n"),
-                new Shape("comment only", "/// note\n", "/// note\n"));
+                Arguments.of("class A {}\n/// one\n/// two\n", "class A {\n}\n/// one\n/// two\n"),
+                Arguments.of("enum E { A }\n/// note\n", "enum E {\n    A\n}\n/// note\n"),
+                Arguments.of("/// only\n", "/// only\n"));
     }
 
     @ParameterizedTest
-    @MethodSource("fileEndings")
-    void markdownCommentThatEndsAFileStaysAfterItsLastType(Shape shape) {
-        Formatter formatter = new Formatter(CONFIG);
-
-        String output = formatter.format(shape.input());
-
-        assertThat(output).isEqualTo(shape.expected());
-        assertThat(formatter.format(output)).isEqualTo(output);
+    @MethodSource("otherLastElements")
+    void markdownCommentStaysAtTheEndOfTheFile(String input, String expected) {
+        assertFormatsTo(new Formatter(CONFIG), input, expected);
     }
 
     static Stream<Arguments> sourcesEndingInAMarkdownComment() {
@@ -64,9 +60,13 @@ class EndOfFileMarkdownCommentTest {
         Formatter formatter = new Formatter(CONFIG, fastSinglePass);
         formatter.formatResult(previous);
 
-        String output = formatter.format("\n\n\n\nclass Next { int f; }\n");
+        assertFormatsTo(formatter, "\n\n\n\nclass Next { int f; }\n", "class Next {\n    int f;\n}\n");
+    }
 
-        assertThat(output).isEqualTo("class Next {\n    int f;\n}\n");
+    private static void assertFormatsTo(Formatter formatter, String input, String expected) {
+        String output = formatter.format(input);
+
+        assertThat(output).isEqualTo(expected);
         assertThat(formatter.format(output)).isEqualTo(output);
     }
 }
