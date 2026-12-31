@@ -270,7 +270,7 @@ class StatementSuffixCommentTest {
     }
 
     @Test
-    void commentAfterTheEnclosingMethodOnTheClosingLine_isNotMovedIntoThatMethod() {
+    void commentAfterTheEnclosingMethodOnTheClosingLine_isNotMovedToTheEndOfThatMethod() {
         Formatter formatter = new Formatter(CONFIG);
         String formatted = formatter.format("""
                 class T {
@@ -280,6 +280,7 @@ class StatementSuffixCommentTest {
                         } while (x); } // note
                 }
                 """);
+        // Where a comment after a method's brace prints is a separate defect, so the whole output is not asserted.
         assertThat(formatted).containsOnlyOnce("// note").doesNotContain("// note\n    }");
         assertThat(formatter.format(formatted)).isEqualTo(formatted);
     }
