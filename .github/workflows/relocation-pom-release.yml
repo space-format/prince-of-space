@@ -19,6 +19,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: relocation-pom-release
+  cancel-in-progress: false
+
 jobs:
   relocation-poms:
     name: Publish old-group relocation POMs
@@ -147,6 +151,7 @@ jobs:
         id: upload
         env:
           SONATYPE_CENTRAL_TOKEN: ${{ secrets.SONATYPE_CENTRAL_TOKEN }}
+          RELOCATION_VERSION: ${{ inputs.relocation_version }}
         run: |
           set -euo pipefail
           if [[ -z "$SONATYPE_CENTRAL_TOKEN" ]]; then
@@ -156,7 +161,7 @@ jobs:
           RESPONSE="$(curl --silent --show-error --fail --request POST \
             --form "bundle=@$GITHUB_WORKSPACE/relocation-poms.zip" --config - <<EOF
           header = "Authorization: Bearer $SONATYPE_CENTRAL_TOKEN"
-          url = "https://central.sonatype.com/api/v1/publisher/upload"
+          url = "https://central.sonatype.com/api/v1/publisher/upload?name=old-group-redirects-$RELOCATION_VERSION"
           EOF
           )"
           DEPLOYMENT_ID="$(printf '%s' "$RESPONSE" | tr -d '\r\n')"
@@ -180,7 +185,7 @@ jobs:
           header = "Authorization: Bearer $SONATYPE_CENTRAL_TOKEN"
           url = "https://central.sonatype.com/api/v1/publisher/status?id=$DEPLOYMENT_ID"
           EOF
-          )"
+          )" || { echo "[$attempt/18] Central status request failed; trying again."; continue; }
             STATUS="$(echo "$STATUS_JSON" | jq -r '.deploymentState // "UNKNOWN"')"
             echo "[$attempt/18] Central status: $STATUS"
             case "$STATUS" in

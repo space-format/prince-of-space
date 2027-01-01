@@ -69,6 +69,10 @@ reached Maven Central:
 - `FAILED`: drop it, fix the cause, then dispatch again.
 - `PUBLISHED`: do not dispatch again.
 
+If the upload step itself fails, no ID may be logged: look on that page for a new
+`old-group-redirects-<version>` deployment before running again. GitHub's **Re-run**
+button uploads again, just like a new dispatch.
+
 A local, no-signing dry run is:
 
 ```bash
@@ -259,7 +263,8 @@ The workflow will:
 
 **Then publish the old-group redirects.** Until the [redirect end date](#old-group-redirects),
 wait for the new artifacts to appear on Maven Central and run the separate
-**Relocation POM release** workflow for the version. It has its own publishing approval.
+**Relocation POM release** workflow for the version. Get approval for that publication separately;
+GitHub does not enforce it.
 
 Publishing the IntelliJ plugin to the **JetBrains Marketplace** and the VS Code extension to the **Visual Studio Marketplace** / Open VSX is still **manual** unless you add separate publishing steps and credentials.
 
