@@ -44,6 +44,9 @@ class Scenario {
 into one class. Imports and comments above it are moved to the head of that class's file, all the comments first and
 then all the imports. Keep the `// Scenario` comment, which labels the block on the page.
 
+Only the page's last scenario can have a comment below the class, which then ends the joined file. That scenario is
+`java23/999c-markdown-comment-at-the-end-of-a-file`.
+
 A scenario that shows a constructor wraps it in `class FormatterShowcase {` instead, so that the constructor is valid
 Java.
 
