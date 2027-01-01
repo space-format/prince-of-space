@@ -22,7 +22,7 @@ class ExamplesCorpusFormatTest {
         for (ShowroomScenario scenario : scenarios) {
             for (int level : scenario.levels()) {
                 ShowroomScenario.CONFIGS.stream()
-                        .map(config -> ExpectedOutputs.read(scenario.expected(level, config)))
+                        .map(config -> scenario.expected(level, config))
                         .distinct()
                         .forEach(output -> assertIdempotent(scenario, level, output));
             }

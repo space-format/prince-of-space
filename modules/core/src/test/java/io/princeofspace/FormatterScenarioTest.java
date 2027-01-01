@@ -69,7 +69,7 @@ class FormatterScenarioTest {
                 String once = formatter.format(source);
                 assertThat(once)
                         .as("%s at java %s, %s", scenario, level, config)
-                        .isEqualTo(ExpectedOutputs.read(scenario.expected(level, config)));
+                        .isEqualTo(scenario.expected(level, config));
                 assertThat(formatter.format(once))
                         .as("second pass of %s at java %s, %s", scenario, level, config)
                         .isEqualTo(once);

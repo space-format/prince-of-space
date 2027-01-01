@@ -6,6 +6,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -46,7 +48,18 @@ final class ExpectedOutputs {
         return scenario.resolve(name);
     }
 
-    static String read(Path file) {
+    /** Reads an output. A link is followed only straight to a regular output file of the same scenario. */
+    static String read(Path scenario, Path file) {
+        if (Files.isSymbolicLink(file)) {
+            Path target = parent(file).resolve(linkTarget(file)).normalize();
+            Path directory = parent(target);
+            boolean inScenario = directory.equals(scenario)
+                    || scenario.equals(directory.getParent()) && isLevelDirectory(directory);
+            if (!inScenario || !isOutput(target) || !Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
+                throw new IllegalStateException(
+                        file + " must link straight to a regular output file of its scenario, not " + target);
+            }
+        }
         String content = ShowroomScenario.read(file);
         if (UNMADE_LINK.matcher(content).matches()) {
             throw new IllegalStateException(file + " is a symbolic link checked out as text. Turn on symbolic links "
@@ -56,8 +69,8 @@ final class ExpectedOutputs {
     }
 
     /**
-     * Replaces the scenario's expected files. The new files are all made before an old one is removed, so a failure to
-     * make them, or to have a place for them, leaves the old ones as they were.
+     * Replaces the scenario's expected files. Every new file is made first and then moved over the old one, and files no
+     * longer wanted are removed last, so a failure part way leaves no output missing.
      *
      * @param scenario the scenario folder
      * @param lowest the level the scenario is stored at
@@ -79,14 +92,18 @@ final class ExpectedOutputs {
                     throw new IllegalStateException("A directory is in the way of a file: " + file);
                 }
             }
-            // Writing to a link would write into the file it names, so nothing old may stay.
-            for (Path file : old) {
-                Files.delete(file);
-            }
+            List<Path> installed = new ArrayList<>();
             for (Path file : staged) {
                 Path target = scenario.resolve(staging.relativize(file));
                 Files.createDirectories(parent(target));
-                Files.move(file, target);
+                // A rename replaces the old file or link itself; it never writes into the file a link names.
+                Files.move(file, target, StandardCopyOption.ATOMIC_MOVE);
+                installed.add(target);
+            }
+            for (Path file : old) {
+                if (!installed.contains(file)) {
+                    Files.delete(file);
+                }
             }
             for (Path directory : levelDirectories(scenario)) {
                 if (isEmpty(directory)) {
@@ -155,7 +172,7 @@ final class ExpectedOutputs {
                     problems.add("missing: " + scenario.relativize(file));
                     continue;
                 }
-                String text = read(file);
+                String text = read(scenario, file);
                 String before = current.put(config, text);
                 if (!unread.remove(file)) {
                     continue;
@@ -193,9 +210,12 @@ final class ExpectedOutputs {
     }
 
     private static boolean linksTo(Path link, Path target) {
+        return Files.isSymbolicLink(link) && linkTarget(link).equals(parent(link).relativize(target));
+    }
+
+    private static Path linkTarget(Path link) {
         try {
-            return Files.isSymbolicLink(link)
-                    && Files.readSymbolicLink(link).equals(parent(link).relativize(target));
+            return Files.readSymbolicLink(link);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -223,8 +243,19 @@ final class ExpectedOutputs {
 
     /* Following one would read, and regeneration would delete, files that belong somewhere else. */
     private static void rejectLinkedDirectory(Path path) {
-        if (LEVEL_DIRECTORY.matcher(String.valueOf(path.getFileName())).matches() && Files.isSymbolicLink(path)) {
-            throw new IllegalStateException("A java<N> directory may not be a symbolic link: " + path);
+        if (!LEVEL_DIRECTORY.matcher(String.valueOf(path.getFileName())).matches()
+                || !Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        try {
+            BasicFileAttributes attributes =
+                    Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            // A Windows junction is not a symbolic link to Java: it is a directory that is also "other".
+            if (attributes.isSymbolicLink() || attributes.isOther()) {
+                throw new IllegalStateException("A java<N> directory may not be a symbolic link or junction: " + path);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 
