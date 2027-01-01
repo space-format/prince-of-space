@@ -6,6 +6,7 @@ import com.github.javaparser.ParserConfiguration;
 import com.github.javaparser.Range;
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.Node;
+import com.github.javaparser.ast.body.TypeDeclaration;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -58,12 +59,7 @@ public final class ComposeShowroomViews {
         }
         for (int level : PAGE_VERSIONS) {
             // The other formatters see one whole file per level: formatted alone, the imports would all look unused.
-            List<ShowroomScenario> view = all.stream()
-                    .filter(scenario -> scenario.level() <= level)
-                    .sorted(Comparator.comparing(ComposeShowroomViews::number)
-                            .thenComparingInt(ShowroomScenario::level)
-                            .thenComparing(ShowroomScenario::name))
-                    .toList();
+            List<ShowroomScenario> view = view(all, level);
             Path directory = target.resolve("java" + level);
             Files.createDirectories(directory);
             write(directory.resolve("FormatterShowcase.java"), view, true,
@@ -72,6 +68,21 @@ public final class ComposeShowroomViews {
                 write(directory.resolve(config + ".java"), view, false, scenario -> scenario.expected(level, config));
             }
         }
+    }
+
+    /** The scenarios one version of the page shows, in the order its joined files hold them. */
+    static List<ShowroomScenario> view(List<ShowroomScenario> all, int level) {
+        return all.stream()
+                .filter(scenario -> scenario.level() <= level)
+                .sorted(Comparator.comparing(ComposeShowroomViews::number)
+                        .thenComparingInt(ShowroomScenario::level)
+                        .thenComparing(ShowroomScenario::name))
+                .toList();
+    }
+
+    /** Whether the input's outer class only makes it valid Java, so the joined files drop it. */
+    static boolean isWrapped(String input, TypeDeclaration<?> type) {
+        return WRAPPERS.contains(input.lines().toList().get(type.getBegin().orElseThrow().line - 1));
     }
 
     private static String number(ShowroomScenario scenario) {
@@ -184,7 +195,7 @@ public final class ComposeShowroomViews {
         comments.addAll(belowAnImport ? withoutLeadingBlanks(own) : trim(own));
     }
 
-    private static CompilationUnit parse(String source) {
+    static CompilationUnit parse(String source) {
         ParserConfiguration configuration =
                 new ParserConfiguration()
                         .setLanguageLevel(ParserConfiguration.LanguageLevel.BLEEDING_EDGE)
@@ -233,7 +244,7 @@ public final class ComposeShowroomViews {
         return lines.subList(from, lines.size());
     }
 
-    private static List<String> trim(List<String> lines) {
+    static List<String> trim(List<String> lines) {
         int from = 0;
         int to = lines.size();
         while (from < to && lines.get(from).isBlank()) {

@@ -91,7 +91,13 @@ It also formats each joined input of the comparison page and compares the result
 
 For each Java version the page offers, `./gradlew generateCompareHtml` joins the inputs of the scenarios at or below it
 into one file and their expected outputs into one file per configuration (`build/showroom-views/`). It then formats the
-joined inputs with the four other formatters and writes `build/compare.html`. To offer another Java version, add it to
+joined inputs with the four other formatters. It cuts every joined file back into one block per scenario folder, by
+counting the class members each input has (`build/showroom-blocks/`), and writes `build/compare.html`.
+
+The page shows every scenario of the chosen Java version in two panes, each under a heading row with its number, title,
+lowest Java version and, on the right, how many lines differ. A scenario that is only imports and comments, such as 67,
+comes first because that is where the joined file holds them. The page can show only the scenarios that differ, or jump
+to one. To offer another Java version, add it to
 `PAGE_VERSIONS` in `ComposeShowroomViews`; the build fails if a scenario is newer than every version there.
 None of this is committed. The CI `Comparison page` job uploads the page on pull requests, and the Pages workflow
 publishes it.

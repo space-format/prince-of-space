@@ -162,14 +162,12 @@ tasks.register("regenerateExternalCompareOutputs") {
 val generateCompareHtml by tasks.registering(Exec::class) {
     group = "documentation"
     description = "Build build/compare.html from the showroom scenarios and external formatter outputs."
-    dependsOn(":core:composeShowroomViews", ":external-compare:regenerateExternalCompareOutputs")
+    dependsOn(":core:splitShowroomViews")
     val scriptFile = layout.projectDirectory.file("scripts/generate-compare.py")
-    val viewsDir = layout.buildDirectory.dir("showroom-views")
-    val externalOutputsDir = layout.projectDirectory.dir("modules/external-compare/build/external-outputs")
+    val blocksDir = layout.buildDirectory.dir("showroom-blocks")
     val outFile = layout.buildDirectory.file("compare.html")
     inputs.file(scriptFile)
-    inputs.dir(viewsDir)
-    inputs.dir(externalOutputsDir)
+    inputs.dir(blocksDir)
     outputs.file(outFile)
     commandLine("python3", "scripts/generate-compare.py")
 }

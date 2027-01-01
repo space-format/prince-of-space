@@ -295,6 +295,41 @@ class ShowroomCompositionTest {
     }
 
     @Test
+    void cutsEveryViewBackIntoEachScenariosOwnLines(@TempDir Path views) throws IOException {
+        ComposeShowroomViews.compose(ShowroomScenario.root(), views);
+        List<ShowroomScenario> all = ShowroomScenario.all(ShowroomScenario.root());
+
+        for (int level : ComposeShowroomViews.PAGE_VERSIONS) {
+            List<SplitShowroomViews.Share> shares = SplitShowroomViews.pageOrder(ComposeShowroomViews.view(all, level)
+                    .stream()
+                    .map(SplitShowroomViews.Share::of)
+                    .toList());
+            for (String config : ShowroomScenario.CONFIGS) {
+                Path file = views.resolve("java" + level).resolve(config + ".java");
+                List<String> blocks =
+                        SplitShowroomViews.blocks(ShowroomScenario.read(file), shares, file);
+
+                for (int index = 0; index < shares.size(); index++) {
+                    SplitShowroomViews.Share share = shares.get(index);
+                    // The head of the file and the class declaration also hold other scenarios' imports.
+                    if (share.members() > 0 && !share.declaresTheClass()) {
+                        String own = share.scenario().expected(level, config);
+                        String members = own.substring(own.indexOf("{\n") + 2, own.lastIndexOf('}'));
+                        String block = blocks.get(index);
+                        // The last block of a file also has the brace that closes the class.
+                        if (index == shares.size() - 1) {
+                            block = block.substring(0, block.lastIndexOf('}'));
+                        }
+                        assertThat(block.strip())
+                                .as("%s at Java %s, %s", share.scenario(), level, config)
+                                .isEqualTo(members.strip());
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     void composesOneClassWithTheImportsAboveItAndNoWrapperLines() {
         assertThat(ComposeShowroomViews.join(List.of(HEADING, DECLARATION, WRAPPED), false)).isEqualTo("""
                 package com.example.showcase;
