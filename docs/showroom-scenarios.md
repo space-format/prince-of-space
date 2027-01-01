@@ -96,8 +96,9 @@ counting the class members each input has (`build/showroom-blocks/`), and writes
 
 The page shows every scenario of the chosen Java version in two panes, each under a heading row with its number, title,
 lowest Java version where that is above 8 and, on the right, how many lines differ. A scenario that is only imports and comments, such as 67,
-comes first because that is where the joined file holds them. The page can show only the scenarios that differ, or jump
-to one. To offer another Java version, add it to
+comes first because that is where the joined file holds them. Only one scenario can be like that, because the build cannot
+tell the lines of a second one apart and fails; add further examples of that kind to its `input.java`. The page can show
+only the scenarios that differ, or jump to one. To offer another Java version, add it to
 `PAGE_VERSIONS` in `ComposeShowroomViews`; the build fails if a scenario is newer than every version there.
 None of this is committed. The CI `Comparison page` job uploads the page on pull requests, and the Pages workflow
 publishes it.

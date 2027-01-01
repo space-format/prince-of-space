@@ -367,8 +367,8 @@ render();
 
 
 def generate(data: dict) -> str:
-    # "</" is escaped so that no source line can close the script element.
-    data_json = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    # Every "<" is escaped so that no source line can close the script element or, with "<!--", keep it open.
+    data_json = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     return (
         HTML
         .replace("__LEVEL_OPTIONS__", level_options())
