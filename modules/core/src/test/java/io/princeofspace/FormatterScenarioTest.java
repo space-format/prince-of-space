@@ -34,12 +34,7 @@ class FormatterScenarioTest {
     @Test
     void composedViewsMatchFormattingTheComposedInput(@TempDir Path views) throws IOException {
         ComposeShowroomViews.compose(ShowroomScenario.root(), views);
-        List<Integer> levels = ShowroomScenario.all(ShowroomScenario.root()).stream()
-                .map(ShowroomScenario::level)
-                .distinct()
-                .toList();
-        assertThat(levels).isNotEmpty();
-        for (int level : levels) {
+        for (int level : ComposeShowroomViews.PAGE_VERSIONS) {
             Path directory = views.resolve("java" + level);
             String source = ShowroomScenario.read(directory.resolve("FormatterShowcase.java"));
             for (String config : ShowroomScenario.CONFIGS) {

@@ -20,14 +20,17 @@ import java.util.function.Function;
 import java.util.stream.Stream;
 
 /**
- * Joins the per-scenario files into one file per Java level, which the {@code :core:composeShowroomViews} task runs.
- * A level shows every scenario stored at it or below, in number order.
+ * Joins the per-scenario files into one file per Java version of the comparison page, which the
+ * {@code :core:composeShowroomViews} task runs. A version shows every scenario stored at it or below, in number order.
  *
  * <p>Arguments: the scenarios directory and the directory to write into. Each {@code java<N>/} there gets
  * {@code FormatterShowcase.java}, the joined inputs the other formatters format, and {@code <config>.java}, the
  * joined expected outputs.
  */
 public final class ComposeShowroomViews {
+
+    /** The Java versions the comparison page offers. Scenarios may be stored at any level between them. */
+    static final List<Integer> PAGE_VERSIONS = List.of(8, 17, 21, 25);
 
     private static final String PACKAGE = "package com.example.showcase;";
     /* A scenario that is only part of a type sits in this class, which the composed view replaces with its own. */
@@ -46,7 +49,14 @@ public final class ComposeShowroomViews {
 
     static void compose(Path scenarios, Path target) throws IOException {
         List<ShowroomScenario> all = ShowroomScenario.all(scenarios);
-        for (int level : all.stream().map(ShowroomScenario::level).distinct().toList()) {
+        int newest = PAGE_VERSIONS.get(PAGE_VERSIONS.size() - 1);
+        List<ShowroomScenario> unseen =
+                all.stream().filter(scenario -> scenario.level() > newest).toList();
+        if (!unseen.isEmpty()) {
+            throw new IllegalStateException(
+                    "The comparison page stops at Java " + newest + ", so add a version that shows " + unseen);
+        }
+        for (int level : PAGE_VERSIONS) {
             // The other formatters see one whole file per level: formatted alone, the imports would all look unused.
             List<ShowroomScenario> view = all.stream()
                     .filter(scenario -> scenario.level() <= level)

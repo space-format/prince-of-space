@@ -1,7 +1,7 @@
 package com.example.showcase;
 
 class Scenario {
-    // Scenario 65: Classic switch statements (switch expressions live on Java 17+ trees only)
+    // Scenario 65: Classic switch statements (scenario 65b has switch expressions)
     public String scenario65ClassicEnumSwitch(Priority scenario65Priority) {
         switch (scenario65Priority) {
             case LOW:

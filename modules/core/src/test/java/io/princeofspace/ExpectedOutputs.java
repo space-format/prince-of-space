@@ -71,7 +71,7 @@ final class ExpectedOutputs {
             Path directory = parent(target);
             Path outputs = outputDirectory(scenario);
             boolean inScenario = directory.equals(outputs)
-                    || outputs.equals(directory.getParent()) && isLevelDirectory(directory);
+                    || (outputs.equals(directory.getParent()) && isLevelDirectory(directory));
             // The system resolves `..` after following a directory link, so another spelling can reach another file.
             if (!inScenario
                     || !spelled.equals(parent(file).relativize(target))

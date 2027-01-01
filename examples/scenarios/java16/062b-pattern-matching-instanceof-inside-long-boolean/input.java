@@ -1,7 +1,7 @@
 package com.example.showcase;
 
 class Scenario {
-    // Scenario 62b: Pattern matching instanceof inside long boolean chains (Java 17+ syntax)
+    // Scenario 62b: Pattern matching instanceof inside long boolean chains (Java 16+ syntax)
     public boolean scenario62PatternInstanceofBooleanChain(Object maybeText, Object maybeNumeric) {
         return maybeText instanceof String text
                 && maybeNumeric instanceof Integer count

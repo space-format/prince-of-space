@@ -121,7 +121,7 @@ tasks.register<Test>("showroomGoldenTest") {
 
 tasks.register<JavaExec>("composeShowroomViews") {
     group = "documentation"
-    description = "Join the per-scenario files into one per Java level and output, under build/showroom-views."
+    description = "Join the per-scenario files into one per Java version of the comparison page and output, under build/showroom-views."
     classpath = sourceSets["test"].runtimeClasspath
     mainClass.set("io.princeofspace.ComposeShowroomViews")
     dependsOn(tasks.testClasses)

@@ -1,7 +1,7 @@
 package com.example.showcase;
 
 class Scenario {
-    // Scenario 59: Enum with long implements list (additional Java 17+ record echoes implements clause in sibling trees)
+    // Scenario 59: Enum with long implements list (scenario 59b has a record)
     enum Scenario59PipelineStage
             implements Runnable,
             java.util.function.Supplier<String>,

@@ -257,6 +257,43 @@ class ShowroomCompositionTest {
         assertThatThrownBy(() -> ExpectedOutputs.read(scenario, link)).hasMessageContaining("core.symlinks");
     }
 
+    private static void store(Path scenarios, int level, String name, String source) throws IOException {
+        Path scenario = Files.createDirectories(
+                scenarios.resolve("java" + level).resolve(name));
+        Files.writeString(scenario.resolve("input.java"), source);
+        Map<ExpectedOutputs.Variant, String> outputs = new LinkedHashMap<>();
+        variants(level).forEach(variant -> outputs.put(variant, source));
+        ExpectedOutputs.write(scenario, level, outputs);
+    }
+
+    @Test
+    void showsAScenarioFromThePagesFirstJavaVersionThatHasItsSyntax(@TempDir Path root) throws IOException {
+        Path scenarios = root.resolve("scenarios");
+        store(scenarios, 8, "001-class-declaration", DECLARATION);
+        store(scenarios, 10, "017-nested-interface", WRAPPED);
+        Path views = root.resolve("views");
+
+        ComposeShowroomViews.compose(scenarios, views);
+
+        try (Stream<Path> versions = Files.list(views)) {
+            assertThat(versions.map(version -> version.getFileName().toString()))
+                    .containsExactlyInAnyOrder("java8", "java17", "java21", "java25");
+        }
+        assertThat(views.resolve("java8/FormatterShowcase.java")).content().doesNotContain("Scenario 17");
+        assertThat(views.resolve("java17/FormatterShowcase.java")).content().contains("Scenario 17");
+        assertThat(views.resolve("java17").resolve(FIRST)).content().contains("Scenario 17");
+    }
+
+    @Test
+    void refusesAScenarioThatNoVersionOfThePageShows(@TempDir Path root) throws IOException {
+        Path scenarios = root.resolve("scenarios");
+        store(scenarios, 8, "001-class-declaration", DECLARATION);
+        store(scenarios, 26, "017-nested-interface", WRAPPED);
+
+        assertThatThrownBy(() -> ComposeShowroomViews.compose(scenarios, root.resolve("views")))
+                .hasMessageContaining("java26/017-nested-interface");
+    }
+
     @Test
     void composesOneClassWithTheImportsAboveItAndNoWrapperLines() {
         assertThat(ComposeShowroomViews.join(List.of(HEADING, DECLARATION, WRAPPED), false)).isEqualTo("""

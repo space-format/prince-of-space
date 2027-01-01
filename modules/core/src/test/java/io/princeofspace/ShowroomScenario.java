@@ -20,8 +20,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * One showroom scenario folder, {@code examples/scenarios/java<N>/<number>-<name>/}, where {@code N} is the first of the
- * comparison page's Java versions that shows the scenario. See {@code docs/showroom-scenarios.md}.
+ * One showroom scenario folder, {@code examples/scenarios/java<N>/<number>-<name>/}, where {@code N} is the first Java
+ * release that has what the scenario shows. See {@code docs/showroom-scenarios.md}.
  */
 record ShowroomScenario(int level, String name, Path directory) {
 

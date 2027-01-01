@@ -13,10 +13,15 @@ examples/scenarios/java<level>/<number>-<name>/
     java<M>/        only where the output changes at a later Java level: the <config>.java files that differ
 ```
 
-`<level>` is the first of the comparison page's Java versions, 8, 17, 21 or 25, that shows the scenario. A scenario is
-stored once, there, and applies to that level and every higher one, so `java8/` scenarios are part of every Java
-version and `java25/` scenarios only of Java 25 and later. Some scenarios are stored at a higher version than their
-syntax needs.
+`<level>` is the first Java release that has what the scenario shows. That is nearly always the release that added its
+newest syntax, such as 10 for `var` or 16 for a record. A scenario is stored once, there, and applies to that level and
+every higher one. The comparison page offers Java 8, 17, 21 and 25, and each shows every scenario stored at or below it,
+so a `java16/` scenario first appears under Java 17.
+
+Four scenarios under `java21/` have older syntax and belong there all the same. Scenarios 28, 29 and 30 are about Java 21
+library features: virtual threads, structured concurrency and sequenced collections. At a lower level the page would show
+them for a Java version that does not have them. `999b-placeholder-methods-java-21` holds the methods that 28 and 29
+call. A library method that is not what a scenario is about does not raise its level.
 
 The folder name is the scenario's identity and must be unique across all levels. The number is a sort prefix that sets
 where the scenario appears on the comparison page; several scenarios may share one.
@@ -47,8 +52,8 @@ are joined into, so no second input may declare a type outside `class Scenario` 
 
 ## Adding or changing a scenario
 
-1. Create the folder under the lowest of the page's Java versions that it parses at and write `input.java`, or edit an
-   existing one.
+1. Create the folder under the first Java release that has the syntax, or the library feature, that the scenario shows,
+   and write `input.java`, or edit an existing one.
 2. Run `REGENERATE_SHOWROOM=true ./gradlew :core:test --tests RegenerateShowroomGoldens` to write its `output/` folder.
 3. Read the diff and commit the whole folder, links included.
 
@@ -84,9 +89,10 @@ It also formats each joined input of the comparison page and compares the result
 
 ## Comparison page
 
-For each Java version that has a folder, `./gradlew generateCompareHtml` joins the scenarios' inputs into one file and
-their expected outputs into one file per configuration (`build/showroom-views/`). It then formats the joined inputs with
-the four other formatters and writes `build/compare.html`.
+For each Java version the page offers, `./gradlew generateCompareHtml` joins the inputs of the scenarios at or below it
+into one file and their expected outputs into one file per configuration (`build/showroom-views/`). It then formats the
+joined inputs with the four other formatters and writes `build/compare.html`. To offer another Java version, add it to
+`PAGE_VERSIONS` in `ComposeShowroomViews`; the build fails if a scenario is newer than every version there.
 None of this is committed. The CI `Comparison page` job uploads the page on pull requests, and the Pages workflow
 publishes it.
 
