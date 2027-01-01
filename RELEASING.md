@@ -60,9 +60,14 @@ Release, binaries, or a snapshot-version commit. `SONATYPE_CENTRAL_TOKEN` must b
 to an account authorized for the old Maven group; keep that right until the end date.
 
 A real run logs its Central deployment ID after upload. If it then fails or times out,
-find that ID at <https://central.sonatype.com/publishing/deployments> and publish or
-drop it before dispatching again: the workflow cannot see a deployment that has not
-reached Maven Central.
+check that deployment's state at <https://central.sonatype.com/publishing/deployments>
+before dispatching again, because the workflow cannot see a deployment that has not
+reached Maven Central:
+
+- `PENDING`, `VALIDATING` or `PUBLISHING`: wait and check again.
+- `VALIDATED`: publish it, if the approval to publish still covers it, or drop it.
+- `FAILED`: drop it, fix the cause, then dispatch again.
+- `PUBLISHED`: do not dispatch again.
 
 A local, no-signing dry run is:
 

@@ -1,8 +1,13 @@
 package io.princeofspace.gradle
 
 import java.io.File
+import java.io.IOException
 import java.nio.charset.StandardCharsets
+import java.nio.file.FileVisitResult
 import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 
 object RelocationPomStager {
     private val releaseVersionPattern = Regex("[0-9]+\\.[0-9]+\\.[0-9]+")
@@ -10,9 +15,8 @@ object RelocationPomStager {
     fun stage(stagingDir: File, version: String): List<File> {
         require(releaseVersionPattern.matches(version)) { "Relocation version must be a stable numeric release: $version" }
         // Remove an earlier local run so a stale version cannot join the four-POM release set.
-        // Files.walk does not follow links, unlike File.deleteRecursively, so nothing outside is deleted.
         if (stagingDir.exists()) {
-            Files.walk(stagingDir.toPath()).use { paths -> paths.sorted(Comparator.reverseOrder()).forEach(Files::delete) }
+            deleteTree(stagingDir.toPath())
         }
 
         val stagedPoms =
@@ -28,6 +32,32 @@ object RelocationPomStager {
             }.sortedBy(File::getPath)
 
         return stagedPoms
+    }
+
+    // Deletes links themselves, never what they point to. File.deleteRecursively follows them.
+    private fun deleteTree(root: Path) {
+        Files.walkFileTree(
+            root,
+            object : SimpleFileVisitor<Path>() {
+                // A Windows junction reports itself as a directory, but also as "other".
+                override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    if (!attrs.isOther) return FileVisitResult.CONTINUE
+                    Files.delete(dir)
+                    return FileVisitResult.SKIP_SUBTREE
+                }
+
+                override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    Files.delete(file)
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun postVisitDirectory(dir: Path, failure: IOException?): FileVisitResult {
+                    if (failure != null) throw failure
+                    Files.delete(dir)
+                    return FileVisitResult.CONTINUE
+                }
+            },
+        )
     }
 
     private fun pomText(artifactId: String, description: String, version: String): String =
