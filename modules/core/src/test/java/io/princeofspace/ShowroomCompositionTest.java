@@ -1,14 +1,16 @@
 package io.princeofspace;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,6 +20,7 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 /**
  * The faults the scenario test must fail on, and the view the comparison page composes (issue #167: each scenario is
@@ -156,16 +159,19 @@ class ShowroomCompositionTest {
     }
 
     @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
     void leavesNoOutputMissingWhenALaterFileCannotBeReplaced(@TempDir Path scenario) throws IOException {
         Map<ExpectedOutputs.Variant, String> outputs = outputsThatExpandOnlyAtJava8();
         ExpectedOutputs.write(scenario, 8, outputs);
         outputs.replaceAll((variant, text) -> "changed " + text);
-        File locked = scenario.resolve("java9").toFile();
-        assertThat(locked.setWritable(false)).isTrue();
+        Path locked = scenario.resolve("java9");
+        var permissions = Files.getPosixFilePermissions(locked);
         try {
+            Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("r-xr-xr-x"));
+            assumeFalse(Files.isWritable(locked));
             assertThatThrownBy(() -> ExpectedOutputs.write(scenario, 8, outputs)).isInstanceOf(IOException.class);
         } finally {
-            assertThat(locked.setWritable(true)).isTrue();
+            Files.setPosixFilePermissions(locked, permissions);
         }
 
         assertThat(ShowroomScenario.CONFIGS)
@@ -173,12 +179,22 @@ class ShowroomCompositionTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"../elsewhere.java", "wide-closingparen-false.java", "input.java"})
+    @ValueSource(
+            strings = {
+                "../elsewhere.java",
+                "wide-closingparen-false.java",
+                "input.java",
+                "alias/../balanced-closingparen-false.java"
+            })
     void readsNothingThroughALinkThatLeavesTheOutputs(String target, @TempDir Path root) throws IOException {
         Path scenario = Files.createDirectory(root.resolve("scenario"));
         ExpectedOutputs.write(scenario, 8, outputsThatExpandOnlyAtJava8());
         Files.writeString(root.resolve("elsewhere.java"), COMPACT);
         Files.writeString(scenario.resolve("input.java"), COMPACT);
+        // Through this directory link, "alias/.." is a directory outside the scenario.
+        Path elsewhere = Files.createDirectories(root.resolve("other/nested"));
+        Files.createSymbolicLink(scenario.resolve("alias"), elsewhere);
+        Files.writeString(root.resolve("other").resolve(FIRST), "foreign\n");
         Path link = scenario.resolve("wide-closingparen-true.java");
         Files.delete(link);
         Files.createSymbolicLink(link, Path.of(target));

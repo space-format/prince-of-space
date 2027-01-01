@@ -48,19 +48,29 @@ final class ExpectedOutputs {
         return scenario.resolve(name);
     }
 
-    /** Reads an output. A link is followed only straight to a regular output file of the same scenario. */
+    /**
+     * Reads an output. A link is followed only straight to a regular output file of the same scenario, spelled as
+     * regeneration spells it, and the file that was checked is the one read.
+     */
     static String read(Path scenario, Path file) {
+        Path source = file;
         if (Files.isSymbolicLink(file)) {
-            Path target = parent(file).resolve(linkTarget(file)).normalize();
+            Path spelled = linkTarget(file);
+            Path target = parent(file).resolve(spelled).normalize();
             Path directory = parent(target);
             boolean inScenario = directory.equals(scenario)
                     || scenario.equals(directory.getParent()) && isLevelDirectory(directory);
-            if (!inScenario || !isOutput(target) || !Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
+            // The system resolves `..` after following a directory link, so another spelling can reach another file.
+            if (!inScenario
+                    || !spelled.equals(parent(file).relativize(target))
+                    || !isOutput(target)
+                    || !Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
                 throw new IllegalStateException(
-                        file + " must link straight to a regular output file of its scenario, not " + target);
+                        file + " must link straight to a regular output file of its scenario, not " + spelled);
             }
+            source = target;
         }
-        String content = ShowroomScenario.read(file);
+        String content = ShowroomScenario.read(source);
         if (UNMADE_LINK.matcher(content).matches()) {
             throw new IllegalStateException(file + " is a symbolic link checked out as text. Turn on symbolic links "
                     + "(git config core.symlinks true; on Windows also Developer Mode) and check the file out again.");
