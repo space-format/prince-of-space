@@ -66,7 +66,7 @@ same-day re-runs for that slug overwrite.
 
 ## Checked-in corpus (always on)
 
-`ExamplesCorpusFormatTest` walks `examples/outputs/**` and `examples/inputs/**` on every `./gradlew :core:test` run and asserts every `.java` file satisfies `format(format(x)) == format(x)`.
+`ExamplesCorpusFormatTest` walks `examples/scenarios/**` on every `./gradlew :core:test` run and asserts that every `input.java` and every expected output satisfies `format(format(x)) == format(x)`.
 
 ## Failure policy
 

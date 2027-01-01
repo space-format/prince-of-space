@@ -1,0 +1,1 @@
+A regression guard for duplicated trailing comments: each row's `//` comment prints once, after the row's final value, and a block comment before a trailing line comment keeps its source order. It covers a multi-row `int[]`, a `byte[]` table with empty block separators, and a method-local `String[]` with mixed block and line comments.

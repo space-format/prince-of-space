@@ -1,3 +1,6 @@
+import java.nio.file.Files
+import kotlin.io.path.invariantSeparatorsPathString
+
 plugins {
     `java-library`
     alias(libs.plugins.spotbugs)
@@ -30,11 +33,48 @@ tasks.withType<Javadoc>().configureEach {
     isFailOnError = false
 }
 
+val showroomScenarios = rootProject.layout.projectDirectory.dir("examples/scenarios")
+
 tasks.test {
     useJUnitPlatform {
         excludeTags("eval")
     }
     finalizedBy(tasks.jacocoTestReport)
+    // RegenerateShowroomGoldens rewrites expected files, so that run must execute rather than be reused.
+    val regenerate = providers.environmentVariable("REGENERATE_SHOWROOM").orElse("false").get().toBoolean()
+    inputs.property("regenerateShowroom", regenerate)
+    outputs.upToDateWhen { !regenerate }
+    outputs.doNotCacheIf("REGENERATE_SHOWROOM rewrites expected files") { regenerate }
+}
+
+/** Lists every symbolic link under a directory with its target. */
+abstract class SymbolicLinks : ValueSource<List<String>, SymbolicLinks.Parameters> {
+    interface Parameters : ValueSourceParameters {
+        val directory: DirectoryProperty
+    }
+
+    override fun obtain(): List<String> {
+        val root = parameters.directory.get().asFile.toPath()
+        return Files.walk(root).use { paths ->
+            paths.filter(Files::isSymbolicLink)
+                .map { link ->
+                    val target = Files.readSymbolicLink(link)
+                    "${root.relativize(link).invariantSeparatorsPathString} -> ${target.invariantSeparatorsPathString}"
+                }
+                .sorted()
+                .toList()
+        }
+    }
+}
+
+// Tests read the scenarios from disk, so editing one must rerun them.
+tasks.withType<Test>().configureEach {
+    inputs.dir(showroomScenarios).withPathSensitivity(PathSensitivity.RELATIVE)
+    // Gradle reads through links, so a link replaced by a copy of its target leaves the input above unchanged.
+    inputs.property(
+        "showroomLinks",
+        providers.of(SymbolicLinks::class) { parameters.directory.set(showroomScenarios) },
+    )
 }
 
 fun envProvider(name: String) = providers.environmentVariable(name).orElse("")
@@ -70,13 +110,33 @@ val evalTest by tasks.registering(Test::class) {
 tasks.register<Test>("showroomGoldenTest") {
     group = "verification"
     description =
-        "Assert Formatter output matches authoritative examples/outputs/**/FormatterShowcase goldens (java8/java17/java21/java25)"
+        "Assert Formatter output matches the expected files under examples/scenarios"
     testClassesDirs = sourceSets["test"].output.classesDirs
     classpath = sourceSets["test"].runtimeClasspath
     useJUnitPlatform {
         includeTags("showroom-golden")
     }
     dependsOn(tasks.testClasses)
+}
+
+tasks.register<JavaExec>("composeShowroomViews") {
+    group = "documentation"
+    description = "Join the per-scenario files into one per Java version of the comparison page and output, under build/showroom-views."
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("io.princeofspace.ComposeShowroomViews")
+    dependsOn(tasks.testClasses)
+    val views = rootProject.layout.buildDirectory.dir("showroom-views")
+    inputs.dir(showroomScenarios).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(views)
+    args(showroomScenarios.asFile.path, views.get().asFile.path)
+    // A removed level or scenario must not survive in an earlier build's views.
+    val files = objects.newInstance<ViewCleaner>().fileSystem
+    doFirst { files.delete { delete(views) } }
+}
+
+interface ViewCleaner {
+    @get:Inject
+    val fileSystem: FileSystemOperations
 }
 
 tasks.register<JavaExec>("writeGolden") {

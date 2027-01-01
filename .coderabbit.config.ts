@@ -95,10 +95,10 @@ Tests for package-private implementation belong in the matching package.
 Do not weaken assertions or change expected files merely to accommodate a bug.
 `,
       },
-      ...["examples/inputs/**", "examples/outputs/**"].map((path) => ({
-        path,
+      {
+        path: "examples/scenarios/**",
         instructions: showcaseInstructions,
-      })),
+      },
       ...[
         "modules/cli/**",
         "modules/spotless/**",

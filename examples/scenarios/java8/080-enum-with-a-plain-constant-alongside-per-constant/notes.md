@@ -1,0 +1,1 @@
+A constant list that mixes a plain constant with per-constant anonymous bodies and constructor arguments, followed by field, constructor and method members. It extends the separator-placement regression coverage of scenario 77 (issue #47, the TDR-023 correction).

@@ -17,7 +17,7 @@
 | [Architecture](architecture.md) | Package layout, coding conventions, module structure, and test strategy |
 | [Contributing Guide](contributing.md) | Commit conventions, build requirements, and PR checks |
 | [Decision Register](technical-decision-register.md) | Canonical log of architectural and product decisions with rationale |
-| [Showroom Scenarios](showroom-scenarios.md) | How the 24 showroom golden files are structured across Java levels and scenarios |
+| [Showroom Scenarios](showroom-scenarios.md) | How the showroom scenario folders, expected files and Java levels fit together |
 | [Evaluation](evaluation.md) | Real-world evaluation harness: how to run it, latest results against Guava and Spring |
 | [Benchmarks](benchmarks.md) | Smoke tests, `:formatter-benchmark` throughput harness, future JMH plans |
 | [Changelog](changelog.md) | Release history |

@@ -15,18 +15,18 @@ val npmPrettierPluginJavaVersion: String =
     extensions.getByType<VersionCatalogsExtension>().named("libs").findVersion("npm-prettier-plugin-java").get().requiredVersion
 
 val externalWorkDir = layout.buildDirectory.dir("external-compare-work")
-val javaLevels = listOf("java8", "java17", "java21", "java25")
+val showroomViews = rootProject.layout.buildDirectory.dir("showroom-views")
 val outputFormatters = listOf("google-java-format", "eclipse", "palantir-aosp", "prettier")
 
 val prepareExternalCompareWork by tasks.registering(Sync::class) {
-    description = "Stage FormatterShowcase inputs per Java level for each external Spotless formatter."
+    description = "Stage FormatterShowcase inputs per Java version for each external Spotless formatter."
     group = "documentation"
+    dependsOn(":core:composeShowroomViews")
     into(externalWorkDir)
     outputFormatters.forEach { fmt ->
-        javaLevels.forEach { level ->
-            from(rootProject.layout.projectDirectory.file("examples/inputs/$level/FormatterShowcase.java")) {
-                into("$fmt/$level")
-            }
+        from(showroomViews) {
+            include("*/FormatterShowcase.java")
+            into(fmt)
         }
     }
 }
@@ -99,14 +99,12 @@ val copyExternalCompareOutputs by tasks.registering(Sync::class) {
     group = "documentation"
     dependsOn("spotlessApply")
     into(externalOutputsDir)
-    outputFormatters.forEach { fmt ->
-        javaLevels.forEach { lev ->
-            from(externalWorkDir.map { it.file("$fmt/$lev/FormatterShowcase.java") }) {
-                into(fmt)
-                rename { "$lev.java" }
-            }
-        }
+    // <formatter>/java<N>/FormatterShowcase.java becomes <formatter>/java<N>.java.
+    from(externalWorkDir) {
+        include("*/*/FormatterShowcase.java")
+        eachFile { path = path.substringBeforeLast("/") + ".java" }
     }
+    includeEmptyDirs = false
 }
 
 tasks.register("regenerateExternalCompareOutputs") {

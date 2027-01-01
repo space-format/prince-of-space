@@ -1,66 +1,103 @@
-# Showroom examples and Java levels
+# Showroom scenarios and Java levels
 
 ## Layout
 
-- **`FormatterShowcase.java`** under `examples/inputs/java8`, `java17`, `java21`, and `java25` drives the **24 golden files** (`examples/outputs/...`, 6 formatter configs × 4 language trees). Scenario comments in those files label each block.
-- **Do not add extra** `.java` files under `examples/inputs/java*/` for showroom-only syntax: fold new cases into `FormatterShowcase.java` for the right level, then run `REGENERATE_SHOWROOM=true ./gradlew :core:test --tests RegenerateShowroomGoldens` so `examples/outputs/` stays in sync. `ExamplesCorpusFormatTest` still walks every `.java` input, but the golden matrix is defined only for `FormatterShowcase.java`.
-- **Do not commit** `compare.html` or external formatter outputs. Run `./gradlew generateCompareHtml` to build `build/compare.html` (which runs the four external formatters into `modules/external-compare/build/external-outputs/`). The CI `Comparison page` job builds and uploads it on pull requests, and the Pages workflow publishes it.
-- **Commit messages** for input/golden changes: a **new numbered scenario** here usually goes with **`feat:`** (broader, intentional work); **`fix:`** for a narrow bug with no new scenario; **`feat!:`** for substantive `docs/canonical-formatting-rules.md` / contract change. See **Showroom, examples, and golden files** in `docs/contributing.md` (TDR-018).
+The showroom is one folder per scenario:
 
-## Scenario numbering vs. language level
+```
+examples/scenarios/java<level>/<number>-<name>/
+  input.java        the unformatted source
+  notes.md          optional: what the scenario guards against
+  output/           generated: the formatter's output
+    <config>.java   one file for each of the six configurations
+    java<M>/        only where the output changes at a later Java level: the <config>.java files that differ
+```
 
-Scenarios **1–20** are valid on Java 8 and appear in every tree.
+`<level>` is the first Java release that has what the scenario shows. That is nearly always the release that added its
+newest syntax, such as 10 for `var` or 16 for a record. A scenario is stored once, there, and applies to that level and
+every higher one. The comparison page offers Java 8, 17, 21 and 25, and each shows every scenario stored at or below it,
+so a `java16/` scenario first appears under Java 17.
 
-**Scenario 4b** (a line comment between two parameters) appears in all four trees. It prints once: above its parameter in the balanced and narrow layouts, and before the return type in the wide layout (Rule 10, TDR-039).
+Four scenarios under `java21/` have older syntax and belong there all the same. Scenarios 28, 29 and 30 are about Java 21
+library features: virtual threads, structured concurrency and sequenced collections. At a lower level the page would show
+them for a Java version that does not have them. `999b-placeholder-methods-java-21` holds the methods that 28 and 29
+call. A library method that is not what a scenario is about does not raise its level.
 
-**Scenario 8** includes a short ternary with a comment inside its condition's call and a wrapped ternary with comments after `?` and `:`. The comments retain their call or branch association (Rule 10, TDR-031).
+The folder name is the scenario's identity and must be unique across all levels. The number is a sort prefix that sets
+where the scenario appears on the comparison page; several scenarios may share one.
 
-**Scenario 9** covers binary-operator wrapping, including a wrapped multiplication with a trailing line comment that must be preserved exactly once and converge to a fixed point.
+## Writing `input.java`
 
-Scenarios **21–25** (records, sealed types, pattern `instanceof`, switch expressions, text blocks) require **Java 17** semantics. They appear in `java17`, `java21`, and `java25`, and are **omitted** from `java8` (the `java8` file jumps from scenario 20 to **31** so later scenario numbers stay aligned).
+Each input is a complete Java file:
 
-Scenarios **26–30** use **Java 21** features (for example record patterns in `switch`, `when` guards, virtual threads). They appear in `java21` and `java25`, and are omitted from `java8` and `java17`.
+```java
+package com.example.showcase;
 
-**Scenario 26** includes a line comment on the second component of a record pattern. The pattern prints one component per line in every layout, with the comment above its own component (Rule 10).
+class Scenario {
+    // Scenario 90: what this shows
+    void example() {
+    }
+}
+```
 
-Scenarios **31–44** are shared control-flow and wrapping cases; they appear in **all** four trees.
+`class Scenario` only makes the file complete: the comparison page drops it and joins the members of every scenario
+into one class. Imports and comments above it are moved to the head of that class's file, all the comments first and
+then all the imports. Keep the `// Scenario` comment, which labels the block on the page.
 
-**Scenario 45** (switch entry with a long guard) is only in **Java 17+** trees (`java17`, `java21`, `java25`).
+A scenario that shows a constructor wraps it in `class FormatterShowcase {` instead, so that the constructor is valid
+Java.
 
-**Scenario 46** (flexible constructor bodies, JEP 513) is only in **`java25`**.
+One scenario, `java8/001-class-declaration`, is not wrapped: it declares the class that every other scenario's members
+are joined into, so no second input may declare a type outside `class Scenario` or `class FormatterShowcase`.
 
-**Scenario 53** (interface with a long `extends` clause) appears in **all** four trees.
+## Adding or changing a scenario
 
-**Scenario 54** (nested wrapped method call: outer call with two arguments where the first argument is another multi-argument call with long names) appears in **all** four trees. It is a regression guard for continuation indent across nested `(...)` so inner closing delimiters are not flushed to the outer call’s indent column.
+1. Create the folder under the first Java release that has the syntax, or the library feature, that the scenario shows,
+   and write `input.java`, or edit an existing one.
+2. Run `REGENERATE_SHOWROOM=true ./gradlew :core:test --tests RegenerateShowroomGoldens` to write its `output/` folder.
+3. Read the diff and commit the whole folder, links included.
 
-**Scenario 55** (nested `static` class with two consecutive `//` line comments immediately before the first field) appears in **all** four trees. It is a regression guard against inserting a blank line between those comments when formatting type members.
+The same command refreshes every scenario's `output/` folder after a change to formatter output.
 
-**Scenario 56** (wrapped method call with comments interleaved between arguments and before the closing parenthesis) appears in **all** four trees. It covers comment ordering and closing-delimiter preservation in argument lists, distinct line and block comments on a chained call and its argument, and trailing line and block comments after a sole argument in a method chain.
+## Expected files
 
-**Scenario 57** (annotation array with mixed comments between elements and before the closing brace) appears in **all** four trees. It covers comment ordering and closing-delimiter preservation in annotation values.
+Each configuration has one plain Java file in `output/`, named for its `wrapStyle` and `closingParenOnNewLine`:
+`<wide|balanced|narrow>-closingparen-<true|false>.java`.
 
-Scenarios **56 and 57** also cover distinct comments with identical text at adjacent argument and annotation-element boundaries. Scenario 56 retains a mixed block/line suffix after its return statement; Scenario 57 retains comments between stacked annotations (Rule 10, TDR-031).
+Files with the same output are **symbolic links**. The first file in this order holds the text and the others link to
+it: `balanced-closingparen-false`, `balanced-closingparen-true`, `narrow-closingparen-false`,
+`narrow-closingparen-true`, `wide-closingparen-false`, `wide-closingparen-true`, in `output/` itself and then in each
+later level's folder. A change to a shared output therefore shows once. When outputs that were shared start to differ,
+the diff shows a link becoming a file, and the reverse.
 
-**Scenario 58** (nested array initializers with line and block comments) appears in **all** four trees. It includes an empty row whose comments must stay inside its braces. Tab-indentation regressions also verify that following members retain their indentation.
+Where a later Java level formats differently, `output/java<M>/<config>.java` holds the output from level `M` up. `M` is
+any supported Java level, not only one of the comparison page's. A level reads the highest such file at or below it,
+and otherwise the file in `output/` itself. For example, a few scenarios stored under `java8/` have an `output/java9/`
+folder, because an empty body is written `{}` from Java 9. Most scenarios have no such folder.
 
-**Scenarios 68–77** (static initializer block, instance initializer block, constructor / array-constructor method references, long `throws` clause, constructor with `throws` clause, long cast chains, labeled `break`/`continue`, varargs parameter at declaration and call site, curried lambda, enum with abstract method per-constant body) appear in **all** four trees. They cover Java 8-compatible language constructs that were previously absent from the showcase but exercise meaningful wrapping decisions across `wrapStyle` and `closingParenOnNewLine` settings.
+Do not edit or link these files by hand: the regeneration command writes them.
 
-**Scenario 78** (sealed class — not interface — with long `permits` clause) and **Scenario 79** (local record and local class declared inside a method body) appear only in **`java17`, `java21`, and `java25`**. Sealed classes were finalized in Java 17 (JEP 409); local records require Java 16+ (JEP 395 / JEP 397). Java 8 omits both numbers.
+Git must be able to create symbolic links. macOS and Linux need no setup. On Windows, turn on Developer Mode and clone
+with `git clone -c core.symlinks=true <url>`. In a clone made without that, each link is a one-line file naming its
+target, and the tests say so; run `git config core.symlinks true` and then `git checkout -- examples/scenarios`.
 
-**Scenario 80** (enum mixing a plain constant with per-constant anonymous bodies, constructor arguments, and trailing field/constructor/method members) appears in **all** four trees; it is Java 8-compatible enum syntax. It extends the per-constant anonymous-body separator-placement regression coverage from Scenario 77 (issue #47 / the TDR-023 correction) to a constant list that also contains a plain (body-less) constant and constants with constructor arguments.
+`FormatterScenarioTest` (tag `showroom-golden`, part of `./gradlew :core:test`) formats every scenario at every
+supported Java level from its lowest under all six configurations. It fails when an output differs from its file,
+formatting twice gives another result, a file is missing, an `output/java<M>/` file is read by no level or repeats the
+level below, a file is not the link or regular file the command would write, or the folder holds a file it should not.
+It also formats each joined input of the comparison page and compares the result with the joined expected outputs.
 
-**Scenario 81** (consecutive line comments between fluent method calls and a blank line before a hoisted statement comment) appears in all four trees and uses Java 8-compatible syntax. It checks that every comment line survives in order beside the next call and that formatting preserves the source blank line when a trailing line comment moves above its statement.
+## Comparison page
 
-**Scenario 82** (classes annotated with a multi-pair, single-pair and single-member annotation whose string values overflow the line) appears in **all** four trees. It is a regression guard for TDR-030: the annotation's values wrap per `wrapStyle` before any string literal is split into `+`-joined chunks.
+For each Java version the page offers, `./gradlew generateCompareHtml` joins the inputs of the scenarios at or below it
+into one file and their expected outputs into one file per configuration (`build/showroom-views/`). It then formats the
+joined inputs with the four other formatters and writes `build/compare.html`. To offer another Java version, add it to
+`PAGE_VERSIONS` in `ComposeShowroomViews`; the build fails if a scenario is newer than every version there.
+None of this is committed. The CI `Comparison page` job uploads the page on pull requests, and the Pages workflow
+publishes it.
 
-**Scenarios 83-85** (char literals whose Unicode escapes denote isolated surrogate code units; Javadoc, block, and line comments containing escaped NUL `\u0000` and surrogate escapes; a string array of ANSI color escapes such as `\u001B[31m` that overflows the line) appear in **all** four trees. They are regression guards for #131: isolated surrogates and NUL are re-emitted as printable Unicode escapes in literals and every comment location (so the output survives a strict UTF-8 round trip instead of degrading to `?` or raw control bytes), and escaped literals are measured at their escaped width so wrapping never splits an escape sequence.
+## Commit types
 
-Scenario 85 also combines a Unicode-escaped backslash with literal backslashes. Its compiled value must remain a backslash followed by `n`. A second literal separates isolated high and low surrogates with a backslash; printing the low surrogate's Unicode escape must preserve all three UTF-16 code units. Executable comment-boundary variants are covered by compiler-backed regression tests because some comparison formatters reject those valid inputs.
-
-**Scenario 86** (trailing line comments in array initializers) appears in **all** four trees and uses Java 8-compatible syntax. It is a regression guard for duplicated trailing comments: each row's `//` comment prints once, after the row's final value, and a block comment before a trailing line comment keeps its source order. It covers a multi-row `int[]`, a `byte[]` table with empty block separators, and a method-local `String[]` with mixed block and line comments.
-
-**Scenario 87** (line comments on method-chain receivers) appears in all four trees. It covers an empty comment on the outer receiver and an explanatory comment on a nested receiver, each kept on its original line while the chains wrap.
-
-**Scenario 88** (block-comment whitespace and quoted comment markers) appears in all four trees. It preserves asterisk-only comment lines and normalises whitespace-only lines after a string containing `/*`. The following `/*/` starts a block comment whose first content character is `/`; its opening delimiter overlaps the raw closing delimiter found by a text search starting at the quoted marker. Scenario 84 covers Unicode comment escapes separately.
-
-**Scenario 89** (field groups in a nested class) appears in all four trees and uses Java 8-compatible syntax. It covers a blank line before a two-line `//` comment, two blank lines that collapse to one, a Javadoc and an annotated field with no blank line, and the blank line the formatter adds before a method (Rule 9, TDR-038).
+A **new numbered scenario** usually goes with **`feat:`**; **`fix:`** for a narrow bug with no new scenario;
+**`feat!:`** for a substantive contract change to `docs/canonical-formatting-rules.md`. See **Showroom, examples, and
+golden files** in `docs/contributing.md` (TDR-018).

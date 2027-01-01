@@ -7,7 +7,8 @@ for Prince of Space showroom outputs and Spotless external formatter outputs
 Usage:
     ./gradlew generateCompareHtml
 
-The external formatter outputs it reads are built by the same Gradle task.
+The files it reads, one per Java level and output, are built by the same Gradle
+task: ours are composed from the scenarios under build/showroom-views/.
 """
 
 import json
@@ -15,11 +16,12 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).parent.parent
-OUTPUTS = REPO / "examples" / "outputs"
+VIEWS = REPO / "build" / "showroom-views"
 EXTERNAL_OUTPUTS = REPO / "modules" / "external-compare" / "build" / "external-outputs"
 OUT_FILE = REPO / "build" / "compare.html"
 
-JAVA_LEVELS = ["java8", "java17", "java21", "java25"]
+JAVA_LEVELS = sorted((path.name for path in VIEWS.glob("java*")), key=lambda name: int(name[4:]))
+DEFAULT_LEVEL = "java17"
 
 INTERNAL_CONFIGS = [
     "balanced-closingparen-true",
@@ -56,10 +58,10 @@ LABELS = {
 
 def load_outputs():
     data = {level: {} for level in JAVA_LEVELS}
-    missing = []
+    missing = [] if JAVA_LEVELS else [VIEWS]
     for level in JAVA_LEVELS:
         for config in INTERNAL_CONFIGS:
-            path = OUTPUTS / level / f"{config}.java"
+            path = VIEWS / level / f"{config}.java"
             if not path.exists():
                 missing.append(path)
             else:
@@ -75,6 +77,13 @@ def load_outputs():
             print(f"ERROR: missing {path}", file=sys.stderr)
         raise SystemExit(1)
     return data
+
+
+def level_options() -> str:
+    return "\n".join(
+        f'      <option value="{level}"{" selected" if level == DEFAULT_LEVEL else ""}>Java {level[4:]}</option>'
+        for level in JAVA_LEVELS
+    )
 
 
 HTML = r"""<!DOCTYPE html>
@@ -131,10 +140,7 @@ tr.chg .ln{background:#1f2814;color:#d29922}
   <div class="controls">
     <label>Java</label>
     <select id="javaLevel">
-      <option value="java8">Java 8</option>
-      <option value="java17" selected>Java 17</option>
-      <option value="java21">Java 21</option>
-      <option value="java25">Java 25</option>
+__LEVEL_OPTIONS__
     </select>
     <span class="sep">|</span>
     <label>Left</label><select id="leftCfg"></select>
@@ -318,6 +324,7 @@ def generate(data: dict) -> str:
     configs_json = json.dumps(CONFIGS, ensure_ascii=False)
     return (
         HTML
+        .replace("__LEVEL_OPTIONS__", level_options())
         .replace("__OUTPUTS__", outputs_json)
         .replace("__LABELS__", labels_json)
         .replace("__CONFIGS__", configs_json)

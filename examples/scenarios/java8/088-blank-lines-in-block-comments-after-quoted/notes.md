@@ -1,0 +1,1 @@
+Preserves asterisk-only comment lines and normalises whitespace-only lines after a string containing `/*`. The following `/*/` starts a block comment whose first content character is `/`; its opening delimiter overlaps the raw closing delimiter found by a text search starting at the quoted marker. Scenario 84 covers Unicode comment escapes separately.
