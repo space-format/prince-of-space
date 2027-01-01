@@ -684,7 +684,7 @@ final class CommentUtils {
                 || scopedGapMayContainComments(lower.orElseThrow(), argument.getBegin().orElseThrow());
     }
 
-    /** Moves initializer-prefix comments onto the declaration before its type or name can print them. */
+    /** Moves initializer-prefix comments onto the declarator or assignment that holds the initializer. */
     static void normaliseInitializerPrefixCommentOwners(Node root) {
         for (Expression expression : root.findAll(Expression.class)) {
             if (!hasInitializerPrefixComments(expression)) {
@@ -1847,11 +1847,8 @@ final class CommentUtils {
     }
 
     /**
-     * Extracts and deduplicates orphan line comments on the type-name line.
-     *
-     * <p>With {@code extends} / {@code implements}, JavaParser may duplicate the same opening-brace
-     * line comment as several orphan nodes on the header line. Strip the whole line's line-comment
-     * orphans and keep one copy per distinct comment text (rightmost wins).
+     * Extracts orphan line comments on the type-name line, keeping one copy per distinct comment
+     * text (rightmost wins), and strips the whole line's line-comment orphans.
      */
     static List<Comment> extractAndDedupeLineCommentsOnTypeNameLine(ClassOrInterfaceDeclaration n) {
         if (n.getName().getRange().isEmpty()) {
