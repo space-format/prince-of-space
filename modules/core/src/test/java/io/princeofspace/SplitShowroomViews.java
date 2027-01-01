@@ -120,6 +120,12 @@ public final class SplitShowroomViews {
         for (int index = 0; index < shares.size(); index++) {
             Share share = shares.get(index);
             member += share.members();
+            // Only the file's head can be cut out for a scenario without members, and it ends with the last import.
+            boolean memberless = share.members() == 0 && !share.declaresTheClass();
+            if (memberless && (index > 0 || importsEnd == 0)) {
+                throw new IllegalStateException(
+                        file + " has no lines that can be told apart as " + share.scenario() + "'s");
+            }
             int to;
             if (index == shares.size() - 1) {
                 to = lines.size();
@@ -128,8 +134,7 @@ public final class SplitShowroomViews {
             } else if (share.declaresTheClass()) {
                 to = brace;
             } else {
-                // Only the first block can be the file's head; any other without members has no lines of its own.
-                to = index == 0 ? importsEnd : from;
+                to = importsEnd;
             }
             blocks.add(String.join("\n", ComposeShowroomViews.trim(lines.subList(from, to))));
             from = to;

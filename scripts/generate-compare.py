@@ -272,7 +272,7 @@ function buildRow(text,ln,cls){
   return tr;
 }
 
-// A scenario's heading row. The left pane names its Java version, the right pane how it differs.
+// A scenario's heading row. The left pane names a Java version above 8, the right pane how it differs.
 function headingRow(number,title,noteClass,note){
   const tr=document.createElement('tr'); tr.className='sh';
   const td=document.createElement('td'); td.colSpan=2; td.textContent=number+' \u00b7 '+title;
@@ -305,7 +305,7 @@ function render(){
     if(changed){nDif++; nChg+=changed;}
     if(onlyBox.checked&&!changed) return;
 
-    const heading=headingRow(number,title,'n','from Java '+since);
+    const heading=headingRow(number,title,'n',since>8?'from Java '+since:'');
     heading.dataset.scenario=folder;
     lf.appendChild(heading);
     const other=headingRow(number,title,changed?'d':'n',
