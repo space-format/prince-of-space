@@ -112,6 +112,27 @@ class StagedRelocationPublicationTest {
     }
 
     @Test
+    fun relocationValidationAcceptsTheSignedAndChecksummedSetAndNothingElse() {
+        val staging = temporaryDirectory()
+        RelocationPomStager.stage(staging.toFile(), "2.4.3")
+        val poms = Files.walk(staging).use { paths -> paths.filter { it.fileName.toString().endsWith(".pom") }.toList() }
+        for (pom in poms) {
+            for (suffix in listOf(".asc", ".md5", ".sha1", ".asc.md5", ".asc.sha1")) {
+                Files.writeString(pom.resolveSibling("${pom.fileName}$suffix"), "sidecar")
+            }
+        }
+
+        StagedPublicationGuard.verifyRelocation(staging.toFile(), "2.4.3")
+
+        Files.writeString(poms.first().resolveSibling("stray.jar"), "stray")
+        val failure =
+            assertFailsWith<IllegalStateException> {
+                StagedPublicationGuard.verifyRelocation(staging.toFile(), "2.4.3")
+            }
+        assertTrue(failure.message.orEmpty().contains("only POMs and POM sidecars"))
+    }
+
+    @Test
     fun relocationValidationRejectsAPomPointingAtAnotherVersion() {
         val staging = temporaryDirectory()
         RelocationPomStager.stage(staging.toFile(), "2.4.2")

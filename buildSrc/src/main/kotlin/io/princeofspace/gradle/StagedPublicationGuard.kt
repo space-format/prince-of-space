@@ -11,7 +11,7 @@ import org.xml.sax.SAXException
 
 object StagedPublicationGuard {
     private val releaseVersionPattern = Regex("[0-9]+\\.[0-9]+\\.[0-9]+")
-    private val relocationSidecarPattern = Regex(".+\\.pom(?:\\.asc|\\.(?:md5|sha1|sha256|sha512))?")
+    private val relocationSidecarPattern = Regex(".+\\.pom(?:\\.asc)?(?:\\.(?:md5|sha1))?")
 
     fun verifyNormal(stagingDir: File, expectedVersion: String): List<String> {
         requireStableVersion(expectedVersion)
