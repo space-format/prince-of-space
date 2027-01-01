@@ -55,9 +55,9 @@ publication steps disabled.
 Only one redirect run goes at a time, and a run waiting for approval holds up the next one,
 so cancel a run that nobody is going to approve.
 
-A real run needs separate approval to publish. After approval, repeat the dispatch on
-`main` with the same version, clear **Dry run**, click **Run workflow**, and have a reviewer
-approve the [`release` environment](#5-create-the-release-github-actions-environment). The workflow signs and bundles only the
+A real run publishes, so it waits for its own approval: repeat the dispatch on `main` with
+the same version, clear **Dry run**, click **Run workflow**, and have a reviewer approve the
+[`release` environment](#5-create-the-release-github-actions-environment). The workflow signs and bundles only the
 old-group POMs, submits them to Sonatype Central, and does not create a tag, GitHub
 Release, binaries, or a snapshot-version commit. `SONATYPE_CENTRAL_TOKEN` must belong
 to an account authorized for the old Maven group; keep that right until the end date.
@@ -242,7 +242,7 @@ messages since that tag (same bump rules as the table below). To preview locally
 from Docker:
 
 ```bash
-docker run --rm -v "$(pwd):/repo" -w /repo ghcr.io/mooltiverse/nyx:latest infer --configuration-file=.nyx.yml
+docker run --rm -v "$(pwd):/repo" -w /repo mooltiverse/nyx:3.2.0 infer --configuration-file=.nyx.yml
 ```
 
 Ensure tags are fetched first (`git fetch --tags`). Or trigger a workflow **dry run** and
