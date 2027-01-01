@@ -10,12 +10,13 @@ name: Release
 # Dry run still builds CLI / IntelliJ / VS Code and prints extracted release
 # notes; only Sonatype upload, Maven publish, tag, and GitHub Release are skipped.
 #
-# Required secrets (configure in Settings → Secrets → Actions):
+# Required secrets of the `release` environment (Settings → Environments → release),
+# which hands them to a run on main only after a reviewer approves it:
 #   SONATYPE_CENTRAL_TOKEN  — Bearer token from central.sonatype.com → User Token
 #   GPG_PRIVATE_KEY         — Armored GPG private key (gpg --armor --export-secret-keys KEY_ID)
 #   GPG_PASSPHRASE          — Passphrase for the GPG key
 #
-# Recommended (repository write):
+# Recommended repository secret (Settings → Secrets and variables → Actions):
 #   GH_ACTIONS_PUSH_TOKEN   — Fine-grained PAT with contents:write so the workflow can push
 #                             the post-release chore commit (gradle.properties + changelog +
 #                             README coordinates) and create/upload GitHub Releases. Without it,
@@ -152,19 +153,19 @@ jobs:
     environment: release
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Full history + tags for Nyx version inference.
           fetch-depth: 0
           fetch-tags: true
           token: ${{ secrets.GH_ACTIONS_PUSH_TOKEN || github.token }}
 
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: "21"
           distribution: "temurin"
 
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Configure git identity for tagging
         run: |
@@ -177,10 +178,11 @@ jobs:
       - name: Infer next release version with Nyx
         if: ${{ inputs.release_version == '' }}
         id: nyx
-        uses: mooltiverse/nyx@3.2.0
+        # Nyx 3.2.0 by image digest: its action would run mooltiverse/nyx:latest.
+        uses: docker://mooltiverse/nyx@sha256:cedfc37f82568ec3944901e8391ec282e683dc61682bfbaed37e7669de0d394b
         with:
-          command: infer
-          configurationFile: .nyx.yml
+          entrypoint: /action-entrypoint.sh
+          args: --configuration-file=.nyx.yml infer
 
       - name: Resolve release version
         id: version
@@ -215,10 +217,11 @@ jobs:
           echo "Releasing: $VERSION"
 
       - name: Generate changelog with Nyx
-        uses: mooltiverse/nyx@3.2.0
+        # Nyx 3.2.0 by image digest: its action would run mooltiverse/nyx:latest.
+        uses: docker://mooltiverse/nyx@sha256:cedfc37f82568ec3944901e8391ec282e683dc61682bfbaed37e7669de0d394b
         with:
-          command: make
-          configurationFile: .nyx.yml
+          entrypoint: /action-entrypoint.sh
+          args: --configuration-file=.nyx.yml make
 
       - name: Extract release notes from changelog
         env:
@@ -284,7 +287,7 @@ jobs:
         run: ./gradlew :cli:shadowJar :intellij-plugin:buildPlugin --no-daemon
 
       - name: Set up Node (VS Code extension)
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
@@ -298,7 +301,7 @@ jobs:
           npm ci
           npm version "$RELEASE_VERSION" --no-git-tag-version --allow-same-version
           npm run compile
-          npx --yes @vscode/vsce@3 package --out "$GITHUB_WORKSPACE/prince-of-space-vscode-${RELEASE_VERSION}.vsix"
+          npx --yes @vscode/vsce@3.9.2 package --out "$GITHUB_WORKSPACE/prince-of-space-vscode-${RELEASE_VERSION}.vsix"
 
       # Bundle the staging directory into a ZIP for Sonatype Central Portal upload.
       - name: Bundle staging artifacts
