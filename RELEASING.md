@@ -242,7 +242,7 @@ messages since that tag (same bump rules as the table below). To preview locally
 from Docker:
 
 ```bash
-docker run --rm -v "$(pwd):/repo" -w /repo mooltiverse/nyx:3.2.0 infer --configuration-file=.nyx.yml
+docker run --rm -v "$(pwd):/repo" -w /repo mooltiverse/nyx:3.2.0 --summary infer --configuration-file=.nyx.yml
 ```
 
 Ensure tags are fetched first (`git fetch --tags`). Or trigger a workflow **dry run** and
