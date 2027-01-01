@@ -1,3 +1,6 @@
+import java.nio.file.Files
+import kotlin.io.path.invariantSeparatorsPathString
+
 plugins {
     `java-library`
     alias(libs.plugins.spotbugs)
@@ -44,9 +47,34 @@ tasks.test {
     outputs.doNotCacheIf("REGENERATE_SHOWROOM rewrites expected files") { regenerate }
 }
 
+/** Lists every symbolic link under a directory with its target. */
+abstract class SymbolicLinks : ValueSource<List<String>, SymbolicLinks.Parameters> {
+    interface Parameters : ValueSourceParameters {
+        val directory: DirectoryProperty
+    }
+
+    override fun obtain(): List<String> {
+        val root = parameters.directory.get().asFile.toPath()
+        return Files.walk(root).use { paths ->
+            paths.filter(Files::isSymbolicLink)
+                .map { link ->
+                    val target = Files.readSymbolicLink(link)
+                    "${root.relativize(link).invariantSeparatorsPathString} -> ${target.invariantSeparatorsPathString}"
+                }
+                .sorted()
+                .toList()
+        }
+    }
+}
+
 // Tests read the scenarios from disk, so editing one must rerun them.
 tasks.withType<Test>().configureEach {
     inputs.dir(showroomScenarios).withPathSensitivity(PathSensitivity.RELATIVE)
+    // Gradle reads through links, so a link replaced by a copy of its target leaves the input above unchanged.
+    inputs.property(
+        "showroomLinks",
+        providers.of(SymbolicLinks::class) { parameters.directory.set(showroomScenarios) },
+    )
 }
 
 fun envProvider(name: String) = providers.environmentVariable(name).orElse("")
