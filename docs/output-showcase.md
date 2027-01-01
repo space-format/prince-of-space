@@ -170,7 +170,7 @@ public FormatterShowcase(
 
 ## Interactive comparison
 
-Open the **[published comparator](https://space-format.github.io/prince-of-space/compare.html)** (or run `./gradlew generateCompareHtml` and open `build/compare.html`) in a browser for a live diff viewer: pick a Java version, choose two configurations from the dropdowns, and the two outputs are shown side-by-side with changed lines highlighted. Scroll is synchronized between the two panes.
+Open the **[published comparator](https://space-format.github.io/prince-of-space/compare.html)** (or run `./gradlew generateCompareHtml` and open `build/compare.html`) in a browser for a live diff viewer: pick a Java version, choose two configurations or formatters from the dropdowns, and every scenario is shown side by side under its own heading, with changed lines highlighted and counted. You can show only the scenarios that differ or jump to one. Scroll is synchronized between the two panes.
 
 ## Viewing every output
 

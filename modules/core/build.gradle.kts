@@ -134,6 +134,25 @@ tasks.register<JavaExec>("composeShowroomViews") {
     doFirst { files.delete { delete(views) } }
 }
 
+tasks.register<JavaExec>("splitShowroomViews") {
+    group = "documentation"
+    description = "Cut the whole files behind the comparison page into one block per scenario, under build/showroom-blocks."
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("io.princeofspace.SplitShowroomViews")
+    dependsOn("composeShowroomViews", ":external-compare:regenerateExternalCompareOutputs", tasks.testClasses)
+    val views = rootProject.layout.buildDirectory.dir("showroom-views")
+    val external = rootProject.layout.projectDirectory.dir("modules/external-compare/build/external-outputs")
+    val blocks = rootProject.layout.buildDirectory.dir("showroom-blocks")
+    inputs.dir(showroomScenarios).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(views).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(external).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(blocks)
+    args(showroomScenarios.asFile.path, views.get().asFile.path, external.asFile.path, blocks.get().asFile.path)
+    // As for the views: a removed scenario must not survive in an earlier build's blocks.
+    val files = objects.newInstance<ViewCleaner>().fileSystem
+    doFirst { files.delete { delete(blocks) } }
+}
+
 interface ViewCleaner {
     @get:Inject
     val fileSystem: FileSystemOperations

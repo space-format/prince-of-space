@@ -7,8 +7,8 @@ for Prince of Space showroom outputs and Spotless external formatter outputs
 Usage:
     ./gradlew generateCompareHtml
 
-The files it reads, one per Java level and output, are built by the same Gradle
-task: ours are composed from the scenarios under build/showroom-views/.
+The files it reads, one per Java level, scenario and output, are built by the
+same Gradle task under build/showroom-blocks/.
 """
 
 import json
@@ -16,12 +16,13 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).parent.parent
-VIEWS = REPO / "build" / "showroom-views"
-EXTERNAL_OUTPUTS = REPO / "modules" / "external-compare" / "build" / "external-outputs"
+BLOCKS = REPO / "build" / "showroom-blocks"
 OUT_FILE = REPO / "build" / "compare.html"
 
-JAVA_LEVELS = sorted((path.name for path in VIEWS.glob("java*")), key=lambda name: int(name[4:]))
+JAVA_LEVELS = sorted((path.name for path in BLOCKS.glob("java*")), key=lambda name: int(name[4:]))
 DEFAULT_LEVEL = "java17"
+DEFAULT_LEFT = "balanced-closingparen-true"
+DEFAULT_RIGHT = "google-java-format"
 
 INTERNAL_CONFIGS = [
     "balanced-closingparen-true",
@@ -56,27 +57,29 @@ LABELS = {
 }
 
 
-def load_outputs():
-    data = {level: {} for level in JAVA_LEVELS}
-    missing = [] if JAVA_LEVELS else [VIEWS]
+def load_blocks():
+    """Each level's scenarios as [folder, number, title, lowest level, [text index per config]]."""
+    texts = {}
+    views = {}
+    missing = [] if JAVA_LEVELS else [BLOCKS]
     for level in JAVA_LEVELS:
-        for config in INTERNAL_CONFIGS:
-            path = VIEWS / level / f"{config}.java"
-            if not path.exists():
-                missing.append(path)
-            else:
-                data[level][config] = path.read_text(encoding="utf-8")
-        for slug in EXTERNAL_CONFIGS:
-            path = EXTERNAL_OUTPUTS / slug / f"{level}.java"
-            if not path.exists():
-                missing.append(path)
-            else:
-                data[level][slug] = path.read_text(encoding="utf-8")
+        views[level] = []
+        for row in (BLOCKS / level / "scenarios.tsv").read_text(encoding="utf-8").splitlines():
+            folder, number, since, title = row.split("\t", 3)
+            cells = []
+            for config in CONFIGS:
+                path = BLOCKS / level / folder / f"{config}.java"
+                if not path.exists():
+                    missing.append(path)
+                else:
+                    cells.append(texts.setdefault(path.read_text(encoding="utf-8"), len(texts)))
+            views[level].append([folder, number, title, int(since), cells])
     if missing:
         for path in missing:
             print(f"ERROR: missing {path}", file=sys.stderr)
         raise SystemExit(1)
-    return data
+    # Most outputs agree on most scenarios, so each distinct block is stored once.
+    return {"texts": list(texts), "views": views}
 
 
 def level_options() -> str:
@@ -104,15 +107,19 @@ label{font-size:12px;color:#8b949e;white-space:nowrap}
 select{background:#21262d;border:1px solid #30363d;color:#e6edf3;border-radius:6px;
   padding:4px 8px;font-size:12px;cursor:pointer;outline:none}
 select:focus{border-color:#388bfd}
+label input{accent-color:#388bfd;margin:0 5px 0 0;vertical-align:-2px}
+select:focus-visible,input:focus-visible{outline:1px solid #388bfd}
+#jump{max-width:260px}
 .sep{color:#30363d;font-size:16px;padding:0 2px}
 .stats{margin-left:auto;font-size:12px;color:#8b949e;white-space:nowrap}
 .stats b{color:#e6edf3}
 main{display:flex;flex:1;overflow:hidden;min-height:0}
 .pane{flex:1;overflow:auto;min-width:0;scroll-behavior:auto}
 .pane+.pane{border-left:2px solid #30363d}
-.pane-label{position:sticky;top:0;background:#161b22;border-bottom:1px solid #30363d;
-  padding:5px 10px;font-size:11px;font-weight:600;color:#8b949e;z-index:1;
+.labels{display:flex;flex-shrink:0;background:#161b22;border-bottom:1px solid #30363d}
+.labels div{flex:1;min-width:0;padding:5px 10px;font-size:11px;font-weight:600;color:#8b949e;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.labels div+div{border-left:2px solid #30363d}
 table{width:100%;border-collapse:collapse;
   font-family:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
   font-size:12px;line-height:1.45}
@@ -132,46 +139,55 @@ tr.chg .ln{background:#1f2814;color:#d29922}
 .ins .code{color:#3fb950}
 .chg .code{color:#e3b341}
 .ws{opacity:0.45}
+tr.sh td{background:#161b22;border-top:1px solid #30363d;border-bottom:1px solid #30363d;padding:5px 10px;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:12px;font-weight:600;
+  color:#f0f6fc}
+tr.sh .n{color:#8b949e;font-weight:400;margin-left:8px}
+tr.sh .d{color:#d29922;font-weight:400;margin-left:8px}
 </style>
 </head>
 <body>
 <header>
   <h1>Prince of Space</h1>
   <div class="controls">
-    <label>Java</label>
+    <label for="javaLevel">Java</label>
     <select id="javaLevel">
 __LEVEL_OPTIONS__
     </select>
     <span class="sep">|</span>
-    <label>Left</label><select id="leftCfg"></select>
-    <label>vs</label>
-    <label>Right</label><select id="rightCfg"></select>
+    <label for="leftCfg">Left</label><select id="leftCfg"></select>
+    <label for="rightCfg">vs Right</label><select id="rightCfg"></select>
+    <span class="sep">|</span>
+    <label><input type="checkbox" id="onlyDiffering">Only scenarios that differ</label>
+    <label for="jump">Jump to</label><select id="jump"></select>
   </div>
-  <div class="stats">Changed <b id="sChg">0</b> &nbsp; Left-only <b id="sDel">0</b> &nbsp; Right-only <b id="sIns">0</b></div>
+  <div class="stats">Scenarios <b id="sAll">0</b> &nbsp; Differ <b id="sDif">0</b> &nbsp; Changed lines <b id="sChg">0</b></div>
 </header>
+<div class="labels"><div id="leftLabel"></div><div id="rightLabel"></div></div>
 <main>
-  <div class="pane" id="leftPane">
-    <div class="pane-label" id="leftLabel"></div>
-    <table id="leftTable"></table>
-  </div>
-  <div class="pane" id="rightPane">
-    <div class="pane-label" id="rightLabel"></div>
-    <table id="rightTable"></table>
-  </div>
+  <div class="pane" id="leftPane"><table id="leftTable"></table></div>
+  <div class="pane" id="rightPane"><table id="rightTable"></table></div>
 </main>
 <script>
-const OUTPUTS=__OUTPUTS__;
+const DATA=__DATA__;
 const LABELS=__LABELS__;
 const CONFIGS=__CONFIGS__;
+const OURS=__OURS__;
 
 // Populate selects
 const lSel=document.getElementById('leftCfg');
 const rSel=document.getElementById('rightCfg');
-CONFIGS.forEach((c,i)=>{
-  const mk=()=>{const o=document.createElement('option');o.value=c;o.textContent=LABELS[c];return o;};
-  lSel.appendChild(mk()); rSel.appendChild(mk());
+const levelSel=document.getElementById('javaLevel');
+const onlyBox=document.getElementById('onlyDiffering');
+const jumpSel=document.getElementById('jump');
+[[lSel,'__LEFT__'],[rSel,'__RIGHT__']].forEach(([sel,initial])=>{
+  [['Prince of Space',true],['Other formatters',false]].forEach(([name,ours])=>{
+    const group=document.createElement('optgroup'); group.label=name;
+    CONFIGS.filter(c=>OURS.includes(c)===ours).forEach(c=>group.appendChild(new Option(LABELS[c],c)));
+    sel.appendChild(group);
+  });
+  sel.value=initial;
 });
-rSel.selectedIndex=1; // default: balanced closingparen true vs false
 
 // LCS-based line diff. Returns [{type:'eq'|'del'|'ins', a?:number, b?:number}].
 // O(N*M) — correct and fast for files up to ~1000 lines each.
@@ -256,42 +272,75 @@ function buildRow(text,ln,cls){
   return tr;
 }
 
+// A scenario's heading row. The left pane names a Java version above 8, the right pane how it differs.
+function headingRow(number,title,noteClass,note){
+  const tr=document.createElement('tr'); tr.className='sh';
+  const td=document.createElement('td'); td.colSpan=2; td.textContent=number+' \u00b7 '+title;
+  const span=document.createElement('span'); span.className=noteClass; span.textContent=note;
+  td.appendChild(span); tr.appendChild(td);
+  return tr;
+}
+
+// Heading rows of the left pane, in the order the "Jump to" list offers them.
+let headings=[];
+
 function render(){
-  const level=document.getElementById('javaLevel').value;
   const lKey=lSel.value, rKey=rSel.value;
+  const li=CONFIGS.indexOf(lKey), ri=CONFIGS.indexOf(rKey);
   document.getElementById('leftLabel').textContent=LABELS[lKey];
   document.getElementById('rightLabel').textContent=LABELS[rKey];
 
-  const lText=(OUTPUTS[level]&&OUTPUTS[level][lKey])||'';
-  const rText=(OUTPUTS[level]&&OUTPUTS[level][rKey])||'';
-  const A=lText.split('\n'), B=rText.split('\n');
-
-  const edits=diff(A,B);
-  const pairs=pair(A,B,edits);
-
-  let nDel=0,nIns=0,nChg=0;
-  pairs.forEach(p=>{if(p.cls==='del')nDel++;else if(p.cls==='ins')nIns++;else if(p.cls==='chg')nChg++;});
-  document.getElementById('sChg').textContent=nChg;
-  document.getElementById('sDel').textContent=nDel;
-  document.getElementById('sIns').textContent=nIns;
-
-  const lt=document.getElementById('leftTable');
-  const rt=document.getElementById('rightTable');
+  const view=DATA.views[levelSel.value];
   const lf=document.createDocumentFragment();
   const rf=document.createDocumentFragment();
+  let nDif=0,nChg=0;
+  headings=[];
+  jumpSel.replaceChildren(new Option('Scenario\u2026',''));
 
-  let ll=0,rl=0;
-  pairs.forEach(p=>{
-    const lln=p.l!==null?++ll:null;
-    const rln=p.r!==null?++rl:null;
-    lf.appendChild(buildRow(p.l,lln,p.cls));
-    rf.appendChild(buildRow(p.r,rln,p.cls));
+  view.forEach(([folder,number,title,since,cells])=>{
+    const lText=DATA.texts[cells[li]], rText=DATA.texts[cells[ri]];
+    const A=lText?lText.split('\n'):[], B=rText?rText.split('\n'):[];
+    const pairs=pair(A,B,diff(A,B));
+    const changed=pairs.filter(p=>p.cls!=='eq').length;
+    if(changed){nDif++; nChg+=changed;}
+    if(onlyBox.checked&&!changed) return;
+
+    const heading=headingRow(number,title,'n',since>8?'from Java '+since:'');
+    heading.dataset.scenario=folder;
+    lf.appendChild(heading);
+    const other=headingRow(number,title,changed?'d':'n',
+      changed?changed+(changed===1?' line differs':' lines differ'):'identical');
+    other.dataset.scenario=folder;
+    rf.appendChild(other);
+    jumpSel.add(new Option((changed?'\u2260 ':'= ')+number+' \u00b7 '+title,headings.length));
+    headings.push(heading);
+
+    let ll=0,rl=0;
+    pairs.forEach(p=>{
+      const lln=p.l!==null?++ll:null;
+      const rln=p.r!==null?++rl:null;
+      lf.appendChild(buildRow(p.l,lln,p.cls));
+      rf.appendChild(buildRow(p.r,rln,p.cls));
+    });
   });
 
-  lt.innerHTML=''; rt.innerHTML='';
-  lt.appendChild(lf); rt.appendChild(rf);
+  document.getElementById('sAll').textContent=view.length;
+  document.getElementById('sDif').textContent=nDif;
+  document.getElementById('sChg').textContent=nChg;
+  document.getElementById('leftTable').replaceChildren(lf);
+  document.getElementById('rightTable').replaceChildren(rf);
   document.getElementById('leftPane').scrollTop=0;
   document.getElementById('rightPane').scrollTop=0;
+}
+
+function jump(){
+  const heading=headings[jumpSel.value];
+  jumpSel.value='';
+  if(!heading) return;
+  const left=document.getElementById('leftPane');
+  const top=heading.getBoundingClientRect().top-left.getBoundingClientRect().top+left.scrollTop;
+  left.scrollTop=top;
+  document.getElementById('rightPane').scrollTop=top;
 }
 
 // Synchronized scrolling
@@ -308,9 +357,8 @@ let syncing=false;
   },{passive:true});
 });
 
-document.getElementById('javaLevel').addEventListener('change',render);
-lSel.addEventListener('change',render);
-rSel.addEventListener('change',render);
+[levelSel,lSel,rSel,onlyBox].forEach(control=>control.addEventListener('change',render));
+jumpSel.addEventListener('change',jump);
 render();
 </script>
 </body>
@@ -319,20 +367,23 @@ render();
 
 
 def generate(data: dict) -> str:
-    outputs_json = json.dumps(data, ensure_ascii=False)
-    labels_json = json.dumps(LABELS, ensure_ascii=False)
-    configs_json = json.dumps(CONFIGS, ensure_ascii=False)
+    # Every "<" is escaped so that no source line can close the script element or, with "<!--", keep it open.
+    data_json = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     return (
         HTML
         .replace("__LEVEL_OPTIONS__", level_options())
-        .replace("__OUTPUTS__", outputs_json)
-        .replace("__LABELS__", labels_json)
-        .replace("__CONFIGS__", configs_json)
+        .replace("__LABELS__", json.dumps(LABELS, ensure_ascii=False))
+        .replace("__CONFIGS__", json.dumps(CONFIGS))
+        .replace("__OURS__", json.dumps(INTERNAL_CONFIGS))
+        .replace("__LEFT__", DEFAULT_LEFT)
+        .replace("__RIGHT__", DEFAULT_RIGHT)
+        # Last, so that no source line in the data is taken for a placeholder.
+        .replace("__DATA__", data_json)
     )
 
 
 if __name__ == "__main__":
-    data = load_outputs()
+    data = load_blocks()
     html = generate(data)
     OUT_FILE.parent.mkdir(parents=True, exist_ok=True)
     OUT_FILE.write_text(html, encoding="utf-8")

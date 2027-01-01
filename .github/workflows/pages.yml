@@ -17,6 +17,7 @@ on:
       - "modules/core/src/test/java/io/princeofspace/ExpectedOutputs.java"
       - "modules/core/src/test/java/io/princeofspace/RepoPaths.java"
       - "modules/core/src/test/java/io/princeofspace/ShowroomScenario.java"
+      - "modules/core/src/test/java/io/princeofspace/SplitShowroomViews.java"
       - "scripts/generate-compare.py"
       - "modules/external-compare/**"
       - "gradle/libs.versions.toml"

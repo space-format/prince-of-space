@@ -28,6 +28,8 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
  */
 class ShowroomCompositionTest {
 
+    private static final String DECLARING = "001-class-declaration";
+
     private static final String WRAPPED = """
             package com.example.showcase;
 
@@ -257,6 +259,10 @@ class ShowroomCompositionTest {
         assertThatThrownBy(() -> ExpectedOutputs.read(scenario, link)).hasMessageContaining("core.symlinks");
     }
 
+    private static Path version(Path directory, int level) {
+        return directory.resolve("java" + level);
+    }
+
     private static void store(Path scenarios, int level, String name, String source) throws IOException {
         Path scenario = Files.createDirectories(
                 scenarios.resolve("java" + level).resolve(name));
@@ -269,7 +275,7 @@ class ShowroomCompositionTest {
     @Test
     void showsAScenarioFromThePagesFirstJavaVersionThatHasItsSyntax(@TempDir Path root) throws IOException {
         Path scenarios = root.resolve("scenarios");
-        store(scenarios, 8, "001-class-declaration", DECLARATION);
+        store(scenarios, 8, DECLARING, DECLARATION);
         store(scenarios, 10, "017-nested-interface", WRAPPED);
         Path views = root.resolve("views");
 
@@ -287,11 +293,79 @@ class ShowroomCompositionTest {
     @Test
     void refusesAScenarioThatNoVersionOfThePageShows(@TempDir Path root) throws IOException {
         Path scenarios = root.resolve("scenarios");
-        store(scenarios, 8, "001-class-declaration", DECLARATION);
+        store(scenarios, 8, DECLARING, DECLARATION);
         store(scenarios, 26, "017-nested-interface", WRAPPED);
 
         assertThatThrownBy(() -> ComposeShowroomViews.compose(scenarios, root.resolve("views")))
                 .hasMessageContaining("java26/017-nested-interface");
+    }
+
+    @Test
+    void cutsEveryViewBackIntoEachScenariosOwnLines(@TempDir Path root) throws IOException {
+        Path views = root.resolve("views");
+        ComposeShowroomViews.compose(ShowroomScenario.root(), views);
+        // Stands in for another formatter's outputs, which only the external-compare build can make.
+        Path external = root.resolve("external");
+        Path formatter = Files.createDirectories(external.resolve("other"));
+        for (int level : ComposeShowroomViews.PAGE_VERSIONS) {
+            Files.copy(version(views, level).resolve(FIRST), formatter.resolve("java" + level + ".java"));
+        }
+        Path target = root.resolve("blocks");
+
+        SplitShowroomViews.split(ShowroomScenario.root(), views, external, target);
+
+        List<ShowroomScenario> all = ShowroomScenario.all(ShowroomScenario.root());
+        for (int level : ComposeShowroomViews.PAGE_VERSIONS) {
+            Path directory = version(target, level);
+            List<String> rows = Files.readAllLines(directory.resolve("scenarios.tsv"));
+            assertThat(rows)
+                    .hasSize(ComposeShowroomViews.view(all, level).size())
+                    .startsWith(
+                            "067-import-section-comments\t67\t8\tImport-section commentary anchors"
+                                    + " (stable diff markers before import list)",
+                            "001-class-declaration\t1\t8\tClass declaration with long implements list")
+                    .contains("999-placeholder-methods\t999\t8\tPlaceholder methods");
+            for (String config : ShowroomScenario.CONFIGS) {
+                String file = config + ".java";
+                String whole = ShowroomScenario.read(version(views, level).resolve(file));
+                String head = ShowroomScenario.read(directory.resolve("067-import-section-comments/" + file));
+                String declaration = ShowroomScenario.read(directory.resolve(DECLARING + "/" + file));
+                assertThat(whole).startsWith(head);
+                assertThat(head.lines().reduce((first, last) -> last).orElseThrow()).startsWith("import ");
+                assertThat(whole.substring(head.length()).strip()).startsWith(declaration);
+                for (String row : rows.subList(1, rows.size())) {
+                    String name = row.substring(0, row.indexOf('\t'));
+                    ShowroomScenario scenario = all.stream()
+                            .filter(candidate -> candidate.name().equals(name))
+                            .findFirst()
+                            .orElseThrow();
+                    String own = scenario.expected(level, config);
+                    // The class declaration is a whole file after its package; the others are members of a wrapper.
+                    int from = name.equals(DECLARING) ? own.indexOf(';') : own.indexOf("{\n");
+                    String lines = own.substring(from + 1, own.lastIndexOf('}')).strip();
+                    String block = ShowroomScenario.read(directory.resolve(name).resolve(file));
+                    // The last block of a file also has the brace that closes the class.
+                    if (row.equals(rows.get(rows.size() - 1))) {
+                        block = block.substring(0, block.lastIndexOf('}'));
+                    }
+                    assertThat(block.strip()).as("%s at Java %s, %s", scenario, level, config).isEqualTo(lines);
+                }
+            }
+            assertThat(directory.resolve(DECLARING + "/other.java"))
+                    .hasSameTextualContentAs(directory.resolve(DECLARING).resolve(FIRST));
+        }
+    }
+
+    @Test
+    void refusesAMemberlessScenarioWhoseLinesItCannotCutOut() {
+        SplitShowroomViews.Share memberless =
+                new SplitShowroomViews.Share(new ShowroomScenario(8, "067-comments", Path.of("")), 0, false);
+        String imports = "import java.util.List;\n\nclass Showcase {}\n";
+
+        assertThatThrownBy(() -> SplitShowroomViews.blocks(imports, List.of(memberless, memberless), Path.of("two")))
+                .hasMessageContaining("067-comments");
+        assertThatThrownBy(() -> SplitShowroomViews.blocks("class Showcase {}\n", List.of(memberless), Path.of("none")))
+                .hasMessageContaining("067-comments");
     }
 
     @Test
