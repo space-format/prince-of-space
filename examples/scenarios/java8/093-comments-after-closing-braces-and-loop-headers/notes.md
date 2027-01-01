@@ -1,0 +1,1 @@
+Covers a line comment after the closing brace of catch, finally, else, else if and do-while, and after a single-line block, which stays outside its statement (PROS-235). It also covers a comment after a wrapped while, for and for-each header with a one-line body, and a comment that ends a lambda body or a block with a blank line above it.

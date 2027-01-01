@@ -1,0 +1,1 @@
+Covers statements under colon-style labels, a comment then a blank line then a statement, two comments split by a blank line in one gap, a comment that ends the last label, and Javadoc that ends a colon-style switch. A trailing comment and a fall-through comment at the end of a nonfinal case print beside their statement, as the captain chose for PROS-235.
