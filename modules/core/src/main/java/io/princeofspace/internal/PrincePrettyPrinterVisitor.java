@@ -1585,13 +1585,6 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         if (CommentUtils.hasLeadingLineOrBlockComment(init) || CommentUtils.initializerPrefixBreaksLine(init)) {
             return true;
         }
-        if (init instanceof ArrayInitializerExpr array) {
-            // The width test below prints comments, and JavaParser attributes a row's shared
-            // trailing line comment to every value on the row, inflating it once per value.
-            // Measuring the row comment once, as ArrayInitializerFormatter prints it, lets the
-            // existing rule decide break or hug from the first pass instead of flipping the brace.
-            ArrayInitializerFormatter.normalizeMirroredTrailingComments(array);
-        }
         int initWidth = WidthMeasurer.flatWidth(init, fmt);
         boolean inlineWouldOverflow = ctx.column() + 1 + initWidth > fmt.lineLength();
         int continuationRhsBudget =

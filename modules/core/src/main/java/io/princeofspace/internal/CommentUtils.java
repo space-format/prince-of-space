@@ -1878,43 +1878,6 @@ final class CommentUtils {
         return out;
     }
 
-    /**
-     * Removes duplicate header line comments mirrored onto type-clause entries.
-     *
-     * <p>Some headers carry the same trailing line comment on both the simple name and a type-clause
-     * entry (for example, both {@code OperatorNot} and {@code extends SpelNodeImpl}). Remove the
-     * duplicate from type-clause entries so we print it once and stay idempotent.
-     */
-    static void pruneDuplicatedHeaderLineCommentsOnTypeClauses(ClassOrInterfaceDeclaration n) {
-        Optional<Comment> nameComment = n.getName().getComment();
-        if (nameComment.isEmpty() || !(nameComment.get() instanceof LineComment) || nameComment.get().getRange().isEmpty()) {
-            return;
-        }
-        Comment nc = nameComment.get();
-        String content = nc.getContent();
-        int line = nc.getRange().orElseThrow().begin.line;
-        for (ClassOrInterfaceType t : n.getExtendedTypes()) {
-            Optional<Comment> tc = t.getComment();
-            if (tc.isPresent()
-                    && tc.get() instanceof LineComment
-                    && tc.get().getRange().isPresent()
-                    && tc.get().getRange().orElseThrow().begin.line == line
-                    && Objects.equals(tc.get().getContent(), content)) {
-                tc.get().remove();
-            }
-        }
-        for (ClassOrInterfaceType t : n.getImplementedTypes()) {
-            Optional<Comment> tc = t.getComment();
-            if (tc.isPresent()
-                    && tc.get() instanceof LineComment
-                    && tc.get().getRange().isPresent()
-                    && tc.get().getRange().orElseThrow().begin.line == line
-                    && Objects.equals(tc.get().getContent(), content)) {
-                tc.get().remove();
-            }
-        }
-    }
-
     /** Returns a comment candidate that should be hoisted before wrapped call arguments. */
     static Optional<Comment> hoistableArgumentComment(MethodCallExpr mc) {
         if (mc.getArguments().size() != SINGLE_ARGUMENT_COUNT) {

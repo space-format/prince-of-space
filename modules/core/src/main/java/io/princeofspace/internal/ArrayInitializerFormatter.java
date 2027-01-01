@@ -13,7 +13,6 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.ListIterator;
 import java.util.Optional;
@@ -36,7 +35,6 @@ final class ArrayInitializerFormatter {
     // R4: inline vs multi-line from flat width; R5: WIDE packs, BALANCED/NARROW one element per line;
     // R3: continuation before elements; optional trailing comma when multiline (FormatterConfig#trailingCommas).
     void format(ArrayInitializerExpr n, Void arg) {
-        removeMirroredTrailingComments(n.getValues());
         ctx.printOrphanCommentsBeforeThisChildNode(n);
         ctx.printComment(n.getComment(), arg);
         boolean hasOrphanComments = !n.getOrphanComments().isEmpty();
@@ -99,17 +97,6 @@ final class ArrayInitializerFormatter {
         }
     }
 
-    /**
-     * Deduplicate mirrored trailing line comments throughout {@code root}'s initializer subtrees.
-     * JavaParser attributes a row's shared trailing comment to every value on the row; this removal
-     * - identical to the one {@link #format} performs at print time, which keeps the same last
-     * owner - makes the comment-printing width used by the break-after-{@code =} decision measure
-     * the row comment once instead of once per value (#189).
-     */
-    static void normalizeMirroredTrailingComments(ArrayInitializerExpr root) {
-        root.walk(ArrayInitializerExpr.class, init -> removeMirroredTrailingComments(init.getValues()));
-    }
-
     private static boolean anyValueHasLeadingLineOrBlockComment(NodeList<Expression> values) {
         for (Expression v : values) {
             Optional<Comment> c = v.getComment();
@@ -120,19 +107,6 @@ final class ArrayInitializerFormatter {
         return false;
     }
 
-    private static void removeMirroredTrailingComments(NodeList<Expression> values) {
-        IdentityHashMap<Comment, Expression> owners = new IdentityHashMap<>();
-        for (Expression value : values) {
-            if (value.getComment().orElse(null) instanceof LineComment comment
-                    && CommentUtils.hasTrailingLineOrBlockComment(value)) {
-                // JavaParser shares a row's trailing comment across its values; keep the last owner.
-                Expression previous = owners.put(comment, value);
-                if (previous != null) {
-                    previous.removeComment();
-                }
-            }
-        }
-    }
 
     private void printTallInitializer(
             ArrayInitializerExpr n,
