@@ -24,17 +24,22 @@ class Scenario {
             case 5:
                 if (scenario92Code > 4) {
                     scenario92Log();
-                } // Fall through to the next label.
+                }
+            // Fall through to the next label.
             case 6:
                 return 6;
             case 7:
                 scenario92Log();
                 return 7;
             default:
-                return 0;
+                if (scenario92Code > 7) {
+                    scenario92Log();
+                }
+                // After the closing line of the last case.
 
                 // A comment that ends the last label's statements.
         }
+        return 0;
     }
 
     public int scenario92SwitchEndingWithJavadoc(int scenario92Code) {

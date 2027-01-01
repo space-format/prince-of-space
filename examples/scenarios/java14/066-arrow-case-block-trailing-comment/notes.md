@@ -1,1 +1,1 @@
-Covers a line comment after the closing brace of an arrow case block, in two cases that another label follows. The comment stays outside the block on its own line, as PROS-235 requires for arrow rules.
+Covers a line comment after a closing line inside an arrow case block. The comment stays after that line, as Rule 10 describes for closing-brace comments (issue #246).

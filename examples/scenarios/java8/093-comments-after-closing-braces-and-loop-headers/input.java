@@ -5,25 +5,16 @@ class Scenario {
     public void scenario93AfterClosingBraces(Path scenario93Source) {
         try {
             read(scenario93Source);
-        } catch (IOException scenario93Error) {
-            log(scenario93Error);
-        } // After the closing brace of catch.
+        } catch (IOException scenario93Error) { log(scenario93Error); } // After the catch block.
         try {
             read(scenario93Source);
-        } finally {
-            close();
-        } // After the closing brace of finally.
+        } finally { close(); } // After the finally block.
         if (scenario93Source == null) {
             return;
-        } else {
-            write(scenario93Source);
-        } // After the closing brace of else.
+        } else { write(scenario93Source); } // After the else block.
         if (scenario93Source == null) {
             return;
-        } else if (scenario93Source.isEmpty()) {
-            return;
-        } // After the closing brace of else if.
-        if (scenario93Source.isHidden()) { skip(); } // After a single-line block.
+        } else if (scenario93Source.isEmpty()) { return; } // After the else if block.
         do {
             step();
         } while (scenario93Source.hasNext()); // After the closing do-while.
@@ -41,7 +32,9 @@ class Scenario {
 
     public void scenario93CommentsEndingBlocks(Runnable scenario93Task, int scenario93Count) {
         scenario93Run(() -> {
-            scenario93Task.run();
+            if (scenario93Task != null) {
+                scenario93Task.run();
+            } // After the closing line in the lambda body.
 
             // A comment that ends the lambda body, after one blank line.
         });

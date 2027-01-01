@@ -20,8 +20,7 @@ class Scenario {
         // A line comment that ends in an opening brace {
 
         private int scenario94Sixth = 6;
-        // A line comment beside code that ends in an opening brace {
-        private int scenario94Seventh = 7;
+        private int scenario94Seventh = 7; /* note */ // example {
 
         private String scenario94Eighth = "eight";
     }
@@ -29,6 +28,7 @@ class Scenario {
     enum Scenario94Empty {
         ;
         // A comment above the first field of an enum without constants.
+
         static final int SCENARIO94 = 94;
     }
 }
