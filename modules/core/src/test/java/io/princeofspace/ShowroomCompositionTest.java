@@ -371,21 +371,18 @@ class ShowroomCompositionTest {
 
     // A comment that ends a file is a case of its own (issue #248), so the page has to show it at the end of its file.
     @Test
-    void putsACommentBelowAWrapperAtTheEndOfTheFile() {
-        String scenario = """
-                package com.example.showcase;
+    void endsTheFileWithACommentBelowTheLastWrapper() {
+        String scenario = WRAPPED + "/// The last line of the file\n";
 
-                class Scenario {}
-                /// Scenario 92: Markdown comment at the end of a file
-                """;
-
-        assertThat(ComposeShowroomViews.join(List.of(DECLARATION, scenario, WRAPPED), false))
+        assertThat(ComposeShowroomViews.join(List.of(DECLARATION, scenario), false))
                 .endsWith("""
                             R visit(FormatterShowcase showcase);
                         }
                     }
-                    /// Scenario 92: Markdown comment at the end of a file
+                    /// The last line of the file
                     """);
+        assertThatThrownBy(() -> ComposeShowroomViews.join(List.of(DECLARATION, scenario, WRAPPED), false))
+                .hasMessageContaining("Only the last scenario");
     }
 
     @Test

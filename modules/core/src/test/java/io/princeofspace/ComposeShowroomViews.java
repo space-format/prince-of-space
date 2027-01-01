@@ -87,7 +87,7 @@ public final class ComposeShowroomViews {
     /**
      * Joins scenario files, raw or formatted. Each is either a wrapped scenario, whose wrapper lines are dropped and whose
      * preceding imports and comments head the file, or the one type declaration every wrapped member goes into. Lines
-     * below a wrapper end the file, in scenario order.
+     * below the last scenario's wrapper end the file.
      *
      * <p>Unformatted input gets a blank line below that declaration's opening brace; formatted output must not, because
      * the formatter removes one there (Rule 9).
@@ -96,9 +96,13 @@ public final class ComposeShowroomViews {
         List<String> comments = new ArrayList<>();
         List<String> imports = new ArrayList<>();
         List<String> members = new ArrayList<>();
-        List<String> ending = new ArrayList<>();
+        List<String> ending = List.of();
         List<String> declaration = null;
         for (String output : outputs) {
+            if (!ending.isEmpty()) {
+                throw new IllegalStateException(
+                        "Only the last scenario can have lines below its class, which end the joined file: " + ending);
+            }
             List<String> lines = Arrays.asList(output.split("\n"));
             CompilationUnit unit = parse(output);
             // Taken from the syntax tree: a text block can hold a line that reads like a wrapper.
@@ -124,7 +128,7 @@ public final class ComposeShowroomViews {
                 List<String> body = withoutClosingBrace(lines.subList(outer, end));
                 addBlock(members, body.subList(1, body.size()));
             }
-            ending.addAll(lines.subList(end, lines.size()));
+            ending = lines.subList(end, lines.size());
         }
         if (declaration == null) {
             throw new IllegalStateException("No scenario declares the class that holds the others");
