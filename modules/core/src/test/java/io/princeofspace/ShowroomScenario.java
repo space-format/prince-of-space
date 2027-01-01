@@ -25,7 +25,10 @@ import java.util.stream.Stream;
  */
 record ShowroomScenario(int level, String name, Path directory) {
 
-    /** The showroom cross-product of {@code wrapStyle} and {@code closingParenOnNewLine}, in section order. */
+    /**
+     * The showroom cross-product of {@code wrapStyle} and {@code closingParenOnNewLine}. Of identical expected outputs,
+     * the first in this order is the regular file and the others link to it.
+     */
     static final List<String> CONFIGS = List.of(
             "balanced-closingparen-false",
             "balanced-closingparen-true",

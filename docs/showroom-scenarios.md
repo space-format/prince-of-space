@@ -76,7 +76,7 @@ before checking out; otherwise each link is a one-line file naming its target, a
 `FormatterScenarioTest` (tag `showroom-golden`, part of `./gradlew :core:test`) formats every scenario at every
 supported Java level from its lowest under all six configurations. It fails when an output differs from its file,
 formatting twice gives another result, a file is missing, a `java<M>/` file is read by no level or repeats the level
-below, or the folder holds a file it should not. It also formats each composed per-level file of the comparison page and
+below, a file is not the link or regular file the command would write, or the folder holds a file it should not. It also formats each composed per-level file of the comparison page and
 compares it with the composed expected outputs.
 
 ## Comparison page
