@@ -6,16 +6,17 @@ The showroom is one folder per scenario:
 
 ```
 examples/scenarios/java<level>/<number>-<name>/
-  input.java      the unformatted source
-  <config>.java   the formatter's output for each of the six configurations, generated
-  java<M>/        only where the output changes at a later level: the <config>.java files that differ
-  notes.md        optional: what the scenario guards against
+  input.java        the unformatted source
+  notes.md          optional: what the scenario guards against
+  output/           generated: the formatter's output
+    <config>.java   one file for each of the six configurations
+    java<M>/        only where the output changes at a later Java level: the <config>.java files that differ
 ```
 
 `<level>` is the first of the comparison page's Java versions, 8, 17, 21 or 25, that shows the scenario. A scenario is
 stored once, there, and applies to that level and every higher one, so `java8/` scenarios are part of every Java
-version and `java25/` scenarios only of Java 25 and later. Scenarios moved from the old per-level files stay at the
-version that first had them, which for some is higher than their syntax needs.
+version and `java25/` scenarios only of Java 25 and later. Some scenarios are stored at a higher version than their
+syntax needs.
 
 The folder name is the scenario's identity and must be unique across all levels. The number is a sort prefix that sets
 where the scenario appears on the comparison page; several scenarios may share one.
@@ -48,41 +49,44 @@ are joined into, so no second input may declare a type outside `class Scenario` 
 
 1. Create the folder under the lowest of the page's Java versions that it compiles at and write `input.java`, or edit
    an existing one.
-2. Run `REGENERATE_SHOWROOM=true ./gradlew :core:test --tests RegenerateShowroomGoldens` to write the expected files.
+2. Run `REGENERATE_SHOWROOM=true ./gradlew :core:test --tests RegenerateShowroomGoldens` to write its `output/` folder.
 3. Read the diff and commit the whole folder, links included.
 
-The same command refreshes the expected files after a change to formatter output.
+The same command refreshes every scenario's `output/` folder after a change to formatter output.
 
 ## Expected files
 
-Each configuration has one plain Java file, named for its `wrapStyle` and `closingParenOnNewLine`:
+Each configuration has one plain Java file in `output/`, named for its `wrapStyle` and `closingParenOnNewLine`:
 `<wide|balanced|narrow>-closingparen-<true|false>.java`.
 
 Files with the same output are **symbolic links**. The first file in this order holds the text and the others link to
 it: `balanced-closingparen-false`, `balanced-closingparen-true`, `narrow-closingparen-false`,
-`narrow-closingparen-true`, `wide-closingparen-false`, `wide-closingparen-true`, at the scenario's own level and then
-at each later one. A change to a shared output therefore shows once. When outputs that were shared start to differ,
+`narrow-closingparen-true`, `wide-closingparen-false`, `wide-closingparen-true`, in `output/` itself and then in each
+later level's folder. A change to a shared output therefore shows once. When outputs that were shared start to differ,
 the diff shows a link becoming a file, and the reverse.
 
-Where a later Java level formats differently, `java<M>/<config>.java` holds the output from level `M` up. A level reads
-the highest such file at or below it, and otherwise the file in the scenario folder. For example, some scenarios stored
-under `java8/` have a `java9/` folder.
+Where a later Java level formats differently, `output/java<M>/<config>.java` holds the output from level `M` up. `M` is
+any supported Java level, not only one of the comparison page's. A level reads the highest such file at or below it,
+and otherwise the file in `output/` itself. For example, a few scenarios stored under `java8/` have an `output/java9/`
+folder, because an empty body is written `{}` from Java 9. Most scenarios have no such folder.
 
 Do not edit or link these files by hand: the regeneration command writes them.
 
-Git must be able to create symbolic links. On Windows, turn on Developer Mode and `git config core.symlinks true`
-before checking out; otherwise each link is a one-line file naming its target, and the tests say so.
+Git must be able to create symbolic links. macOS and Linux need no setup. On Windows, turn on Developer Mode and clone
+with `git clone -c core.symlinks=true <url>`. In a clone made without that, each link is a one-line file naming its
+target, and the tests say so; run `git config core.symlinks true` and then `git checkout -- examples/scenarios`.
 
 `FormatterScenarioTest` (tag `showroom-golden`, part of `./gradlew :core:test`) formats every scenario at every
 supported Java level from its lowest under all six configurations. It fails when an output differs from its file,
-formatting twice gives another result, a file is missing, a `java<M>/` file is read by no level or repeats the level
-below, a file is not the link or regular file the command would write, or the folder holds a file it should not. It also formats each composed per-level file of the comparison page and
-compares it with the composed expected outputs.
+formatting twice gives another result, a file is missing, an `output/java<M>/` file is read by no level or repeats the
+level below, a file is not the link or regular file the command would write, or the folder holds a file it should not.
+It also formats each joined input of the comparison page and compares the result with the joined expected outputs.
 
 ## Comparison page
 
-`./gradlew generateCompareHtml` joins the scenarios into one source file per Java level that has a folder
-(`build/showroom-views/`), formats the joined inputs with the four other formatters, and writes `build/compare.html`.
+For each Java version that has a folder, `./gradlew generateCompareHtml` joins the scenarios' inputs into one file and
+their expected outputs into one file per configuration (`build/showroom-views/`). It then formats the joined inputs with
+the four other formatters and writes `build/compare.html`.
 None of this is committed. The CI `Comparison page` job uploads the page on pull requests, and the Pages workflow
 publishes it.
 

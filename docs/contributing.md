@@ -13,6 +13,10 @@
    git switch -c topic-branch upstream/main
    ```
 
+   On Windows, first turn on Developer Mode, and clone with `git clone -c core.symlinks=true`: the showroom's expected
+   files include symbolic links, and its tests fail without them (see
+   [showroom scenarios](showroom-scenarios.md#expected-files)).
+
 3. Make and commit your changes on `topic-branch`, then push it to your fork (`origin`):
 
    ```bash
@@ -141,7 +145,7 @@ Re-run a workflow that pushes (e.g. **Sync README coordinates** or push a no-op 
 |---------------|-----------|
 | `./gradlew :core:test` | Default unit/integration suite (JUnit tags exclude `eval`). |
 | `./gradlew :core:evalTest` | Tagged **`eval`** harness (needs corpus env — see task description). Uses configuration-cache-friendly environment wiring. |
-| `./gradlew :core:showroomGoldenTest` | Tagged **`showroom-golden`** — asserts each scenario's expected `.java` files under `examples/scenarios/`. |
+| `./gradlew :core:showroomGoldenTest` | Tagged **`showroom-golden`** — asserts each scenario's expected files, `examples/scenarios/**/output/`. |
 | `./gradlew :core:widthMeasurementBenchmark -PwidthBenchmarkArgs="<arguments>"` | Local A/B harness for wide-node width measurement: timings, output digests and before/after comparisons. Its arguments are listed in `WidthMeasurementBenchmark`. |
 
 Plain `./gradlew assemble` at the repo root builds JVM artifacts only. To also build the comparison page and the MkDocs site, run `./gradlew assembleWithDocs` or `./gradlew generateDocs` (CI publishes the docs with `generateDocs`). These need Python for the site, plus Node with npm for the comparison page.

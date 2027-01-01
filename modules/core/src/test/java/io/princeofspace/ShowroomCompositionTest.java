@@ -23,8 +23,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 /**
- * The faults the scenario test must fail on, and the view the comparison page composes (issue #167: each scenario is
- * stored once and every Java level's view is built from the folders).
+ * How a scenario's outputs are written and linked, the faults the scenario test must fail on, and the view the comparison
+ * page composes (issue #167: each scenario is stored once and every Java level's view is built from the folders).
  */
 class ShowroomCompositionTest {
 
@@ -67,6 +67,7 @@ class ShowroomCompositionTest {
         return variants;
     }
 
+    private static final String OUTPUT = "output";
     private static final String FIRST = "balanced-closingparen-false.java";
     private static final String WIDE = "wide-closingparen-false.java";
     private static final String COMPACT = "compact\n";
@@ -87,9 +88,9 @@ class ShowroomCompositionTest {
 
         assertThat(ExpectedOutputs.stored(scenario))
                 .filteredOn(file -> !Files.isSymbolicLink(file))
-                .map(file -> scenario.relativize(file).toString())
+                .map(file -> scenario.resolve(OUTPUT).relativize(file).toString())
                 .containsExactly(FIRST, "balanced-closingparen-true.java");
-        assertThat(Files.readSymbolicLink(scenario.resolve("java9/wide-closingparen-true.java")))
+        assertThat(Files.readSymbolicLink(scenario.resolve("output/java9/wide-closingparen-true.java")))
                 .isEqualTo(Path.of("../balanced-closingparen-false.java"));
         assertThat(ExpectedOutputs.stored(scenario)).hasSize(9);
         assertThat(ExpectedOutputs.problems(scenario, 8, List.of(8, 9, 10))).isEmpty();
@@ -103,7 +104,7 @@ class ShowroomCompositionTest {
     void turnsALinkIntoAFileWithoutWritingIntoItsTarget(@TempDir Path scenario) throws IOException {
         Map<ExpectedOutputs.Variant, String> outputs = outputsThatExpandOnlyAtJava8();
         ExpectedOutputs.write(scenario, 8, outputs);
-        Path changed = scenario.resolve(WIDE);
+        Path changed = scenario.resolve(OUTPUT).resolve(WIDE);
         assertThat(changed).isSymbolicLink();
         outputs.replaceAll((variant, text) ->
                 variant.config().equals("wide-closingparen-false") ? "changed\n" : text);
@@ -112,14 +113,14 @@ class ShowroomCompositionTest {
 
         assertThat(Files.isSymbolicLink(changed)).isFalse();
         assertThat(changed).hasContent("changed");
-        assertThat(scenario.resolve(FIRST)).hasContent("compact");
+        assertThat(scenario.resolve(OUTPUT).resolve(FIRST)).hasContent("compact");
         assertThat(ExpectedOutputs.problems(scenario, 8, List.of(8, 9, 10))).isEmpty();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"java9", "wide-closingparen-false.java/kept"})
+    @ValueSource(strings = {"output/java9", "output/wide-closingparen-false.java/kept"})
     void keepsTheOldFilesWhenItCannotPlaceTheNewOnes(String inTheWay, @TempDir Path scenario) throws IOException {
-        Path old = scenario.resolve(FIRST);
+        Path old = Files.createDirectory(scenario.resolve(OUTPUT)).resolve(FIRST);
         Files.writeString(old, "old\n");
         Files.createDirectories(Objects.requireNonNull(scenario.resolve(inTheWay).getParent()));
         Files.writeString(scenario.resolve(inTheWay), "in the way");
@@ -132,12 +133,15 @@ class ShowroomCompositionTest {
         }
     }
 
-    @Test
-    void neverFollowsALinkedLevelDirectory(@TempDir Path root) throws IOException {
+    @ParameterizedTest
+    @ValueSource(strings = {OUTPUT, "output/java9"})
+    void neverFollowsALinkedDirectory(String linked, @TempDir Path root) throws IOException {
         Path scenario = Files.createDirectory(root.resolve("scenario"));
         Path elsewhere = Files.createDirectory(root.resolve("elsewhere"));
         Path foreign = Files.writeString(elsewhere.resolve(FIRST), "foreign\n");
-        Files.createSymbolicLink(scenario.resolve("java9"), elsewhere);
+        Path link = scenario.resolve(linked);
+        Files.createDirectories(Objects.requireNonNull(link.getParent()));
+        Files.createSymbolicLink(link, elsewhere);
         ExpectedOutputs.Variant variant = new ExpectedOutputs.Variant(9, "balanced-closingparen-false");
 
         assertThatThrownBy(() -> ExpectedOutputs.write(scenario, 8, outputsThatExpandOnlyAtJava8()))
@@ -149,7 +153,7 @@ class ShowroomCompositionTest {
     @Test
     void failsOnABrokenLaterLevelLinkInsteadOfUsingTheLevelBelow(@TempDir Path scenario) throws IOException {
         ExpectedOutputs.write(scenario, 8, outputsThatExpandOnlyAtJava8());
-        Path broken = scenario.resolve("java9/balanced-closingparen-true.java");
+        Path broken = scenario.resolve("output/java9/balanced-closingparen-true.java");
         Files.delete(broken);
         Files.createSymbolicLink(broken, Path.of("gone.java"));
         ExpectedOutputs.Variant variant = new ExpectedOutputs.Variant(9, "balanced-closingparen-true");
@@ -164,7 +168,7 @@ class ShowroomCompositionTest {
         Map<ExpectedOutputs.Variant, String> outputs = outputsThatExpandOnlyAtJava8();
         ExpectedOutputs.write(scenario, 8, outputs);
         outputs.replaceAll((variant, text) -> "changed " + text);
-        Path locked = scenario.resolve("java9");
+        Path locked = scenario.resolve("output/java9");
         var permissions = Files.getPosixFilePermissions(locked);
         try {
             Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("r-xr-xr-x"));
@@ -175,13 +179,14 @@ class ShowroomCompositionTest {
         }
 
         assertThat(ShowroomScenario.CONFIGS)
-                .allSatisfy(config -> assertThat(scenario.resolve(config + ".java")).exists());
+                .allSatisfy(config -> assertThat(scenario.resolve(OUTPUT).resolve(config + ".java")).exists());
     }
 
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "../elsewhere.java",
+                "../../elsewhere.java",
+                "../balanced-closingparen-false.java",
                 "wide-closingparen-false.java",
                 "input.java",
                 "alias/../balanced-closingparen-false.java"
@@ -190,12 +195,14 @@ class ShowroomCompositionTest {
         Path scenario = Files.createDirectory(root.resolve("scenario"));
         ExpectedOutputs.write(scenario, 8, outputsThatExpandOnlyAtJava8());
         Files.writeString(root.resolve("elsewhere.java"), COMPACT);
-        Files.writeString(scenario.resolve("input.java"), COMPACT);
+        Files.writeString(scenario.resolve(FIRST), COMPACT);
+        Path outputs = scenario.resolve(OUTPUT);
+        Files.writeString(outputs.resolve("input.java"), COMPACT);
         // Through this directory link, "alias/.." is a directory outside the scenario.
         Path elsewhere = Files.createDirectories(root.resolve("other/nested"));
-        Files.createSymbolicLink(scenario.resolve("alias"), elsewhere);
+        Files.createSymbolicLink(outputs.resolve("alias"), elsewhere);
         Files.writeString(root.resolve("other").resolve(FIRST), "foreign\n");
-        Path link = scenario.resolve("wide-closingparen-true.java");
+        Path link = outputs.resolve("wide-closingparen-true.java");
         Files.delete(link);
         Files.createSymbolicLink(link, Path.of(target));
 
@@ -205,42 +212,46 @@ class ShowroomCompositionTest {
     @Test
     void namesFilesThatAreNotLaidOutAsRegenerationMakesThem(@TempDir Path scenario) throws IOException {
         ExpectedOutputs.write(scenario, 8, outputsThatExpandOnlyAtJava8());
-        Path copy = scenario.resolve("narrow-closingparen-false.java");
+        Path outputs = scenario.resolve(OUTPUT);
+        Path copy = outputs.resolve("narrow-closingparen-false.java");
         Files.delete(copy);
         Files.writeString(copy, COMPACT);
-        Path indirect = scenario.resolve(WIDE);
+        Path indirect = outputs.resolve(WIDE);
         Files.delete(indirect);
         Files.createSymbolicLink(indirect, Path.of("narrow-closingparen-false.java"));
-        Files.writeString(scenario.resolve("java9/stray.java"), COMPACT);
+        Files.writeString(outputs.resolve("java9/stray.java"), COMPACT);
 
         assertThat(ExpectedOutputs.problems(scenario, 8, List.of(8, 9, 10)))
                 .containsExactlyInAnyOrder(
-                        "should link to balanced-closingparen-false.java: narrow-closingparen-false.java",
-                        "should link to balanced-closingparen-false.java: wide-closingparen-false.java",
-                        "unexpected file: java9/stray.java");
+                        "should link to output/balanced-closingparen-false.java: output/narrow-closingparen-false.java",
+                        "should link to output/balanced-closingparen-false.java: output/wide-closingparen-false.java",
+                        "unexpected file: output/java9/stray.java");
     }
 
     @Test
     void namesMissingRepeatedUnreadAndUnexpectedFiles(@TempDir Path scenario) throws IOException {
         ExpectedOutputs.write(scenario, 8, outputsThatExpandOnlyAtJava8());
-        Files.delete(scenario.resolve(WIDE));
-        Files.createDirectory(scenario.resolve("java10"));
-        Files.writeString(scenario.resolve("java10/balanced-closingparen-false.java"), COMPACT);
-        Files.createDirectory(scenario.resolve("java7"));
-        Files.writeString(scenario.resolve("java7/balanced-closingparen-false.java"), COMPACT);
-        Files.writeString(scenario.resolve("expected.txt"), COMPACT);
+        Path outputs = scenario.resolve(OUTPUT);
+        Files.delete(outputs.resolve(WIDE));
+        Files.createDirectory(outputs.resolve("java10"));
+        Files.writeString(outputs.resolve("java10/balanced-closingparen-false.java"), COMPACT);
+        Files.createDirectory(outputs.resolve("java7"));
+        Files.writeString(outputs.resolve("java7/balanced-closingparen-false.java"), COMPACT);
+        Files.writeString(outputs.resolve("stray.txt"), COMPACT);
+        Files.writeString(scenario.resolve(FIRST), COMPACT);
 
         assertThat(ExpectedOutputs.problems(scenario, 8, List.of(8, 9, 10)))
                 .containsExactlyInAnyOrder(
-                        "missing: wide-closingparen-false.java",
-                        "repeats the level below: java10/balanced-closingparen-false.java",
-                        "read by no level: java7/balanced-closingparen-false.java",
-                        "unexpected file: expected.txt");
+                        "missing: output/wide-closingparen-false.java",
+                        "repeats the level below: output/java10/balanced-closingparen-false.java",
+                        "read by no level: output/java7/balanced-closingparen-false.java",
+                        "unexpected file: output/stray.txt",
+                        "unexpected file: balanced-closingparen-false.java");
     }
 
     @Test
     void saysHowToFixALinkCheckedOutAsText(@TempDir Path scenario) throws IOException {
-        Path link = scenario.resolve("wide-closingparen-true.java");
+        Path link = Files.createDirectory(scenario.resolve(OUTPUT)).resolve("wide-closingparen-true.java");
         Files.writeString(link, FIRST);
 
         assertThatThrownBy(() -> ExpectedOutputs.read(scenario, link)).hasMessageContaining("core.symlinks");

@@ -10,7 +10,8 @@ import java.util.Map;
 /**
  * Run with {@code REGENERATE_SHOWROOM=true ./gradlew :core:test --tests RegenerateShowroomGoldens} (or
  * {@code -DregenerateShowroom=true} if your Gradle forwards system properties to the test JVM) to
- * rewrite every scenario's expected {@code .java} files from the current formatter.
+ * rewrite every scenario's {@code output} directory from the current formatter: a {@code .java} file per configuration,
+ * with identical ones as symbolic links.
  */
 class RegenerateShowroomGoldens {
 

@@ -14,21 +14,25 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * A scenario's expected outputs: {@code <config>.java} for each configuration, and {@code java<M>/<config>.java} where
- * the output changes at a later level {@code M}. A level reads the file of the highest such directory at or below it.
- * Files with the same text are symbolic links to the first of them, in level then configuration order.
+ * A scenario's expected outputs, in its {@code output} directory: {@code <config>.java} for each configuration, and
+ * {@code java<M>/<config>.java} where the output changes at a later level {@code M}. A level reads the file of the
+ * highest such directory at or below it. Files with the same text are symbolic links to the first of them, in level then
+ * configuration order.
  */
 final class ExpectedOutputs {
 
     /** A level and configuration pair. */
     record Variant(int level, String config) {}
 
+    private static final String DIRECTORY = "output";
     private static final Pattern LEVEL_DIRECTORY = Pattern.compile("java\\d+");
     private static final String SUFFIX = ".java";
+    private static final Set<String> SCENARIO_ENTRIES = Set.of("input.java", "notes.md", DIRECTORY);
     /* What Git leaves in place of a link when it cannot create one: the target's path, with no line end. */
     private static final Pattern UNMADE_LINK = Pattern.compile("[\\w./-]+\\.java");
 
@@ -37,15 +41,22 @@ final class ExpectedOutputs {
     /** The file that holds the output of this level and configuration, for a scenario stored at {@code lowest}. */
     static Path file(Path scenario, int lowest, Variant variant) {
         String name = variant.config() + SUFFIX;
+        Path outputs = outputDirectory(scenario);
         for (int level = variant.level(); level > lowest; level--) {
-            Path directory = scenario.resolve("java" + level);
+            Path directory = outputs.resolve("java" + level);
             rejectLinkedDirectory(directory);
             // A broken link is still the level's file, so reading it fails rather than using a lower level's.
             if (Files.exists(directory.resolve(name), LinkOption.NOFOLLOW_LINKS)) {
                 return directory.resolve(name);
             }
         }
-        return scenario.resolve(name);
+        return outputs.resolve(name);
+    }
+
+    private static Path outputDirectory(Path scenario) {
+        Path outputs = scenario.resolve(DIRECTORY);
+        rejectLinkedDirectory(outputs);
+        return outputs;
     }
 
     /**
@@ -58,8 +69,9 @@ final class ExpectedOutputs {
             Path spelled = linkTarget(file);
             Path target = parent(file).resolve(spelled).normalize();
             Path directory = parent(target);
-            boolean inScenario = directory.equals(scenario)
-                    || scenario.equals(directory.getParent()) && isLevelDirectory(directory);
+            Path outputs = outputDirectory(scenario);
+            boolean inScenario = directory.equals(outputs)
+                    || outputs.equals(directory.getParent()) && isLevelDirectory(directory);
             // The system resolves `..` after following a directory link, so another spelling can reach another file.
             if (!inScenario
                     || !spelled.equals(parent(file).relativize(target))
@@ -87,14 +99,15 @@ final class ExpectedOutputs {
      * @param outputs every output of the scenario, lowest level first and then in configuration order
      */
     static void write(Path scenario, int lowest, Map<Variant, String> outputs) throws IOException {
+        Path directory = outputDirectory(scenario);
         List<Path> old = stored(scenario);
         Path staging = Files.createTempDirectory(scenario, ".regenerate");
         try {
             List<Path> staged = stage(staging, lowest, outputs);
             for (Path file : staged) {
-                Path directory = parent(scenario.resolve(staging.relativize(file)));
-                if (Files.exists(directory, LinkOption.NOFOLLOW_LINKS) && !Files.isDirectory(directory)) {
-                    throw new IllegalStateException("A file is in the way of a directory: " + directory);
+                Path holder = parent(directory.resolve(staging.relativize(file)));
+                if (Files.exists(holder, LinkOption.NOFOLLOW_LINKS) && !Files.isDirectory(holder)) {
+                    throw new IllegalStateException("A file is in the way of a directory: " + holder);
                 }
             }
             for (Path file : old) {
@@ -104,7 +117,7 @@ final class ExpectedOutputs {
             }
             List<Path> installed = new ArrayList<>();
             for (Path file : staged) {
-                Path target = scenario.resolve(staging.relativize(file));
+                Path target = directory.resolve(staging.relativize(file));
                 Files.createDirectories(parent(target));
                 // A rename replaces the old file or link itself; it never writes into the file a link names.
                 Files.move(file, target, StandardCopyOption.ATOMIC_MOVE);
@@ -115,9 +128,9 @@ final class ExpectedOutputs {
                     Files.delete(file);
                 }
             }
-            for (Path directory : levelDirectories(scenario)) {
-                if (isEmpty(directory)) {
-                    Files.delete(directory);
+            for (Path level : levelDirectories(directory)) {
+                if (isEmpty(level)) {
+                    Files.delete(level);
                 }
             }
         } finally {
@@ -202,16 +215,15 @@ final class ExpectedOutputs {
             }
         }
         unread.forEach(file -> problems.add("read by no level: " + scenario.relativize(file)));
-        for (Path entry : entries(scenario)) {
-            String name = String.valueOf(entry.getFileName());
-            if (isLevelDirectory(entry)) {
-                entries(entry).stream()
-                        .filter(file -> !isOutput(file))
-                        .forEach(file -> problems.add("unexpected file: " + scenario.relativize(file)));
-            } else if (!name.equals("input.java") && !name.equals("notes.md") && !isOutput(entry)) {
-                problems.add("unexpected file: " + name);
-            }
-        }
+        Path outputs = outputDirectory(scenario);
+        Stream.of(
+                        entries(scenario).stream().filter(entry -> !SCENARIO_ENTRIES.contains(name(entry))),
+                        entries(outputs).stream().filter(entry -> !isOutput(entry) && !isLevelDirectory(entry)),
+                        levelDirectories(outputs).stream()
+                                .flatMap(level -> entries(level).stream())
+                                .filter(entry -> !isOutput(entry)))
+                .flatMap(unexpected -> unexpected)
+                .forEach(entry -> problems.add("unexpected file: " + scenario.relativize(entry)));
         return problems.stream().distinct().toList();
     }
 
@@ -233,28 +245,30 @@ final class ExpectedOutputs {
 
     /** Every expected file of the scenario, links included. */
     static List<Path> stored(Path scenario) {
-        return Stream.concat(Stream.of(scenario), levelDirectories(scenario).stream())
+        Path outputs = outputDirectory(scenario);
+        return Stream.concat(Stream.of(outputs), levelDirectories(outputs).stream())
                 .flatMap(directory -> entries(directory).stream())
                 .filter(ExpectedOutputs::isOutput)
                 .toList();
     }
 
     private static boolean isOutput(Path file) {
-        String name = String.valueOf(file.getFileName());
+        String name = name(file);
         return name.endsWith(SUFFIX)
                 && ShowroomScenario.CONFIGS.contains(name.substring(0, name.length() - SUFFIX.length()));
     }
 
     private static boolean isLevelDirectory(Path path) {
+        if (!LEVEL_DIRECTORY.matcher(name(path)).matches()) {
+            return false;
+        }
         rejectLinkedDirectory(path);
-        return Files.isDirectory(path)
-                && LEVEL_DIRECTORY.matcher(String.valueOf(path.getFileName())).matches();
+        return Files.isDirectory(path);
     }
 
     /* Following one would read, and regeneration would delete, files that belong somewhere else. */
     private static void rejectLinkedDirectory(Path path) {
-        if (!LEVEL_DIRECTORY.matcher(String.valueOf(path.getFileName())).matches()
-                || !Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+        if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
         try {
@@ -262,22 +276,30 @@ final class ExpectedOutputs {
                     Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
             // A Windows junction is not a symbolic link to Java: it is a directory that is also "other".
             if (attributes.isSymbolicLink() || attributes.isOther()) {
-                throw new IllegalStateException("A java<N> directory may not be a symbolic link or junction: " + path);
+                throw new IllegalStateException("An output directory may not be a symbolic link or junction: " + path);
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
 
-    private static List<Path> levelDirectories(Path scenario) {
-        return entries(scenario).stream().filter(ExpectedOutputs::isLevelDirectory).toList();
+    private static List<Path> levelDirectories(Path outputs) {
+        return entries(outputs).stream().filter(ExpectedOutputs::isLevelDirectory).toList();
     }
 
+    /** A new scenario has no output directory yet, so one that is absent, or a file, has no entries. */
     private static List<Path> entries(Path directory) {
+        if (!Files.isDirectory(directory)) {
+            return List.of();
+        }
         try (Stream<Path> entries = Files.list(directory)) {
-            return entries.filter(path -> !String.valueOf(path.getFileName()).startsWith(".")).sorted().toList();
+            return entries.filter(path -> !name(path).startsWith(".")).sorted().toList();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    private static String name(Path path) {
+        return String.valueOf(path.getFileName());
     }
 }

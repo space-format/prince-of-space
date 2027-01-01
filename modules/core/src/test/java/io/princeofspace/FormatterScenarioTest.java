@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Formats every showroom scenario at every supported Java level from its own, under the six showroom configurations,
- * and compares with its expected {@code .java} files. Prefer fixing the formatter to match; after agreed behavior changes,
+ * and compares with the files in its {@code output} directory. Prefer fixing the formatter to match; after agreed behavior changes,
  * regenerate with {@code RegenerateShowroomGoldens} (see {@code REGENERATE_SHOWROOM}).
  *
  * <p>Also runs under the default {@code ./gradlew :core:test} task. To run only this suite:

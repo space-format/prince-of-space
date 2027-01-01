@@ -133,7 +133,7 @@ Parse → transform visitors → `PrettyPrinter` (custom visitor; comments and J
 
 ## Testing
 
-- Golden file tests: each scenario folder's `input.java` → format → compare with its `<config>.java` files (every scenario asserted in CI via `./gradlew :core:test`); see `docs/showroom-scenarios.md`
+- Golden file tests: each scenario folder's `input.java` → format → compare with `output/<config>.java`, or `output/java<M>/<config>.java` where a later level differs; identical outputs are symbolic links (every scenario asserted in CI via `./gradlew :core:test`); see `docs/showroom-scenarios.md`
 - Whenever formatting behavior changes, add/update a corresponding showroom scenario in `examples/scenarios/`
   and regenerate its expected files to keep examples as a developer-facing regression artifact.
 - Wrapping regressions: `WrappingFormattingTest` (method chains, logical AND, `implements` wrapping)

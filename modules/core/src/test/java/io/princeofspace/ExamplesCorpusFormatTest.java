@@ -9,9 +9,9 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Formats every showroom example with the default configuration: each scenario's {@code input.java} and every
- * of its expected outputs must reach a fixed point, {@code format(format(x)) == format(x)}, at
- * every supported Java level it stands for.
+ * Formats every showroom example with the default configuration: each scenario's {@code input.java} and each of its
+ * expected outputs must reach a fixed point, {@code format(format(x)) == format(x)}, at every supported Java level from
+ * the scenario's own.
  */
 class ExamplesCorpusFormatTest {
 

@@ -1,7 +1,7 @@
 # Output Showcase
 
 This page shows the same Java source formatted with different configuration options.
-The examples come from the showroom scenarios in [`examples/scenarios/`](https://github.com/space-format/prince-of-space/tree/main/examples/scenarios), one folder per scenario with its input and expected output.
+The examples come from the showroom scenarios in [`examples/scenarios/`](https://github.com/space-format/prince-of-space/tree/main/examples/scenarios), one folder per scenario with its source and the output for each configuration.
 
 ---
 
@@ -89,17 +89,17 @@ public static <T extends Comparable<T>> List<T> filterAndSort(List<T> input, Pre
 **Input**
 
 ```java
-return legacyField != null && !legacyField.isBlank() && items != null && !items.isEmpty() && items.stream().allMatch(item -> item != null && !item.isBlank()) && complexGenericField != null && complexGenericField.size() > 0;
+return legacyField != null && !legacyField.isEmpty() && items != null && !items.isEmpty() && items.stream().allMatch(item -> item != null && !item.isEmpty()) && complexGenericField != null && complexGenericField.size() > 0;
 ```
 
 **`balanced`** / **`narrow`** — each operand on its own line:
 
 ```java
 return legacyField != null
-        && !legacyField.isBlank()
+        && !legacyField.isEmpty()
         && items != null
         && !items.isEmpty()
-        && items.stream().allMatch(item -> item != null && !item.isBlank())
+        && items.stream().allMatch(item -> item != null && !item.isEmpty())
         && complexGenericField != null
         && complexGenericField.size() > 0;
 ```
@@ -107,8 +107,8 @@ return legacyField != null
 **`wide`** — packs operands until the line is full:
 
 ```java
-return legacyField != null && !legacyField.isBlank() && items != null && !items.isEmpty()
-        && items.stream().allMatch(item -> item != null && !item.isBlank()) && complexGenericField != null
+return legacyField != null && !legacyField.isEmpty() && items != null && !items.isEmpty()
+        && items.stream().allMatch(item -> item != null && !item.isEmpty()) && complexGenericField != null
         && complexGenericField.size() > 0;
 ```
 
@@ -174,7 +174,7 @@ Open the **[published comparator](https://space-format.github.io/prince-of-space
 
 ## Viewing every output
 
-Each scenario folder under `examples/scenarios/java<level>/` holds `input.java` and one `<config>.java` file for each combination of `wrapStyle` and `closingParenOnNewLine`; `indentStyle`, `indentSize`, `lineLength`, and `trailingCommas` are held at their defaults. To read one configuration as a single file per Java version, use the comparator above. [Showroom scenarios](showroom-scenarios.md) describes the folder.
+Each scenario folder under `examples/scenarios/java<level>/` holds `input.java` and an `output/` folder with one `<config>.java` file for each combination of `wrapStyle` and `closingParenOnNewLine`. Identical outputs are symbolic links to the first of them, and `output/java<M>/` holds the files that differ at a later Java level, where there are any. `indentStyle`, `indentSize`, `lineLength`, and `trailingCommas` are held at their defaults. To read every scenario in one configuration together, use the comparator above. [Showroom scenarios](showroom-scenarios.md) describes the folder.
 
 To regenerate after changing formatting behaviour:
 
