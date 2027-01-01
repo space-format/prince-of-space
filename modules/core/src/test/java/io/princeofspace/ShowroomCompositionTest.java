@@ -276,7 +276,7 @@ class ShowroomCompositionTest {
         ComposeShowroomViews.compose(scenarios, views);
 
         try (Stream<Path> versions = Files.list(views)) {
-            assertThat(versions.map(version -> version.getFileName().toString()))
+            assertThat(versions.map(version -> views.relativize(version).toString()))
                     .containsExactlyInAnyOrder("java8", "java17", "java21", "java25");
         }
         assertThat(views.resolve("java8/FormatterShowcase.java")).content().doesNotContain("Scenario 17");
