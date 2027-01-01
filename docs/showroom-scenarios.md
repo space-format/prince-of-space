@@ -7,7 +7,8 @@ The showroom is one folder per scenario:
 ```
 examples/scenarios/java<level>/<number>-<name>/
   input.java      the unformatted source
-  expected.txt    the formatter's output, generated
+  <config>.java   the formatter's output for each of the six configurations, generated
+  java<M>/        only where the output changes at a later level: the <config>.java files that differ
   notes.md        optional: what the scenario guards against
 ```
 
@@ -47,34 +48,35 @@ are joined into, so no second input may declare a type outside `class Scenario` 
 
 1. Create the folder under the lowest of the page's Java versions that it compiles at and write `input.java`, or edit
    an existing one.
-2. Run `REGENERATE_SHOWROOM=true ./gradlew :core:test --tests RegenerateShowroomGoldens` to write `expected.txt`.
-3. Read the diff of `expected.txt` and commit both files.
+2. Run `REGENERATE_SHOWROOM=true ./gradlew :core:test --tests RegenerateShowroomGoldens` to write the expected files.
+3. Read the diff and commit the whole folder, links included.
 
 The same command refreshes the expected files after a change to formatter output.
 
 ## Expected files
 
-`expected.txt` holds one section per distinct output. Its header names the Java levels and configurations that produce
-the text below it, up to the next header:
+Each configuration has one plain Java file, named for its `wrapStyle` and `closingParenOnNewLine`:
+`<wide|balanced|narrow>-closingparen-<true|false>.java`.
 
-```
-// === java 8+ | *-closingparen-false ===
-...
-// === java 8 | *-closingparen-true ===
-...
-// === java 9+ | *-closingparen-true ===
-...
-```
+Files with the same output are **symbolic links**. The first file in this order holds the text and the others link to
+it: `balanced-closingparen-false`, `balanced-closingparen-true`, `narrow-closingparen-false`,
+`narrow-closingparen-true`, `wide-closingparen-false`, `wide-closingparen-true`, at the scenario's own level and then
+at each later one. A change to a shared output therefore shows once. When outputs that were shared start to differ,
+the diff shows a link becoming a file, and the reverse.
 
-- Levels are one level (`8`), a range (`9-16`), a level and everything above it (`9+`) or a comma-separated list.
-- Configurations are the six combinations of `wrapStyle` and `closingParenOnNewLine`, named
-  `<wide|balanced|narrow>-closingparen-<true|false>`; `*` stands for any part of a name.
-- Two clauses in one header are separated by ` ; `.
+Where a later Java level formats differently, `java<M>/<config>.java` holds the output from level `M` up. A level reads
+the highest such file at or below it, and otherwise the file in the scenario folder. For example, some scenarios stored
+under `java8/` have a `java9/` folder.
+
+Do not edit or link these files by hand: the regeneration command writes them.
+
+Git must be able to create symbolic links. On Windows, turn on Developer Mode and `git config core.symlinks true`
+before checking out; otherwise each link is a one-line file naming its target, and the tests say so.
 
 `FormatterScenarioTest` (tag `showroom-golden`, part of `./gradlew :core:test`) formats every scenario at every
-supported Java level from its lowest under all six configurations. It fails when an output differs from its section,
-formatting twice gives another result, a level and configuration is covered by no section or by several, a section
-covers none, or the expected file is missing. It also formats each composed per-level file of the comparison page and
+supported Java level from its lowest under all six configurations. It fails when an output differs from its file,
+formatting twice gives another result, a file is missing, a `java<M>/` file is read by no level or repeats the level
+below, or the folder holds a file it should not. It also formats each composed per-level file of the comparison page and
 compares it with the composed expected outputs.
 
 ## Comparison page

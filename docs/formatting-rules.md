@@ -136,7 +136,7 @@ doSomething(
 
 This applies consistently to both method parameter declarations and method call arguments.
 
-**Showroom cross-product (`wrapStyle` × `closingParenOnNewLine`).** Each scenario's `expected.txt` under
+**Showroom cross-product (`wrapStyle` × `closingParenOnNewLine`).** Each scenario's `<config>.java` files under
 `examples/scenarios/` covers configurations named `<wide|balanced|narrow>-closingparen-<true|false>`.
 `FormatterScenarioTest` checks that full matrix of the two knobs at every supported Java level.
 **`trailingCommas` is not part of that matrix**; it is covered by

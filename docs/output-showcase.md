@@ -174,7 +174,7 @@ Open the **[published comparator](https://space-format.github.io/prince-of-space
 
 ## Viewing every output
 
-Each scenario folder under `examples/scenarios/java<level>/` holds `input.java` and `expected.txt`, whose sections cover every combination of `wrapStyle` and `closingParenOnNewLine`; `indentStyle`, `indentSize`, `lineLength`, and `trailingCommas` are held at their defaults. To read one configuration as a single file per Java version, use the comparator above. [Showroom scenarios](showroom-scenarios.md) describes the file format.
+Each scenario folder under `examples/scenarios/java<level>/` holds `input.java` and one `<config>.java` file for each combination of `wrapStyle` and `closingParenOnNewLine`; `indentStyle`, `indentSize`, `lineLength`, and `trailingCommas` are held at their defaults. To read one configuration as a single file per Java version, use the comparator above. [Showroom scenarios](showroom-scenarios.md) describes the folder.
 
 To regenerate after changing formatting behaviour:
 

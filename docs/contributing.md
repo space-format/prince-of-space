@@ -141,7 +141,7 @@ Re-run a workflow that pushes (e.g. **Sync README coordinates** or push a no-op 
 |---------------|-----------|
 | `./gradlew :core:test` | Default unit/integration suite (JUnit tags exclude `eval`). |
 | `./gradlew :core:evalTest` | Tagged **`eval`** harness (needs corpus env — see task description). Uses configuration-cache-friendly environment wiring. |
-| `./gradlew :core:showroomGoldenTest` | Tagged **`showroom-golden`** — asserts each scenario's `expected.txt` under `examples/scenarios/`. |
+| `./gradlew :core:showroomGoldenTest` | Tagged **`showroom-golden`** — asserts each scenario's expected `.java` files under `examples/scenarios/`. |
 | `./gradlew :core:widthMeasurementBenchmark -PwidthBenchmarkArgs="<arguments>"` | Local A/B harness for wide-node width measurement: timings, output digests and before/after comparisons. Its arguments are listed in `WidthMeasurementBenchmark`. |
 
 Plain `./gradlew assemble` at the repo root builds JVM artifacts only. To also build the comparison page and the MkDocs site, run `./gradlew assembleWithDocs` or `./gradlew generateDocs` (CI publishes the docs with `generateDocs`). These need Python for the site, plus Node with npm for the comparison page.
@@ -177,7 +177,7 @@ Neither `build/compare.html` nor external formatter outputs are committed to git
 - Prefer **small public API** changes — every public type is a compatibility promise.
 - **JSpecify** nullability on public API; **NullAway** runs as **ERROR** on `compileJava` for `io.princeofspace` (main sources only; disabled on `compileTestJava`).
 - Any formatting behavior change should add/update a representative scenario under `examples/scenarios/`
-  and regenerate its `expected.txt` (see [showroom scenarios](showroom-scenarios.md)). This keeps human-readable showcase coverage aligned with
+  and regenerate its expected files (see [showroom scenarios](showroom-scenarios.md)). This keeps human-readable showcase coverage aligned with
   regression tests.
 
 ## Rules and documentation alignment

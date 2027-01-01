@@ -133,13 +133,13 @@ Parse → transform visitors → `PrettyPrinter` (custom visitor; comments and J
 
 ## Testing
 
-- Golden file tests: each scenario folder's `input.java` → format → compare with its `expected.txt` (every scenario asserted in CI via `./gradlew :core:test`); see `docs/showroom-scenarios.md`
+- Golden file tests: each scenario folder's `input.java` → format → compare with its `<config>.java` files (every scenario asserted in CI via `./gradlew :core:test`); see `docs/showroom-scenarios.md`
 - Whenever formatting behavior changes, add/update a corresponding showroom scenario in `examples/scenarios/`
-  and regenerate its `expected.txt` to keep examples as a developer-facing regression artifact.
+  and regenerate its expected files to keep examples as a developer-facing regression artifact.
 - Wrapping regressions: `WrappingFormattingTest` (method chains, logical AND, `implements` wrapping)
 - Comment preservation: `CommentPreservationTest` (line, block, Javadoc, EOL, between statements, type-use)
 - Idempotency regression matrix: `IdempotencyRegressionMatrixTest` (fixed-seed `FormatterConfig` sweeps over fixed snippets + AST-built CU)
-- Examples corpus: `ExamplesCorpusFormatTest` (expected sections and inputs idempotent)
+- Examples corpus: `ExamplesCorpusFormatTest` (expected outputs and inputs idempotent)
 - Showroom: every scenario × every supported Java level from its lowest × 6 config combinations
 - 200+ total tests in `core` (unit/integration + showroom goldens + corpus checks; optional tests may be skipped)
 - Idempotency must be enforced by dedicated test coverage (for example fuzz/corpus/golden suites): `format(format(x)) == format(x)`

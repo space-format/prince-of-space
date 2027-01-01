@@ -59,9 +59,7 @@ public final class ComposeShowroomViews {
             write(directory.resolve("FormatterShowcase.java"), view, true,
                     scenario -> ShowroomScenario.read(scenario.input()));
             for (String config : ShowroomScenario.CONFIGS) {
-                write(directory.resolve(config + ".java"), view, false, scenario -> ExpectedOutputs
-                        .parse(ShowroomScenario.read(scenario.expected()))
-                        .textFor(new ExpectedOutputs.Variant(level, config)));
+                write(directory.resolve(config + ".java"), view, false, scenario -> ExpectedOutputs.read(scenario.expected(level, config)));
             }
         }
     }

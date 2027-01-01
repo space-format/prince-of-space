@@ -1,184 +1,155 @@
 package io.princeofspace;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeSet;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
- * A scenario's {@code expected.txt}: one section per distinct output. A section header names every Java level and
- * configuration that produce the text below it, for example
- * {@code // === java 8 | balanced-* ; java 9+ | *-closingparen-true ===}. The text runs, byte for byte, to the next
- * header or the end of the file.
+ * A scenario's expected outputs: {@code <config>.java} for each configuration, and {@code java<M>/<config>.java} where
+ * the output changes at a later level {@code M}. A level reads the file of the highest such directory at or below it.
+ * Files with the same text are symbolic links to the first of them, in level then configuration order.
  */
-record ExpectedOutputs(List<Section> sections) {
+final class ExpectedOutputs {
 
     /** A level and configuration pair. */
     record Variant(int level, String config) {}
 
-    record Clause(List<LevelRange> levels, List<String> configs) {
-        boolean covers(Variant variant) {
-            return levels.stream().anyMatch(range -> range.covers(variant.level()))
-                    && configs.stream().anyMatch(selector -> selects(selector, variant.config()));
-        }
-    }
+    private static final Pattern LEVEL_DIRECTORY = Pattern.compile("java\\d+");
+    private static final String SUFFIX = ".java";
+    /* What Git leaves in place of a link when it cannot create one: the target's path, with no line end. */
+    private static final Pattern UNMADE_LINK = Pattern.compile("[\\w./-]+\\.java");
 
-    /** {@code to} is {@link Integer#MAX_VALUE} for an open range such as {@code 9+}. */
-    record LevelRange(int from, int to) {
-        boolean covers(int level) {
-            return level >= from && level <= to;
-        }
+    private ExpectedOutputs() {}
 
-        @Override
-        public String toString() {
-            if (to == Integer.MAX_VALUE) {
-                return from + "+";
+    /** The file that holds the output of this level and configuration, for a scenario stored at {@code lowest}. */
+    static Path file(Path scenario, int lowest, Variant variant) {
+        String name = variant.config() + SUFFIX;
+        for (int level = variant.level(); level > lowest; level--) {
+            Path override = scenario.resolve("java" + level).resolve(name);
+            if (Files.exists(override)) {
+                return override;
             }
-            return from == to ? String.valueOf(from) : from + "-" + to;
         }
+        return scenario.resolve(name);
     }
 
-    record Section(String header, List<Clause> clauses, String text) {
-        boolean covers(Variant variant) {
-            return clauses.stream().anyMatch(clause -> clause.covers(variant));
+    static String read(Path file) {
+        String content = ShowroomScenario.read(file);
+        if (UNMADE_LINK.matcher(content).matches()) {
+            throw new IllegalStateException(file + " is a symbolic link checked out as text. Turn on symbolic links "
+                    + "(git config core.symlinks true; on Windows also Developer Mode) and check the file out again.");
         }
+        return content;
     }
 
-    private static final Pattern HEADER = Pattern.compile("(?m)^// === (java .*) ===\n");
-    private static final Pattern CLAUSE = Pattern.compile("java ([0-9+, -]+) \\| ([a-z*, -]+)");
-    private static final Pattern CLAUSE_SEPARATOR = Pattern.compile(" ; ");
-    private static final Pattern LIST_SEPARATOR = Pattern.compile(", ");
-    private static final Pattern RANGE = Pattern.compile("(\\d+)(?:-(\\d+)|(\\+))?");
-
-    static ExpectedOutputs parse(String content) {
-        List<Section> sections = new ArrayList<>();
-        Matcher header = HEADER.matcher(content);
-        boolean found = header.find();
-        if (!found || header.start() != 0) {
-            throw new IllegalArgumentException("An expected file starts with a '// === java ... ===' header");
+    /**
+     * Replaces the scenario's expected files.
+     *
+     * @param scenario the scenario folder
+     * @param lowest the level the scenario is stored at
+     * @param outputs every output of the scenario, lowest level first and then in configuration order
+     */
+    static void write(Path scenario, int lowest, Map<Variant, String> outputs) throws IOException {
+        // Writing to a link would write into the file it names, so nothing old may stay.
+        for (Path old : stored(scenario)) {
+            Files.delete(old);
         }
-        while (found) {
-            String line = header.group(1);
-            int textStart = header.end();
-            found = header.find();
-            int textEnd = found ? header.start() : content.length();
-            sections.add(new Section(line, clauses(line), content.substring(textStart, textEnd)));
+        for (Path directory : levelDirectories(scenario)) {
+            Files.delete(directory);
         }
-        return new ExpectedOutputs(sections);
-    }
-
-    /** Writes outputs grouped by identical text, in the iteration order of {@code outputs}. */
-    static String render(Map<Variant, String> outputs) {
-        int highest = outputs.keySet().stream().mapToInt(Variant::level).max().orElseThrow();
-        Map<String, Map<String, TreeSet<Integer>>> byText = new LinkedHashMap<>();
-        outputs.forEach((variant, text) -> byText.computeIfAbsent(text, key -> new LinkedHashMap<>())
-                .computeIfAbsent(variant.config(), key -> new TreeSet<>())
-                .add(variant.level()));
-
-        StringBuilder content = new StringBuilder();
-        byText.forEach((text, levelsByConfig) -> {
-            if (!text.endsWith("\n") || HEADER.matcher(text).find()) {
-                throw new IllegalArgumentException("Output cannot be stored as a section: " + text);
+        Map<String, Path> written = new LinkedHashMap<>();
+        Map<String, String> current = new LinkedHashMap<>();
+        for (Map.Entry<Variant, String> output : outputs.entrySet()) {
+            Variant variant = output.getKey();
+            String text = output.getValue();
+            String before = current.put(variant.config(), text);
+            if (variant.level() != lowest && text.equals(before)) {
+                continue;
             }
-            Map<String, List<String>> configsByLevels = new LinkedHashMap<>();
-            levelsByConfig.forEach((config, levels) -> configsByLevels
-                    .computeIfAbsent(describeLevels(levels, highest), key -> new ArrayList<>())
-                    .add(config));
-            List<String> clauses = new ArrayList<>();
-            configsByLevels.forEach((levels, configs) ->
-                    clauses.add("java " + levels + " | " + describeConfigs(configs)));
-            content.append("// === ").append(String.join(" ; ", clauses)).append(" ===\n").append(text);
-        });
-        return content.toString();
+            Path directory = variant.level() == lowest ? scenario : scenario.resolve("java" + variant.level());
+            Files.createDirectories(directory);
+            Path file = directory.resolve(variant.config() + SUFFIX);
+            Path first = written.putIfAbsent(text, file);
+            if (first == null) {
+                Files.writeString(file, text, StandardCharsets.UTF_8);
+            } else {
+                Files.createSymbolicLink(file, directory.relativize(first));
+            }
+        }
     }
 
-    /** Coverage faults for the given pairs: one covered by no section or by several, and a section covering none. */
-    List<String> coverageProblems(List<Variant> variants) {
+    /**
+     * Faults in the scenario folder's files for the levels it is tested at: a configuration with no file, a later level
+     * file that no level reads or that repeats what the level reads without it, and any file that should not be there.
+     */
+    static List<String> problems(Path scenario, int lowest, List<Integer> levels) {
         List<String> problems = new ArrayList<>();
-        for (Variant variant : variants) {
-            String pair = "java " + variant.level() + " " + variant.config();
-            int covering = Math.toIntExact(sections.stream().filter(section -> section.covers(variant)).count());
-            switch (covering) {
-                case 0 -> problems.add(pair + " is covered by no section");
-                case 1 -> { }
-                default -> problems.add(pair + " is covered by " + covering + " sections");
+        List<Path> unread = new ArrayList<>(stored(scenario));
+        for (String config : ShowroomScenario.CONFIGS) {
+            String before = null;
+            for (int level : levels) {
+                Path file = file(scenario, lowest, new Variant(level, config));
+                if (!Files.exists(file)) {
+                    problems.add("missing: " + scenario.relativize(file));
+                    break;
+                }
+                String text = read(file);
+                if (unread.remove(file) && level != lowest && text.equals(before)) {
+                    problems.add("repeats the level below: " + scenario.relativize(file));
+                }
+                before = text;
             }
         }
-        for (Section section : sections) {
-            if (variants.stream().noneMatch(section::covers)) {
-                problems.add("unused section: " + section.header());
+        unread.forEach(file -> problems.add("read by no level: " + scenario.relativize(file)));
+        for (Path entry : entries(scenario)) {
+            String name = String.valueOf(entry.getFileName());
+            boolean known = name.equals("input.java")
+                    || name.equals("notes.md")
+                    || isOutput(entry)
+                    || isLevelDirectory(entry);
+            if (!known) {
+                problems.add("unexpected file: " + name);
             }
         }
         return problems;
     }
 
-    String textFor(Variant variant) {
-        return sections.stream()
-                .filter(section -> section.covers(variant))
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException("No section covers " + variant))
-                .text();
+    /** Every expected file of the scenario, links included. */
+    static List<Path> stored(Path scenario) {
+        return Stream.concat(Stream.of(scenario), levelDirectories(scenario).stream())
+                .flatMap(directory -> entries(directory).stream())
+                .filter(ExpectedOutputs::isOutput)
+                .toList();
     }
 
-    private static List<Clause> clauses(String line) {
-        List<Clause> clauses = new ArrayList<>();
-        for (String part : CLAUSE_SEPARATOR.split(line, -1)) {
-            Matcher clause = CLAUSE.matcher(part);
-            if (!clause.matches()) {
-                throw new IllegalArgumentException("Unreadable section header clause: " + part);
-            }
-            List<LevelRange> levels = new ArrayList<>();
-            for (String range : LIST_SEPARATOR.split(clause.group(1), -1)) {
-                Matcher matcher = RANGE.matcher(range);
-                if (!matcher.matches()) {
-                    throw new IllegalArgumentException("Unreadable level range: " + range);
-                }
-                int from = Integer.parseInt(matcher.group(1));
-                int to = matcher.group(3) != null
-                        ? Integer.MAX_VALUE
-                        : Integer.parseInt(matcher.group(2) != null ? matcher.group(2) : matcher.group(1));
-                levels.add(new LevelRange(from, to));
-            }
-            clauses.add(new Clause(levels, List.of(LIST_SEPARATOR.split(clause.group(2), -1))));
-        }
-        return clauses;
+    private static boolean isOutput(Path file) {
+        String name = String.valueOf(file.getFileName());
+        return name.endsWith(SUFFIX)
+                && ShowroomScenario.CONFIGS.contains(name.substring(0, name.length() - SUFFIX.length()));
     }
 
-    private static boolean selects(String selector, String config) {
-        return config.matches(selector.replace("*", ".*"));
+    private static boolean isLevelDirectory(Path path) {
+        return Files.isDirectory(path)
+                && LEVEL_DIRECTORY.matcher(String.valueOf(path.getFileName())).matches();
     }
 
-    private static String describeLevels(TreeSet<Integer> levels, int highest) {
-        List<String> ranges = new ArrayList<>();
-        Integer from = levels.first();
-        while (from != null) {
-            int to = from;
-            while (levels.contains(to + 1)) {
-                to++;
-            }
-            ranges.add(new LevelRange(from, to == highest ? Integer.MAX_VALUE : to).toString());
-            from = levels.higher(to);
-        }
-        return String.join(", ", ranges);
+    private static List<Path> levelDirectories(Path scenario) {
+        return entries(scenario).stream().filter(ExpectedOutputs::isLevelDirectory).toList();
     }
 
-    private static String describeConfigs(List<String> configs) {
-        if (configs.containsAll(ShowroomScenario.CONFIGS)) {
-            return "*";
+    private static List<Path> entries(Path directory) {
+        try (Stream<Path> entries = Files.list(directory)) {
+            return entries.filter(path -> !String.valueOf(path.getFileName()).startsWith(".")).sorted().toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
-        List<String> remaining = new ArrayList<>(configs);
-        List<String> selectors = new ArrayList<>();
-        for (String selector : List.of("*-closingparen-false", "*-closingparen-true", "balanced-*", "narrow-*", "wide-*")) {
-            List<String> matched = ShowroomScenario.CONFIGS.stream().filter(config -> selects(selector, config)).toList();
-            if (remaining.containsAll(matched)) {
-                selectors.add(selector);
-                remaining.removeAll(matched);
-            }
-        }
-        selectors.addAll(remaining);
-        return String.join(", ", selectors);
     }
 }

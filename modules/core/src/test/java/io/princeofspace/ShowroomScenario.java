@@ -90,8 +90,8 @@ record ShowroomScenario(int level, String name, Path directory) {
         return directory.resolve("input.java");
     }
 
-    Path expected() {
-        return directory.resolve("expected.txt");
+    Path expected(int atLevel, String config) {
+        return ExpectedOutputs.file(directory, level, new ExpectedOutputs.Variant(atLevel, config));
     }
 
     /** Reads with line endings normalised, so a CRLF checkout compares like an LF one. */

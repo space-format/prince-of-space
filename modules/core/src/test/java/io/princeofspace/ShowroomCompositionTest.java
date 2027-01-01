@@ -1,13 +1,18 @@
 package io.princeofspace;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The faults the scenario test must fail on, and the view the comparison page composes (issue #167: each scenario is
@@ -54,45 +59,62 @@ class ShowroomCompositionTest {
         return variants;
     }
 
-    @Test
-    void namesPairsCoveredByNoSectionOrTwo_andSectionsThatCoverNothing() {
-        ExpectedOutputs expected = ExpectedOutputs.parse("""
-                // === java 8+ | *-closingparen-true ===
-                a
-                // === java 8+ | balanced-closingparen-true ===
-                b
-                // === java 7 | * ===
-                c
-                """);
+    private static final String COMPACT = "compact\n";
 
-        assertThat(expected.coverageProblems(variants(8)))
-                .containsExactlyInAnyOrder(
-                        "java 8 balanced-closingparen-false is covered by no section",
-                        "java 8 balanced-closingparen-true is covered by 2 sections",
-                        "java 8 narrow-closingparen-false is covered by no section",
-                        "java 8 wide-closingparen-false is covered by no section",
-                        "unused section: java 7 | *");
-    }
-
-    @Test
-    void writesOneSectionPerDistinctOutput_andReadsItBack() {
+    private static Map<ExpectedOutputs.Variant, String> outputsThatExpandOnlyAtJava8() {
         Map<ExpectedOutputs.Variant, String> outputs = new LinkedHashMap<>();
         for (ExpectedOutputs.Variant variant : variants(8, 9, 10)) {
             boolean closingParen = variant.config().endsWith("true");
-            outputs.put(variant, variant.level() == 8 && closingParen ? "expanded\n" : "compact\n");
+            outputs.put(variant, variant.level() == 8 && closingParen ? "expanded\n" : COMPACT);
         }
+        return outputs;
+    }
 
-        String content = ExpectedOutputs.render(outputs);
+    @Test
+    void writesOneFilePerDistinctOutputAndLinksTheRest(@TempDir Path scenario) throws IOException {
+        Map<ExpectedOutputs.Variant, String> outputs = outputsThatExpandOnlyAtJava8();
+        ExpectedOutputs.write(scenario, 8, outputs);
+        // A second write must replace the links, not write through them.
+        ExpectedOutputs.write(scenario, 8, outputs);
 
-        assertThat(content).isEqualTo("""
-                // === java 8+ | *-closingparen-false ; java 9+ | *-closingparen-true ===
-                compact
-                // === java 8 | *-closingparen-true ===
-                expanded
-                """);
-        ExpectedOutputs read = ExpectedOutputs.parse(content);
-        assertThat(read.coverageProblems(new ArrayList<>(outputs.keySet()))).isEmpty();
-        outputs.forEach((variant, text) -> assertThat(read.textFor(variant)).as("%s", variant).isEqualTo(text));
+        assertThat(ExpectedOutputs.stored(scenario))
+                .filteredOn(file -> !Files.isSymbolicLink(file))
+                .map(file -> scenario.relativize(file).toString())
+                .containsExactly("balanced-closingparen-false.java", "balanced-closingparen-true.java");
+        assertThat(Files.readSymbolicLink(scenario.resolve("java9/wide-closingparen-true.java")))
+                .isEqualTo(Path.of("../balanced-closingparen-false.java"));
+        assertThat(ExpectedOutputs.stored(scenario)).hasSize(9);
+        assertThat(ExpectedOutputs.problems(scenario, 8, List.of(8, 9, 10))).isEmpty();
+        outputs.forEach((variant, text) -> assertThat(
+                        ExpectedOutputs.read(ExpectedOutputs.file(scenario, 8, variant)))
+                .as("%s", variant)
+                .isEqualTo(text));
+    }
+
+    @Test
+    void namesMissingRepeatedUnreadAndUnexpectedFiles(@TempDir Path scenario) throws IOException {
+        ExpectedOutputs.write(scenario, 8, outputsThatExpandOnlyAtJava8());
+        Files.delete(scenario.resolve("wide-closingparen-false.java"));
+        Files.createDirectory(scenario.resolve("java10"));
+        Files.writeString(scenario.resolve("java10/balanced-closingparen-false.java"), COMPACT);
+        Files.createDirectory(scenario.resolve("java7"));
+        Files.writeString(scenario.resolve("java7/balanced-closingparen-false.java"), COMPACT);
+        Files.writeString(scenario.resolve("expected.txt"), COMPACT);
+
+        assertThat(ExpectedOutputs.problems(scenario, 8, List.of(8, 9, 10)))
+                .containsExactlyInAnyOrder(
+                        "missing: wide-closingparen-false.java",
+                        "repeats the level below: java10/balanced-closingparen-false.java",
+                        "read by no level: java7/balanced-closingparen-false.java",
+                        "unexpected file: expected.txt");
+    }
+
+    @Test
+    void saysHowToFixALinkCheckedOutAsText(@TempDir Path scenario) throws IOException {
+        Path link = scenario.resolve("wide-closingparen-true.java");
+        Files.writeString(link, "balanced-closingparen-false.java");
+
+        assertThatThrownBy(() -> ExpectedOutputs.read(link)).hasMessageContaining("core.symlinks");
     }
 
     @Test

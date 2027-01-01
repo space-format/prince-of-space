@@ -4,15 +4,13 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
  * Run with {@code REGENERATE_SHOWROOM=true ./gradlew :core:test --tests RegenerateShowroomGoldens} (or
  * {@code -DregenerateShowroom=true} if your Gradle forwards system properties to the test JVM) to
- * rewrite every scenario's {@code expected.txt} from the current formatter.
+ * rewrite every scenario's expected {@code .java} files from the current formatter.
  */
 class RegenerateShowroomGoldens {
 
@@ -26,13 +24,13 @@ class RegenerateShowroomGoldens {
         for (ShowroomScenario scenario : ShowroomScenario.all(ShowroomScenario.root())) {
             String source = ShowroomScenario.read(scenario.input());
             Map<ExpectedOutputs.Variant, String> outputs = new LinkedHashMap<>();
-            for (String config : ShowroomScenario.CONFIGS) {
-                for (int level : scenario.levels()) {
+            for (int level : scenario.levels()) {
+                for (String config : ShowroomScenario.CONFIGS) {
                     Formatter formatter = new Formatter(ShowroomScenario.config(config, level));
                     outputs.put(new ExpectedOutputs.Variant(level, config), formatter.format(source));
                 }
             }
-            Files.writeString(scenario.expected(), ExpectedOutputs.render(outputs), StandardCharsets.UTF_8);
+            ExpectedOutputs.write(scenario.directory(), scenario.level(), outputs);
         }
     }
 }

@@ -82,7 +82,7 @@ val evalTest by tasks.registering(Test::class) {
 tasks.register<Test>("showroomGoldenTest") {
     group = "verification"
     description =
-        "Assert Formatter output matches every examples/scenarios/**/expected.txt"
+        "Assert Formatter output matches the expected files under examples/scenarios"
     testClassesDirs = sourceSets["test"].output.classesDirs
     classpath = sourceSets["test"].runtimeClasspath
     useJUnitPlatform {
