@@ -7,7 +7,7 @@ class Scenario {
             case "alpha" -> {
                 if (scenario66Ready()) {
                     scenario66Step();
-                } // After the closing line of the statement in one arrow case block.
+                } else { scenario66Step(); } // After the closing line of the statement in one arrow case block.
             }
             default -> scenario66Step();
         }

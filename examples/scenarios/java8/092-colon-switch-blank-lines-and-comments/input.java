@@ -34,7 +34,7 @@ class Scenario {
             default:
                 if (scenario92Code > 7) {
                     scenario92Log();
-                } // After the closing line of the last case.
+                } else { scenario92Log(); } // After the closing line of the last case.
 
                 // A comment that ends the last label's statements.
         }

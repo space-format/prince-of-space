@@ -54,6 +54,8 @@ class Scenario {
         scenario93Run(() -> {
             if (scenario93Task != null) {
                 scenario93Task.run();
+            } else {
+                scenario93Task.cancel();
             }
             // After the closing line in the lambda body.
 

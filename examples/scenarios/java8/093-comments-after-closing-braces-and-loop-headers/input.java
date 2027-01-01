@@ -34,7 +34,7 @@ class Scenario {
         scenario93Run(() -> {
             if (scenario93Task != null) {
                 scenario93Task.run();
-            } // After the closing line in the lambda body.
+            } else { scenario93Task.cancel(); } // After the closing line in the lambda body.
 
             // A comment that ends the lambda body, after one blank line.
         });

@@ -34,6 +34,8 @@ class Scenario {
             default:
                 if (scenario92Code > 7) {
                     scenario92Log();
+                } else {
+                    scenario92Log();
                 }
                 // After the closing line of the last case.
 
