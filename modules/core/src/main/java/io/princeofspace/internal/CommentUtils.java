@@ -438,7 +438,7 @@ final class CommentUtils {
         return Optional.empty();
     }
 
-    /** Detaches captured comments in one walk, including any mirrored owners. */
+    /** Detaches captured comments in one walk, from whichever node owns each. */
     static void removeCommentOwnersAtPositions(Node root, Set<Position> positions) {
         if (positions.isEmpty()) {
             return;
@@ -511,7 +511,7 @@ final class CommentUtils {
         return comments;
     }
 
-    /** Captures comments beside a statement semicolon before mirrored descendants can print them. */
+    /** Captures comments beside a statement semicolon before descendants can print them. */
     static void collectStatementSemicolonComments(Node root) {
         Map<Position, Comment> byPosition = new HashMap<>();
         for (Comment comment : root.getAllContainedComments()) {
@@ -684,7 +684,7 @@ final class CommentUtils {
                 || scopedGapMayContainComments(lower.orElseThrow(), argument.getBegin().orElseThrow());
     }
 
-    /** Removes initializer-prefix mirrors before a declaration type or name can print them. */
+    /** Moves initializer-prefix comments onto the declaration before its type or name can print them. */
     static void normaliseInitializerPrefixCommentOwners(Node root) {
         for (Expression expression : root.findAll(Expression.class)) {
             if (!hasInitializerPrefixComments(expression)) {
@@ -746,9 +746,8 @@ final class CommentUtils {
         if (!sourceGapMayContainComments(root, start, end)) {
             return List.of();
         }
-        var seen = Collections.newSetFromMap(new IdentityHashMap<Comment, Boolean>());
         List<Comment> comments = gapCandidates(root, start, end);
-        comments.removeIf(comment -> !seen.add(comment) || !include.test(comment)
+        comments.removeIf(comment -> !include.test(comment)
                 || comment.getBegin().isEmpty() || comment.getEnd().isEmpty()
                 || !comment.getBegin().orElseThrow().isAfter(start)
                 || !comment.getEnd().orElseThrow().isBefore(end));

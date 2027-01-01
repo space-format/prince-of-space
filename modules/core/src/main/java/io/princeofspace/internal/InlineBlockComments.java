@@ -98,7 +98,7 @@ final class InlineBlockComments {
             }
             detached.add(range.begin);
         }
-        // A parser comment can be mirrored on several nodes; remove all owners, including orphans.
+        // Each comment has one owner, which may be an orphan list; detach it wherever it sits.
         CommentUtils.removeCommentOwnersAtPositions(cu, detached);
     }
 
