@@ -46,7 +46,7 @@ start a dry run:
 2. Select `main` and enter the released version, for example `2.4.3`.
 3. Leave **Dry run** checked, then click **Run workflow** to dispatch it.
 
-The dry run confirms all four new-group POMs are available and the corresponding
+The dry run confirms all four new-group POMs and JARs are available and the corresponding
 old-group paths are absent, then stages and validates the four relocation POMs. It does
 not sign or publish them. Because the job uses the `release` environment for both run
 types, GitHub may request environment approval even for a dry run; the checked input
@@ -58,6 +58,11 @@ A real run needs separate approval to publish. After approval, repeat the dispat
 old-group POMs, submits them to Sonatype Central, and does not create a tag, GitHub
 Release, binaries, or a snapshot-version commit. `SONATYPE_CENTRAL_TOKEN` must belong
 to an account authorized for the old Maven group; keep that right until the end date.
+
+A real run logs its Central deployment ID after upload. If it then fails or times out,
+find that ID at <https://central.sonatype.com/publishing/deployments> and publish or
+drop it before dispatching again: the workflow cannot see a deployment that has not
+reached Maven Central.
 
 A local, no-signing dry run is:
 
@@ -247,6 +252,10 @@ The workflow will:
 8. Push a `vX.Y.Z` git tag, create a GitHub Release using Nyx-generated release notes, and attach those three files
 9. Commit Nyx-generated `CHANGELOG.md` updates, bump `gradle.properties` `version=` to the next patch `-SNAPSHOT`, set **`readmeMavenCoordinatesGroup=`** to the configured project group and **`readmeMavenCoordinatesVersion=`** to the version just shipped to Central, run `syncReadmeVersions`, and push (best-effort; warns on branch protection)
 
+**Then publish the old-group redirects.** Until the [redirect end date](#old-group-redirects),
+wait for the new artifacts to appear on Maven Central and run the separate
+**Relocation POM release** workflow for the version. It has its own publishing approval.
+
 Publishing the IntelliJ plugin to the **JetBrains Marketplace** and the VS Code extension to the **Visual Studio Marketplace** / Open VSX is still **manual** unless you add separate publishing steps and credentials.
 
 ---
@@ -276,8 +285,8 @@ the first new-GAV release; the release workflow then sets it from the configured
 The two built-in Spotless examples in `README.md` (`princeOfSpace("…")` and `<princeOfSpace>`)
 follow **`readmeSpotlessBuiltInVersion=`** instead. The release workflow does not change it: those
 Spotless steps resolve only the old group `io.github.agustafson.princeofspace`, so raise it by hand
-only to a version whose [old-group redirects](#old-group-redirects) are on Maven Central, or once a
-released Spotless resolves the new group.
+only to a version whose [old-group redirects](#old-group-redirects) are on Maven Central, or once
+released Spotless Gradle and Maven plugins both resolve the new group.
 
 If `git push` for that commit fails (e.g. branch protection), allow the GitHub Actions app
 to push to `main` or adjust protection rules.

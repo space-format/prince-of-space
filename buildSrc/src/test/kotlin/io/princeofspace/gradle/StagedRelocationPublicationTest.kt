@@ -2,6 +2,7 @@ package io.princeofspace.gradle
 
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -40,19 +41,54 @@ class StagedRelocationPublicationTest {
     @Test
     fun acceptsOnlyPOMsThatRedirectTheOldGroupToTheNewRelease() {
         val staging = temporaryDirectory()
-        RelocationPomStager.stage(staging.toFile(), "2.4.2")
+        RelocationPomStager.stage(staging.toFile(), "2.4.3")
 
-        val coordinates = StagedPublicationGuard.verifyRelocation(staging.toFile(), "2.4.2")
+        val coordinates = StagedPublicationGuard.verifyRelocation(staging.toFile(), "2.4.3")
 
         assertEquals(
-            artifactIds.map { "$oldGroup:$it:2.4.2 -> $newGroup:$it:2.4.2" }.sorted(),
+            artifactIds.map { "$oldGroup:$it:2.4.3 -> $newGroup:$it:2.4.3" }.sorted(),
             coordinates,
         )
-        assertTrue(
+        assertEquals(
+            artifactIds.map { "${oldGroup.replace('.', '/')}/$it/2.4.3/$it-2.4.3.pom" }.toSet(),
             Files.walk(staging).use { paths ->
-                paths.filter { Files.isRegularFile(it) }.allMatch { it.fileName.toString().endsWith(".pom") }
+                paths
+                    .filter { Files.isRegularFile(it) }
+                    .map { staging.relativize(it).joinToString("/") }
+                    .toList()
+                    .toSet()
             },
         )
+    }
+
+    @Test
+    fun stagingRemovesALinkWithoutDeletingWhatItPointsTo() {
+        val staging = temporaryDirectory()
+        val outside = temporaryDirectory()
+        val keep = Files.writeString(outside.resolve("keep.txt"), "keep")
+        val link = Files.createSymbolicLink(staging.resolve("link"), outside.toAbsolutePath())
+
+        RelocationPomStager.stage(staging.toFile(), "2.4.3")
+
+        assertTrue(Files.exists(keep))
+        assertTrue(Files.notExists(link, LinkOption.NOFOLLOW_LINKS))
+    }
+
+    @Test
+    fun normalReleaseValidationRejectsRelocationMetadata() {
+        val staging = temporaryDirectory()
+        writePoms(
+            staging,
+            newGroup,
+            "2.4.2",
+            extraManagement = "<distributionManagement><relocation><groupId>x</groupId><artifactId>y</artifactId><version>2.4.2</version></relocation></distributionManagement>",
+        )
+
+        val failure =
+            assertFailsWith<IllegalStateException> {
+                StagedPublicationGuard.verifyNormal(staging.toFile(), "2.4.2")
+            }
+        assertTrue(failure.message.orEmpty().contains("must not contain relocation metadata"))
     }
 
     @Test

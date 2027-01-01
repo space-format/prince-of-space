@@ -63,6 +63,12 @@ jobs:
               echo "::error::New-group POM for $artifact:$RELOCATION_VERSION returned HTTP $new_status."
               exit 1
             fi
+            new_jar="${new_pom%.pom}.jar"
+            jar_status="$(curl --silent --show-error --head --output /dev/null --write-out '%{http_code}' "$new_jar")"
+            if [[ "$jar_status" != "200" ]]; then
+              echo "::error::New-group JAR for $artifact:$RELOCATION_VERSION returned HTTP $jar_status."
+              exit 1
+            fi
             if [[ "$old_status" != "404" ]]; then
               echo "::error::Old-group POM for $artifact:$RELOCATION_VERSION returned HTTP $old_status; refusing a duplicate relocation release."
               exit 1
@@ -153,16 +159,12 @@ jobs:
           url = "https://central.sonatype.com/api/v1/publisher/upload"
           EOF
           )"
-          RESPONSE_TRIMMED="$(echo "$RESPONSE" | tr -d '\r\n' | xargs)"
-          if [[ "${RESPONSE_TRIMMED:0:1}" == "{" ]]; then
-            DEPLOYMENT_ID="$(echo "$RESPONSE_TRIMMED" | jq -r '.deploymentId // empty')"
-          else
-            DEPLOYMENT_ID="$RESPONSE_TRIMMED"
-          fi
-          if [[ -z "$DEPLOYMENT_ID" ]]; then
-            echo "::error::Upload returned no deployment ID."
+          DEPLOYMENT_ID="$(printf '%s' "$RESPONSE" | tr -d '\r\n')"
+          if [[ ! "$DEPLOYMENT_ID" =~ ^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$ ]]; then
+            echo "::error::Upload returned no deployment ID: $DEPLOYMENT_ID"
             exit 1
           fi
+          echo "Central deployment ID: $DEPLOYMENT_ID"
           echo "deployment_id=$DEPLOYMENT_ID" >> "$GITHUB_OUTPUT"
 
       - name: Wait for Central Portal validation

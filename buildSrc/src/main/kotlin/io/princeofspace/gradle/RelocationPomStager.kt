@@ -2,6 +2,7 @@ package io.princeofspace.gradle
 
 import java.io.File
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
 
 object RelocationPomStager {
     private val releaseVersionPattern = Regex("[0-9]+\\.[0-9]+\\.[0-9]+")
@@ -9,8 +10,9 @@ object RelocationPomStager {
     fun stage(stagingDir: File, version: String): List<File> {
         require(releaseVersionPattern.matches(version)) { "Relocation version must be a stable numeric release: $version" }
         // Remove an earlier local run so a stale version cannot join the four-POM release set.
-        if (stagingDir.exists() && !stagingDir.deleteRecursively()) {
-            error("Could not clear relocation staging directory: ${stagingDir.path}")
+        // Files.walk does not follow links, unlike File.deleteRecursively, so nothing outside is deleted.
+        if (stagingDir.exists()) {
+            Files.walk(stagingDir.toPath()).use { paths -> paths.sorted(Comparator.reverseOrder()).forEach(Files::delete) }
         }
 
         val stagedPoms =
