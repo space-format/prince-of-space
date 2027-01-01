@@ -114,7 +114,9 @@ As of [Spotless Maven plugin 3.9.0](https://github.com/diffplug/spotless/release
 
 See the [Spotless Maven plugin README](https://github.com/diffplug/spotless/tree/main/plugin-maven#prince-of-space) for the full option list.
 
-The built-in Gradle and Maven steps still resolve Prince of Space from `io.github.agustafson.princeofspace`. That group has a relocation only for version 2.4.2, so later releases need Spotless to update its coordinate. See [Maven coordinates before 2.4.2](docs/older-releases.md#maven-coordinates-before-242).
+The built-in Gradle and Maven steps of Spotless releases without [the fix](https://github.com/diffplug/spotless/pull/3253) resolve Prince of Space from `io.github.agustafson.princeofspace`. So that you can use new releases without upgrading Spotless, Prince of Space releases from 2.4.2 on also publish a Maven relocation (redirect) under that group until the redirects end. A redirect is published separately after each release, so it can arrive later than the release itself.
+
+**Redirects end three months after Spotless releases the fix** in both its Gradle and Maven plugins. Prince of Space versions released after that get no redirect, so upgrade Spotless before then. Redirects already published keep working. Gradle follows a redirect without any warning, so your build will not tell you that it relies on one. See [Maven coordinates before 2.4.2](docs/older-releases.md#maven-coordinates-before-242).
 
 > On an older Spotless plugin (Gradle before 8.9.0, Maven before 3.9.0) or the old VS Code extension ID? See [docs/older-releases.md](docs/older-releases.md).
 

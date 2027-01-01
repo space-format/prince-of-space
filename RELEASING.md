@@ -10,7 +10,8 @@ a human or agent can understand, verify, and if necessary recover from any step.
 ## Maven coordinate migration
 
 The move to the organization-owned Maven namespace changes the Maven `groupId`
-once. Releases never publish both groups.
+once. Artifacts are never published to both groups; the old group only receives
+POM-only [relocations](#old-group-redirects).
 
 1. Before transferring the repository, publish the final patch under
    `io.github.agustafson.princeofspace`.
@@ -21,12 +22,61 @@ once. Releases never publish both groups.
 3. Verify the new namespace in Sonatype Central, then publish the first release
    under the new group only. Do not publish until the migration change is merged
    and the namespace is verified.
-4. After the new artifacts were available on Maven Central, one POM-only
-   `2.4.2` release was published under the old group with relocation entries
-   pointing to the new group. Existing published versions were not rewritten. Do
-   not schedule further old-group releases or a six-month tombstone.
+4. After the new artifacts are available on Maven Central, publish one POM-only
+   release under the old group with relocation entries pointing to the new group,
+   as described under [Old-group redirects](#old-group-redirects). Existing
+   published versions are not rewritten.
 
 Obtain the required maintainer approval separately for each transfer and release.
+
+## Old-group redirects
+
+Released Spotless versions resolve the built-in Prince of Space step only from
+`io.github.agustafson.princeofspace`. A relocation covers one exact version, so
+each new release needs its own, until three months after Spotless has released
+[the coordinate fix](https://github.com/diffplug/spotless/pull/3253) in both its
+Gradle and Maven plugins. The `2.4.2` relocations are already published. After the
+end date, publish no more and remove the relocation workflow and its build code;
+relocations already on Maven Central stay.
+
+After a release, wait until its new-group artifacts are on Maven Central, then
+start a dry run:
+
+1. Open **Actions → Relocation POM release** and click **Run workflow**.
+2. Select `main` and enter the released version, for example `2.4.3`.
+3. Leave **Dry run** checked, then click **Run workflow** to dispatch it.
+
+The dry run confirms all four new-group POMs and JARs are available and the corresponding
+old-group paths are absent, then stages and validates the four relocation POMs. It does
+not sign or publish them. Because the job uses the `release` environment for both run
+types, GitHub may request environment approval even for a dry run; the checked input
+still keeps signing and publication steps disabled.
+
+A real run needs separate approval to publish. After approval, repeat the dispatch on
+`main` with the same version, clear **Dry run**, click **Run workflow**, and approve the
+`release` environment if GitHub requests it. The workflow signs and bundles only the
+old-group POMs, submits them to Sonatype Central, and does not create a tag, GitHub
+Release, binaries, or a snapshot-version commit. `SONATYPE_CENTRAL_TOKEN` must belong
+to an account authorized for the old Maven group; keep that right until the end date.
+
+A real run logs its Central deployment ID after upload. If it then fails or times out,
+check that deployment's state at <https://central.sonatype.com/publishing/deployments>
+before dispatching again, because the workflow cannot see a deployment that has not
+reached Maven Central:
+
+- `PENDING`, `VALIDATING` or `PUBLISHING`: wait and check again.
+- `VALIDATED`: publish it, if the approval to publish still covers it, or drop it.
+- `FAILED`: drop it, fix the cause, then dispatch again.
+- `PUBLISHED`: do not dispatch again.
+
+A local, no-signing dry run is:
+
+```bash
+./gradlew stageRelocationPoms verifyRelocationPoms -PrelocationVersion=2.4.3
+```
+
+After a real relocation release, verify that old-coordinate consumers resolve the
+matching new-group artifacts. Maven prints a relocation warning; Gradle does not.
 
 ## Prerequisites (one-time setup)
 
@@ -207,6 +257,10 @@ The workflow will:
 8. Push a `vX.Y.Z` git tag, create a GitHub Release using Nyx-generated release notes, and attach those three files
 9. Commit Nyx-generated `CHANGELOG.md` updates, bump `gradle.properties` `version=` to the next patch `-SNAPSHOT`, set **`readmeMavenCoordinatesGroup=`** to the configured project group and **`readmeMavenCoordinatesVersion=`** to the version just shipped to Central, run `syncReadmeVersions`, and push (best-effort; warns on branch protection)
 
+**Then publish the old-group redirects.** Until the [redirect end date](#old-group-redirects),
+wait for the new artifacts to appear on Maven Central and run the separate
+**Relocation POM release** workflow for the version. It has its own publishing approval.
+
 Publishing the IntelliJ plugin to the **JetBrains Marketplace** and the VS Code extension to the **Visual Studio Marketplace** / Open VSX is still **manual** unless you add separate publishing steps and credentials.
 
 ---
@@ -235,8 +289,9 @@ the first new-GAV release; the release workflow then sets it from the configured
 
 The two built-in Spotless examples in `README.md` (`princeOfSpace("…")` and `<princeOfSpace>`)
 follow **`readmeSpotlessBuiltInVersion=`** instead. The release workflow does not change it: those
-Spotless steps resolve only the old group `io.github.agustafson.princeofspace`, which ends at the
-2.4.2 relocation POMs, so raise it by hand only once a released Spotless resolves the new group.
+Spotless steps resolve only the old group `io.github.agustafson.princeofspace`, so raise it by hand
+only to a version whose [old-group redirects](#old-group-redirects) are on Maven Central, or once
+released Spotless Gradle and Maven plugins both resolve the new group.
 
 If `git push` for that commit fails (e.g. branch protection), allow the GitHub Actions app
 to push to `main` or adjust protection rules.
