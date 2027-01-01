@@ -54,7 +54,7 @@ final class DeclarationFormatter {
     /**
      * Orphan comments that appear before the first member (or enum constant) belong inside the type
      * body. Leaving them for {@link LayoutContext#printOrphanCommentsEnding} places them before the
-     * closing brace, which re-parses differently when the source had {@code { // comment} on the
+     * closing brace, which re-parses differently when the source had a {@code // comment} after the brace on the
      * opening line.
      */
     void drainOrphanCommentsBeforeFirstBodyElement(

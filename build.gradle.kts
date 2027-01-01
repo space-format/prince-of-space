@@ -10,6 +10,16 @@ import net.ltgt.gradle.errorprone.CheckSeverity
 import org.gradle.api.tasks.testing.Test
 import net.ltgt.gradle.errorprone.errorprone
 
+buildscript {
+    dependencies {
+        constraints {
+            // Raises the version the MkDocs plugin brings in through Testcontainers.
+            // Remove once the MkDocs plugin resolves commons-compress 1.28.0 or newer by itself.
+            classpath(libs.commons.compress)
+        }
+    }
+}
+
 plugins {
     alias(libs.plugins.errorprone) apply false
     alias(libs.plugins.mkdocs.build)
@@ -57,6 +67,9 @@ subprojects {
         }
 
         configure<CheckstyleExtension> {
+            // Newer than Gradle's default, for newer versions of Checkstyle's own libraries.
+            // Remove once Gradle's default Checkstyle is 14.6.0 or newer.
+            toolVersion = libs.versions.checkstyle.get()
             configFile = rootProject.file("config/checkstyle/checkstyle.xml")
         }
 
