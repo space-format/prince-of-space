@@ -104,7 +104,7 @@ interface PrinceOfSpaceState {
 
         /**
          * When {@code true}, JavaParser's language level follows the IDE language level for the file. When
-         * {@code false}, {@link #commonState#javaRelease} is used.
+         * {@code false}, {@code commonState.javaRelease} is used.
          */
         public boolean useProjectLanguageLevel = true;
 

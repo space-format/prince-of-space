@@ -1,3 +1,15 @@
+buildscript {
+    dependencies {
+        constraints {
+            // Raise the versions the IntelliJ Platform Gradle Plugin brings in.
+            // Remove each once that plugin resolves the same version or newer by itself.
+            classpath(libs.jackson.core)
+            classpath(libs.jackson.databind)
+            classpath(libs.jsoup)
+        }
+    }
+}
+
 plugins {
     java
     alias(libs.plugins.intellij.platform)

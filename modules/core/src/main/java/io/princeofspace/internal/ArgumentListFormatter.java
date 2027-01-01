@@ -57,7 +57,7 @@ final class ArgumentListFormatter {
 
     /**
      * R5 / R8 / TDR-021: when a wrapped call's last argument is a lambda — block- or expression-bodied —
-     * palantir-java-format / Prettier / ktlint keep the lambda header (e.g. {@code () -> '{'} or
+     * palantir-java-format / Prettier / ktlint keep the lambda header (e.g. {@code () ->} or
      * {@code s ->}) on the call line and let the lambda body wrap (block body via its own block indent;
      * expression body via the receiver chain or other inner wrap mechanic). The closing {@code )}
      * follows the lambda body inline, never on its own line, regardless of {@code closingParenOnNewLine}.
