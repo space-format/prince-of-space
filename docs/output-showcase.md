@@ -174,7 +174,7 @@ Open the **[published comparator](https://space-format.github.io/prince-of-space
 
 ## Viewing every output
 
-Each scenario folder under `examples/scenarios/java<level>/` holds `input.java` and an `output/` folder with one `<config>.java` file for each combination of `wrapStyle` and `closingParenOnNewLine`. Identical outputs are symbolic links to the first of them, and `output/java<M>/` holds the files that differ at a later Java level, where there are any. `indentStyle`, `indentSize`, `lineLength`, and `trailingCommas` are held at their defaults. To read every scenario in one configuration together, use the comparator above. [Showroom scenarios](showroom-scenarios.md) describes the folder.
+Each scenario folder under `examples/scenarios/java<level>/` holds `input.java` and an `output/` folder with one `<config>.java` file for each combination of `wrapStyle` and `closingParenOnNewLine`. Identical outputs are symbolic links to the first of them, and `output/java<M>/` holds the files that differ at a later Java level, where there are any. On GitHub's website a linked output shows only the name of the file it links to: open that file, or the comparator above, for the text. `indentStyle`, `indentSize`, `lineLength`, and `trailingCommas` are held at their defaults. To read every scenario in one configuration together, use the comparator above. [Showroom scenarios](showroom-scenarios.md) describes the folder.
 
 To regenerate after changing formatting behaviour:
 

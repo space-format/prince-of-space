@@ -47,8 +47,8 @@ are joined into, so no second input may declare a type outside `class Scenario` 
 
 ## Adding or changing a scenario
 
-1. Create the folder under the lowest of the page's Java versions that it compiles at and write `input.java`, or edit
-   an existing one.
+1. Create the folder under the lowest of the page's Java versions that it parses at and write `input.java`, or edit an
+   existing one.
 2. Run `REGENERATE_SHOWROOM=true ./gradlew :core:test --tests RegenerateShowroomGoldens` to write its `output/` folder.
 3. Read the diff and commit the whole folder, links included.
 
