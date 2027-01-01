@@ -2,6 +2,7 @@ package io.princeofspace.internal;
 
 import com.github.javaparser.ast.Node;
 import com.github.javaparser.ast.NodeList;
+import com.github.javaparser.ast.body.AnnotationDeclaration;
 import com.github.javaparser.ast.body.BodyDeclaration;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 import com.github.javaparser.ast.body.ConstructorDeclaration;
@@ -27,8 +28,8 @@ import java.util.Optional;
 import static com.github.javaparser.utils.Utils.isNullOrEmpty;
 
 /**
- * Formats type and member declarations (constructors, methods, records, classes/interfaces, enums)
- * with the same layout rules as {@link PrincePrettyPrinterVisitor}, using shared context and
+ * Formats type and member declarations (constructors, methods, records, classes/interfaces, enums,
+ * annotation types) with the same layout rules as {@link PrincePrettyPrinterVisitor}, using shared context and
  * clause/argument helpers.
  */
 @SuppressWarnings({"UnrecognisedJavadocTag", "VoidUsed"})
@@ -360,6 +361,26 @@ final class DeclarationFormatter {
         } else if (hasEntries) {
             ctx.println();
         }
+        ctx.printOrphanCommentsEnding(n);
+        ctx.unindent();
+        ctx.print("}");
+    }
+
+    /** Prints an {@code @interface} declaration. JavaParser's stock visitor drops the comments that end its body. */
+    void formatAnnotationDeclaration(AnnotationDeclaration n, Void arg) {
+        ctx.printOrphanCommentsBeforeThisChildNode(n);
+        ctx.printComment(n.getComment(), arg);
+        ctx.printMemberAnnotations(n.getAnnotations(), arg);
+        ctx.printModifiers(n.getModifiers());
+        ctx.print("@interface ");
+        ctx.accept(n.getName(), arg);
+        ctx.print(" {");
+        ctx.println();
+        ctx.indent();
+        if (!isNullOrEmpty(n.getMembers())) {
+            ctx.printMembers(n.getMembers(), arg);
+        }
+        ctx.printOrphanCommentsEnding(n);
         ctx.unindent();
         ctx.print("}");
     }
