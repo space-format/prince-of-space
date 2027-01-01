@@ -86,14 +86,17 @@ public final class ComposeShowroomViews {
 
     /**
      * Joins scenario files, raw or formatted. Each is either a wrapped scenario, whose wrapper lines are dropped and whose
-     * preceding imports and comments head the file, or the one type declaration every wrapped member goes into.
-     * Unformatted input gets a blank line below that declaration's opening brace; formatted output must not, because the
-     * formatter removes one there (Rule 9).
+     * preceding imports and comments head the file, or the one type declaration every wrapped member goes into. Lines
+     * below a wrapper end the file, in scenario order.
+     *
+     * <p>Unformatted input gets a blank line below that declaration's opening brace; formatted output must not, because
+     * the formatter removes one there (Rule 9).
      */
     static String join(List<String> outputs, boolean unformatted) {
         List<String> comments = new ArrayList<>();
         List<String> imports = new ArrayList<>();
         List<String> members = new ArrayList<>();
+        List<String> ending = new ArrayList<>();
         List<String> declaration = null;
         for (String output : outputs) {
             List<String> lines = Arrays.asList(output.split("\n"));
@@ -116,10 +119,12 @@ public final class ComposeShowroomViews {
             // Comments go above every import: google-java-format and palantir refuse a comment between two imports.
             // No blank line between two scenarios' imports either, because the formatter keeps none there.
             splitHeading(unit, lines.subList(0, outer), comments, imports);
+            int end = unit.getType(0).getEnd().orElseThrow().line;
             if (!opening.equals(EMPTY_WRAPPER)) {
-                List<String> body = withoutClosingBrace(trim(lines.subList(outer, lines.size())));
+                List<String> body = withoutClosingBrace(lines.subList(outer, end));
                 addBlock(members, body.subList(1, body.size()));
             }
+            ending.addAll(lines.subList(end, lines.size()));
         }
         if (declaration == null) {
             throw new IllegalStateException("No scenario declares the class that holds the others");
@@ -135,6 +140,7 @@ public final class ComposeShowroomViews {
             file.addAll(members);
         }
         file.add("}");
+        file.addAll(ending);
         return String.join("\n", file) + "\n";
     }
 

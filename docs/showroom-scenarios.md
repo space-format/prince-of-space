@@ -42,7 +42,8 @@ class Scenario {
 
 `class Scenario` only makes the file complete: the comparison page drops it and joins the members of every scenario
 into one class. Imports and comments above it are moved to the head of that class's file, all the comments first and
-then all the imports. Keep the `// Scenario` comment, which labels the block on the page.
+then all the imports. Comments below it are moved to the end of that file. Keep the `// Scenario` comment, which labels
+the block on the page.
 
 A scenario that shows a constructor wraps it in `class FormatterShowcase {` instead, so that the constructor is valid
 Java.
