@@ -1,6 +1,7 @@
 package io.princeofspace.gradle
 
 import java.io.File
+import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
@@ -8,6 +9,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import org.junit.Assume.assumeNoException
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 
@@ -66,7 +68,13 @@ class StagedRelocationPublicationTest {
         val staging = temporaryDirectory()
         val outside = temporaryDirectory()
         val keep = Files.writeString(outside.resolve("keep.txt"), "keep")
-        val link = Files.createSymbolicLink(staging.resolve("link"), outside.toAbsolutePath())
+        val link = staging.resolve("link")
+        try {
+            Files.createSymbolicLink(link, outside.toAbsolutePath())
+        } catch (failure: FileSystemException) {
+            // Windows needs elevation or Developer Mode to create one.
+            assumeNoException(failure)
+        }
 
         RelocationPomStager.stage(staging.toFile(), "2.4.3")
 
