@@ -2,7 +2,7 @@
 
 > **Project move:** Prince of Space has moved to [space-format/prince-of-space](https://github.com/space-format/prince-of-space). The [documentation](https://space-format.github.io/prince-of-space/) has moved too. Maven coordinates changed to the `io.github.space-format.prince-of-space` group in 2.4.2; versions 2.0.0 through 2.4.1 remain available under `io.github.agustafson.princeofspace`, and 1.5.0 and earlier under `io.github.agustafson` (see [docs/older-releases.md](docs/older-releases.md)).
 
-<img src="docs/images/readme-rocket.svg" alt="Rocket flying past a ringed planet" align="right" width="140">
+<img src="docs/images/readme-card.png" alt="The Prince of Space, a masked hero in a white helmet with a star, a scarf and a cape, above the words PRINCE of SPACE" align="right" width="140">
 
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.space-format.prince-of-space/prince-of-space-core.svg?label=Maven%20Central)](https://central.sonatype.com/artifact/io.github.space-format.prince-of-space/prince-of-space-core)
 [![CI](https://github.com/space-format/prince-of-space/actions/workflows/ci.yml/badge.svg)](https://github.com/space-format/prince-of-space/actions/workflows/ci.yml)
