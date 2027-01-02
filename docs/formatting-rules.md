@@ -1,3 +1,7 @@
+---
+description: The seven Prince of Space settings and how each one changes the layout of your Java code, with examples.
+---
+
 # Formatting Decisions & Configuration Options
 
 > This document is a user-facing explainer with examples.

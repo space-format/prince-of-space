@@ -1,3 +1,7 @@
+---
+description: The exact rules Prince of Space follows when it lays out Java code, for bug reports and formatter changes.
+---
+
 # Canonical Formatting Rules (Normative)
 
 This document is the canonical, normative rule set for Prince of Space formatter behavior.

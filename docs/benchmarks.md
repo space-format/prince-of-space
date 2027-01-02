@@ -1,3 +1,7 @@
+---
+description: How fast Prince of Space formats code, and how to run the speed measurements.
+---
+
 # Performance notes
 
 ## Smoke tests

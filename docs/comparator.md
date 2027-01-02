@@ -1,3 +1,7 @@
+---
+description: Compare two formattings of the same Java code side by side, including other Java formatters.
+---
+
 # Interactive Comparator
 
 The interactive comparator lets you pick any two outputs and see a side-by-side diff of the same source formatted both ways. An output is one of six Prince of Space configurations or another Java formatter. The source is every [showroom scenario](showroom-scenarios.md) for the chosen Java version, each shown under its own heading.

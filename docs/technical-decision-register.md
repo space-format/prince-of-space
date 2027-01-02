@@ -1,3 +1,7 @@
+---
+description: The record of Prince of Space design decisions and the reasons behind them.
+---
+
 # Technical Decision Register (TDR)
 
 This register records important architectural and product decisions for Prince of Space.

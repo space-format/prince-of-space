@@ -1,3 +1,7 @@
+---
+description: How to fork, build, commit and open a pull request for Prince of Space.
+---
+
 # Contributing
 
 ## Fork and pull request workflow
