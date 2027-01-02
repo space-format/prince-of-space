@@ -9,8 +9,7 @@ class Scenario {
                     scenario66Step();
                 } else {
                     scenario66Step();
-                }
-                // After the closing line of the statement in one arrow case block.
+                } // After the closing line of the statement in one arrow case block.
             }
             default -> scenario66Step();
         }

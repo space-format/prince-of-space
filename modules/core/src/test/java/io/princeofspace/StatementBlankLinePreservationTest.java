@@ -357,10 +357,10 @@ class StatementBlankLinePreservationTest {
                     void m(int x) {
                         switch (x) {
                             default -> a();
+                                /**
+                                 * ends the rules
+                                 */
                         }
-                        /**
-                         * ends the rules
-                         */
                         b();
                     }
                 }

@@ -37,11 +37,13 @@ import com.github.javaparser.ast.expr.StringLiteralExpr;
 import com.github.javaparser.ast.expr.SwitchExpr;
 import com.github.javaparser.ast.expr.TextBlockLiteralExpr;
 import com.github.javaparser.ast.expr.TypePatternExpr;
+import com.github.javaparser.ast.modules.ModuleDeclaration;
 import com.github.javaparser.ast.nodeTypes.NodeWithArguments;
 import com.github.javaparser.ast.nodeTypes.NodeWithVariables;
 import com.github.javaparser.ast.stmt.AssertStmt;
 import com.github.javaparser.ast.stmt.BlockStmt;
 import com.github.javaparser.ast.stmt.CatchClause;
+import com.github.javaparser.ast.stmt.DoStmt;
 import com.github.javaparser.ast.stmt.ExplicitConstructorInvocationStmt;
 import com.github.javaparser.ast.stmt.ExpressionStmt;
 import com.github.javaparser.ast.stmt.ForEachStmt;
@@ -176,6 +178,10 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         CommentUtils.beginSourceUnitScope(n);
         try {
             CommentUtils.collectStatementSemicolonComments(n);
+            // Before the steps below can give these comments to another place. Braces claim first, so the
+            // keyword after an unbraced body cannot take the comment of a brace inside it.
+            CommentUtils.collectClosingBraceComments(n);
+            CommentUtils.collectBeforeKeywordComments(n);
             CommentUtils.normaliseStatementSuffixCommentOwners(n);
             CommentUtils.normaliseInitializerPrefixCommentOwners(n);
             CommentUtils.normaliseAnonymousBodyCommentOwners(n);
@@ -816,6 +822,79 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         printOrphanCommentsEnding(n);
         printer.unindent();
         printer.print("}");
+        printClosingBraceComments(n);
+    }
+
+    void printClosingBraceComments(Node node) {
+        printTrailingComments(CommentUtils.takeClosingBraceComments(node));
+    }
+
+    /** Prints what separates a closing brace from the keyword that continues its statement. */
+    private void printBeforeKeyword(Node previous, Optional<CommentUtils.KeywordGap> gap, Void arg) {
+        if (gap.isEmpty() || !printKeywordGap(previous.getEnd().orElseThrow(), gap.orElseThrow().comments,
+                gap.orElseThrow().keyword, arg)) {
+            printer.print(" ");
+        }
+    }
+
+    /**
+     * Prints the comments between a closing brace and its keyword, keeping each on the brace's line or on its
+     * own line as in the source. Returns true when the keyword starts a new line.
+     */
+    private boolean printKeywordGap(Position braceEnd, List<Comment> comments, Position keyword, Void arg) {
+        int beside = 0;
+        while (beside < comments.size() && comments.get(beside).getBegin().orElseThrow().line == braceEnd.line) {
+            beside++;
+        }
+        boolean endedLine = printOperatorComments(comments.subList(0, beside), braceEnd, false, " ");
+        if (beside < comments.size()) {
+            if (!endedLine) {
+                printer.println();
+            }
+            comments.subList(beside, comments.size()).forEach(comment -> printComment(Optional.of(comment), arg));
+            endedLine = true;
+        }
+        if (!endedLine && !comments.isEmpty()
+                && comments.get(comments.size() - 1).getEnd().orElseThrow().line < keyword.line) {
+            printer.println();
+            endedLine = true;
+        }
+        return endedLine;
+    }
+
+    @Override
+    public void visit(DoStmt n, Void arg) {
+        printOrphanCommentsBeforeThisChildNode(n);
+        printComment(n.getComment(), arg);
+        printer.print("do ");
+        n.getBody().accept(this, arg);
+        printBeforeKeyword(n.getBody(), CommentUtils.takeBeforeKeywordComments(n), arg);
+        printer.print("while (");
+        n.getCondition().accept(this, arg);
+        printer.print(");");
+        printClosingBraceComments(n);
+    }
+
+    @Override
+    public void visit(ObjectCreationExpr n, Void arg) {
+        super.visit(n, arg);
+        printClosingBraceComments(n);
+    }
+
+    @Override
+    public void visit(ModuleDeclaration n, Void arg) {
+        // The stock visitor ends the line after '}', before a comment could follow it.
+        printMemberAnnotations(n.getAnnotations(), arg);
+        if (n.isOpen()) {
+            printer.print("open ");
+        }
+        printer.print("module ");
+        n.getName().accept(this, arg);
+        printer.println(" {").indent();
+        n.getDirectives().accept(this, arg);
+        printer.unindent().print("}");
+        printClosingBraceComments(n);
+        printer.println();
     }
 
     /** Prints a statement list one per line, keeping one source blank line between neighbours (R9). */
@@ -826,7 +905,6 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                 printer.println();
             }
             s.accept(this, arg);
-            printTrailingComments(CommentUtils.takeCaseEndingSuffix(s));
             // A comment printed after the statement has ended the line; another break would add a blank line.
             if (printer.getCursor().column > 0) {
                 printer.println();
@@ -866,28 +944,14 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
     }
 
     private void printElseHeader(Position thenEnd, CommentUtils.ElseBranchComments comments, Void arg) {
-        List<Comment> before = comments.before;
-        int trailing = 0;
-        while (trailing < before.size() && before.get(trailing).getBegin().orElseThrow().line == thenEnd.line) {
-            trailing++;
-        }
-        boolean endedLine = printOperatorComments(before.subList(0, trailing), thenEnd, false, " ");
-        if (trailing < before.size()) {
-            if (!endedLine) {
-                printer.println();
-            }
-            before.subList(trailing, before.size()).forEach(comment -> printComment(Optional.of(comment), arg));
-            endedLine = true;
-        }
+        boolean endedLine = printKeywordGap(thenEnd, comments.before, comments.keyword, arg);
 
         Position keyword = comments.keyword;
         List<Comment> after = comments.after;
         // Move line-breaking labels before the keyword so the branch starts with "else if" or "else {".
         boolean moveAfter = after.stream().anyMatch(comment -> comment instanceof LineComment
                 || comment instanceof MarkdownComment || comment.getEnd().orElseThrow().line != keyword.line);
-        boolean keywordStartsNewLine = !before.isEmpty()
-                && before.get(before.size() - 1).getEnd().orElseThrow().line < keyword.line;
-        if (!endedLine && (moveAfter || keywordStartsNewLine)) {
+        if (!endedLine && moveAfter) {
             printer.println();
             endedLine = true;
         }
@@ -986,12 +1050,28 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
             printer.print(") ");
         }
         n.getTryBlock().accept(this, arg);
+        Statement previous = n.getTryBlock();
         for (CatchClause c : n.getCatchClauses()) {
-            c.accept(this, arg);
+            var before = CommentUtils.takeBeforeKeywordComments(c);
+            if (before.isEmpty()) {
+                c.accept(this, arg);
+            } else {
+                printBeforeKeyword(previous, before, arg);
+                // A comment left out of the gap still prints where it does without one.
+                printOrphanCommentsBeforeThisChildNode(c);
+                printComment(c.getComment(), arg);
+                printer.print("catch (");
+                c.getParameter().accept(this, arg);
+                printer.print(") ");
+                c.getBody().accept(this, arg);
+            }
+            previous = c.getBody();
         }
         if (n.getFinallyBlock().isPresent()) {
-            printer.print(" finally ");
-            n.getFinallyBlock().get().accept(this, arg);
+            BlockStmt block = n.getFinallyBlock().get();
+            printBeforeKeyword(previous, CommentUtils.takeBeforeKeywordComments(block), arg);
+            printer.print("finally ");
+            block.accept(this, arg);
         }
     }
 
@@ -1428,11 +1508,14 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                 }
                 List<Comment> ending = argumentOwner == null ? List.of() : CommentUtils.takeEndingArgumentComments(argumentOwner);
                 if (!ending.isEmpty()) {
+                    // A comment that followed a closing brace stays on that brace's line.
+                    int beside = CommentUtils.countBesideClosingBrace(ending);
+                    int lineBeforeComments = printer.getCursor().line;
+                    printTrailingComments(ending.subList(0, beside));
                     if (printer.getCursor().column > 0) {
                         printer.println();
                     }
-                    int lineBeforeComments = printer.getCursor().line;
-                    for (Comment comment : ending) {
+                    for (Comment comment : ending.subList(beside, ending.size())) {
                         printComment(Optional.of(comment), arg);
                     }
                     endingCommentEndedLine = printer.getCursor().line > lineBeforeComments;
@@ -1474,11 +1557,13 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
     @Override
     public void visit(com.github.javaparser.ast.body.RecordDeclaration n, Void arg) {
         declarationFormatter.formatRecord(n, arg);
+        printClosingBraceComments(n);
     }
 
     @Override
     public void visit(ClassOrInterfaceDeclaration n, Void arg) {
         declarationFormatter.formatClassOrInterface(n, arg);
+        printClosingBraceComments(n);
     }
 
     // Multi-catch: UnionType; R4/R5 list layout delegated to TypeClauseFormatter.
@@ -1520,11 +1605,13 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
     @Override
     public void visit(EnumDeclaration n, Void arg) {
         declarationFormatter.formatEnum(n, arg);
+        printClosingBraceComments(n);
     }
 
     @Override
     public void visit(AnnotationDeclaration n, Void arg) {
         declarationFormatter.formatAnnotationDeclaration(n, arg);
+        printClosingBraceComments(n);
     }
 
     @Override
@@ -1625,6 +1712,8 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                     printer.print("{}");
                     printOrphanCommentsEnding(block);
                 }
+                // A lambda's block is printed here, not by visit(BlockStmt).
+                printClosingBraceComments(block);
                 printOrphanCommentsEnding(n);
                 return;
             }
@@ -1635,6 +1724,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
             printOrphanCommentsEnding(block);
             printer.unindent();
             printer.print("}");
+            printClosingBraceComments(block);
         } else if (n.getBody() instanceof ExpressionStmt es) {
             // Expression lambdas are stored as ExpressionStmt; must not print a statement terminator.
             es.getExpression().accept(this, arg);
@@ -1708,9 +1798,11 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         for (SwitchEntry entry : n.getEntries()) {
             printSwitchEntry(entry, arg);
         }
+        // Inside the braces: after them, a comment would join the one beside the closing brace.
+        printOrphanCommentsEnding(n);
         printer.unindent();
         printer.print("}");
-        printOrphanCommentsEnding(n);
+        printClosingBraceComments(n);
     }
 
     @Override
@@ -1720,15 +1812,15 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         printer.print("switch (");
         n.getSelector().accept(this, arg);
         printer.println(") {");
-        if (n.getEntries() != null) {
-            printer.indent();
-            for (SwitchEntry e : n.getEntries()) {
-                e.accept(this, arg);
-            }
-            printer.unindent();
+        printer.indent();
+        for (SwitchEntry e : n.getEntries()) {
+            e.accept(this, arg);
         }
-        printer.print("}");
+        // Inside the braces: after them, a comment would join the one beside the closing brace.
         printOrphanCommentsEnding(n);
+        printer.unindent();
+        printer.print("}");
+        printClosingBraceComments(n);
     }
 
     // Both switch statements (colon-style by tradition, arrow-style since 14) and switch
