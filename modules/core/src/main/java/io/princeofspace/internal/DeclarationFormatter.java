@@ -200,6 +200,7 @@ final class DeclarationFormatter {
                             && body.getOrphanComments().isEmpty();
             if (modernCompactEmptyMethod) {
                 ctx.print(" {}");
+                ctx.printClosingBraceComments(body);
             } else {
                 ctx.print(" ");
                 ctx.accept(body, arg);
@@ -399,6 +400,8 @@ final class DeclarationFormatter {
             } else if (fmt.trailingCommas()) {
                 ctx.print(",");
             }
+            // After the comma, which the comment would otherwise swallow.
+            ctx.printClosingBraceComments(entry);
         }
     }
 

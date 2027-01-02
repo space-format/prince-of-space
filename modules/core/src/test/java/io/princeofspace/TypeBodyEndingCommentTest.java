@@ -290,8 +290,7 @@ class TypeBodyEndingCommentTest {
                                 if (port <= 0) {
                                     throw new IllegalArgumentException();
                                 }
-                            }
-                            // end check
+                            } // end check
                         }
                         """),
                 new Case("block, Javadoc, Markdown and repeated comments after member", """

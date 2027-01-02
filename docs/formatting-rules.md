@@ -13,7 +13,7 @@ Comment groups retain their order and each comment appears once, including repea
 
 A comment after the last constant or member of a class, interface, record, enum or annotation type stays inside that body, before its closing brace. In an enum this also holds when the comment follows the last constant's trailing comma or semicolon.
 
-A line comment beside the end of a multi-line block statement, such as `} catch (IOException e) { log(e); } // ignored` or `} while (retry); // try again`, goes on its own line after the whole statement. When that last line is a complete statement of its own, such as `if (x) { a(); } // note` under a `for` without braces, the comment stays with it and goes above it. Before the next `case` or `default` label of a colon-style `switch`, it stays on the statement's last line instead, so that it does not read as a note about that label.
+A comment after a closing brace, such as `} // end of the loop`, stays on the brace's line, as does one after a `do` loop's `while (…);`. This applies to statements, methods, constructors, types and arrow rules, also when the block was written on one line, and also when that makes the line longer than the limit. Before `else`, `catch`, `finally` or `while`, the keyword then starts the next line. A comment you put on its own line stays on its own line. See [Rule 10](canonical-formatting-rules.md#rule-10-comments-and-annotation-safety) for the few places this does not cover.
 
 A line comment after a switch label's `:`, such as `case 200: // OK`, stays on the label's line when it fits. A longer comment goes above the label when that preserves the comment order.
 

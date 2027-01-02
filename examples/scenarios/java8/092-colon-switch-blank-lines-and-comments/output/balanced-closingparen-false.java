@@ -36,8 +36,7 @@ class Scenario {
                     scenario92Log();
                 } else {
                     scenario92Log();
-                }
-                // After the closing line of the last case.
+                } // After the closing line of the last case.
 
                 // A comment that ends the last label's statements.
         }

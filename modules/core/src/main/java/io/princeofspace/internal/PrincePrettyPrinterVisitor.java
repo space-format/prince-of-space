@@ -37,11 +37,13 @@ import com.github.javaparser.ast.expr.StringLiteralExpr;
 import com.github.javaparser.ast.expr.SwitchExpr;
 import com.github.javaparser.ast.expr.TextBlockLiteralExpr;
 import com.github.javaparser.ast.expr.TypePatternExpr;
+import com.github.javaparser.ast.modules.ModuleDeclaration;
 import com.github.javaparser.ast.nodeTypes.NodeWithArguments;
 import com.github.javaparser.ast.nodeTypes.NodeWithVariables;
 import com.github.javaparser.ast.stmt.AssertStmt;
 import com.github.javaparser.ast.stmt.BlockStmt;
 import com.github.javaparser.ast.stmt.CatchClause;
+import com.github.javaparser.ast.stmt.DoStmt;
 import com.github.javaparser.ast.stmt.ExplicitConstructorInvocationStmt;
 import com.github.javaparser.ast.stmt.ExpressionStmt;
 import com.github.javaparser.ast.stmt.ForEachStmt;
@@ -176,6 +178,9 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         CommentUtils.beginSourceUnitScope(n);
         try {
             CommentUtils.collectStatementSemicolonComments(n);
+            // Before the steps below can give these comments to another place.
+            CommentUtils.collectBeforeKeywordComments(n);
+            CommentUtils.collectClosingBraceComments(n);
             CommentUtils.normaliseStatementSuffixCommentOwners(n);
             CommentUtils.normaliseInitializerPrefixCommentOwners(n);
             CommentUtils.normaliseAnonymousBodyCommentOwners(n);
@@ -816,6 +821,60 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         printOrphanCommentsEnding(n);
         printer.unindent();
         printer.print("}");
+        printClosingBraceComments(n);
+    }
+
+    void printClosingBraceComments(Node node) {
+        printTrailingComments(CommentUtils.takeClosingBraceComments(node));
+    }
+
+    /** Prints what separates a closing brace from the keyword that continues its statement. */
+    private void printBeforeKeyword(Node previous, List<Comment> comments, Void arg) {
+        if (comments.isEmpty()) {
+            printer.print(" ");
+            return;
+        }
+        Position braceEnd = previous.getEnd().orElseThrow();
+        int beside = 0;
+        while (beside < comments.size() && comments.get(beside).getBegin().orElseThrow().line == braceEnd.line) {
+            beside++;
+        }
+        boolean endedLine = printOperatorComments(comments.subList(0, beside), braceEnd, false, " ");
+        if (beside < comments.size()) {
+            if (!endedLine) {
+                printer.println();
+            }
+            comments.subList(beside, comments.size()).forEach(comment -> printComment(Optional.of(comment), arg));
+            endedLine = true;
+        }
+        if (!endedLine) {
+            printer.print(" ");
+        }
+    }
+
+    @Override
+    public void visit(DoStmt n, Void arg) {
+        printOrphanCommentsBeforeThisChildNode(n);
+        printComment(n.getComment(), arg);
+        printer.print("do ");
+        n.getBody().accept(this, arg);
+        printBeforeKeyword(n.getBody(), CommentUtils.takeBeforeKeywordComments(n), arg);
+        printer.print("while (");
+        n.getCondition().accept(this, arg);
+        printer.print(");");
+        printClosingBraceComments(n);
+    }
+
+    @Override
+    public void visit(ObjectCreationExpr n, Void arg) {
+        super.visit(n, arg);
+        printClosingBraceComments(n);
+    }
+
+    @Override
+    public void visit(ModuleDeclaration n, Void arg) {
+        super.visit(n, arg);
+        printClosingBraceComments(n);
     }
 
     /** Prints a statement list one per line, keeping one source blank line between neighbours (R9). */
@@ -826,7 +885,6 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                 printer.println();
             }
             s.accept(this, arg);
-            printTrailingComments(CommentUtils.takeCaseEndingSuffix(s));
             // A comment printed after the statement has ended the line; another break would add a blank line.
             if (printer.getCursor().column > 0) {
                 printer.println();
@@ -986,12 +1044,26 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
             printer.print(") ");
         }
         n.getTryBlock().accept(this, arg);
+        Statement previous = n.getTryBlock();
         for (CatchClause c : n.getCatchClauses()) {
-            c.accept(this, arg);
+            List<Comment> before = CommentUtils.takeBeforeKeywordComments(c);
+            if (before.isEmpty()) {
+                c.accept(this, arg);
+            } else {
+                printBeforeKeyword(previous, before, arg);
+                printComment(c.getComment(), arg);
+                printer.print("catch (");
+                c.getParameter().accept(this, arg);
+                printer.print(") ");
+                c.getBody().accept(this, arg);
+            }
+            previous = c.getBody();
         }
         if (n.getFinallyBlock().isPresent()) {
-            printer.print(" finally ");
-            n.getFinallyBlock().get().accept(this, arg);
+            BlockStmt block = n.getFinallyBlock().get();
+            printBeforeKeyword(previous, CommentUtils.takeBeforeKeywordComments(block), arg);
+            printer.print("finally ");
+            block.accept(this, arg);
         }
     }
 
@@ -1428,11 +1500,14 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                 }
                 List<Comment> ending = argumentOwner == null ? List.of() : CommentUtils.takeEndingArgumentComments(argumentOwner);
                 if (!ending.isEmpty()) {
+                    // A comment that followed a closing brace stays on that brace's line.
+                    int beside = CommentUtils.countBesideClosingBrace(ending);
+                    int lineBeforeComments = printer.getCursor().line;
+                    printTrailingComments(ending.subList(0, beside));
                     if (printer.getCursor().column > 0) {
                         printer.println();
                     }
-                    int lineBeforeComments = printer.getCursor().line;
-                    for (Comment comment : ending) {
+                    for (Comment comment : ending.subList(beside, ending.size())) {
                         printComment(Optional.of(comment), arg);
                     }
                     endingCommentEndedLine = printer.getCursor().line > lineBeforeComments;
@@ -1474,11 +1549,13 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
     @Override
     public void visit(com.github.javaparser.ast.body.RecordDeclaration n, Void arg) {
         declarationFormatter.formatRecord(n, arg);
+        printClosingBraceComments(n);
     }
 
     @Override
     public void visit(ClassOrInterfaceDeclaration n, Void arg) {
         declarationFormatter.formatClassOrInterface(n, arg);
+        printClosingBraceComments(n);
     }
 
     // Multi-catch: UnionType; R4/R5 list layout delegated to TypeClauseFormatter.
@@ -1520,11 +1597,13 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
     @Override
     public void visit(EnumDeclaration n, Void arg) {
         declarationFormatter.formatEnum(n, arg);
+        printClosingBraceComments(n);
     }
 
     @Override
     public void visit(AnnotationDeclaration n, Void arg) {
         declarationFormatter.formatAnnotationDeclaration(n, arg);
+        printClosingBraceComments(n);
     }
 
     @Override
@@ -1625,6 +1704,8 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                     printer.print("{}");
                     printOrphanCommentsEnding(block);
                 }
+                // A lambda's block is printed here, not by visit(BlockStmt).
+                printClosingBraceComments(block);
                 printOrphanCommentsEnding(n);
                 return;
             }
@@ -1635,6 +1716,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
             printOrphanCommentsEnding(block);
             printer.unindent();
             printer.print("}");
+            printClosingBraceComments(block);
         } else if (n.getBody() instanceof ExpressionStmt es) {
             // Expression lambdas are stored as ExpressionStmt; must not print a statement terminator.
             es.getExpression().accept(this, arg);
@@ -1710,6 +1792,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         }
         printer.unindent();
         printer.print("}");
+        printClosingBraceComments(n);
         printOrphanCommentsEnding(n);
     }
 
@@ -1728,6 +1811,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
             printer.unindent();
         }
         printer.print("}");
+        printClosingBraceComments(n);
         printOrphanCommentsEnding(n);
     }
 
