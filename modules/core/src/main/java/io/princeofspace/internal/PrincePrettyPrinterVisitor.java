@@ -1798,10 +1798,11 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         for (SwitchEntry entry : n.getEntries()) {
             printSwitchEntry(entry, arg);
         }
+        // Inside the braces: after them, a comment would join the one beside the closing brace.
+        printOrphanCommentsEnding(n);
         printer.unindent();
         printer.print("}");
         printClosingBraceComments(n);
-        printOrphanCommentsEnding(n);
     }
 
     @Override
@@ -1811,16 +1812,15 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         printer.print("switch (");
         n.getSelector().accept(this, arg);
         printer.println(") {");
-        if (n.getEntries() != null) {
-            printer.indent();
-            for (SwitchEntry e : n.getEntries()) {
-                e.accept(this, arg);
-            }
-            printer.unindent();
+        printer.indent();
+        for (SwitchEntry e : n.getEntries()) {
+            e.accept(this, arg);
         }
+        // Inside the braces: after them, a comment would join the one beside the closing brace.
+        printOrphanCommentsEnding(n);
+        printer.unindent();
         printer.print("}");
         printClosingBraceComments(n);
-        printOrphanCommentsEnding(n);
     }
 
     // Both switch statements (colon-style by tradition, arrow-style since 14) and switch

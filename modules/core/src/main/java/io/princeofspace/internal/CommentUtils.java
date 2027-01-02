@@ -553,7 +553,14 @@ final class CommentUtils {
                 // A trailing comma may stand between a constant's printed body and the enum's ';'.
                 if (!((EnumConstantDeclaration) node).getClassBody().isEmpty()
                         && next.filter(token -> token.getText().equals(",")).isPresent()) {
-                    next = nextCodeToken(next.orElseThrow());
+                    JavaToken brace = semicolon;
+                    int braceLine = brace.getRange().orElseThrow().end.line;
+                    var afterComma = nextCodeToken(next.orElseThrow());
+                    // A comment on a later line before the ';' would print after the ';' comment.
+                    if (afterComma.isPresent() && byPosition.keySet().stream().noneMatch(begin -> begin.line > braceLine
+                            && isBetween(begin, brace, afterComma.orElseThrow()))) {
+                        next = afterComma;
+                    }
                 }
                 if (next.isEmpty()) {
                     continue;
@@ -586,6 +593,11 @@ final class CommentUtils {
                 node.setData(SEMICOLON_SUFFIX, suffix);
             }
         }
+    }
+
+    private static boolean isBetween(Position position, JavaToken left, JavaToken right) {
+        return position.isAfter(left.getRange().orElseThrow().end)
+                && position.isBefore(right.getRange().orElseThrow().begin);
     }
 
     private static void collectStatementEndingComments(Node root, Node node, JavaToken semicolon) {

@@ -49,6 +49,18 @@ class FormatterShowcase {
         while (scenario95HasNext());
     } // After a method.
 
+    void scenario95EndOfSwitch(int scenario95Kind) {
+        switch (scenario95Kind) {
+            // Nothing to handle yet.
+        } // After a switch with no cases.
+        switch (scenario95Kind) {
+            case 1 -> scenario95Open();
+            /**
+             * More cases go here.
+             */
+        } // After a comment below the last rule.
+    }
+
     enum Scenario95Mode {
         FAST {
             void scenario95Run() {}

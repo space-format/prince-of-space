@@ -867,6 +867,120 @@ class StatementSuffixCommentTest {
                 inMethod("return switch (k) {\n    default -> 1;\n} // note\n        < 2;\n"));
     }
 
+    static Stream<Shape> commentsAtTheEndOfASwitchBody() {
+        return Stream.of(
+                new Shape("multi-line block in an empty switch", """
+                        switch (k) { /* a
+                           b */ } // end
+                        """, """
+                        switch (k) {
+                            /* a
+                           b */
+                        } // end
+                        """),
+                new Shape("Javadoc in an empty switch", """
+                        switch (k) {
+                            /** in */
+                        } // end
+                        """, """
+                        switch (k) {
+                            /**
+                             * in
+                             */
+                        } // end
+                        """),
+                new Shape("line comment in an empty switch", """
+                        switch (k) {
+                            // in
+                        } // end
+                        """, """
+                        switch (k) {
+                            // in
+                        } // end
+                        """),
+                new Shape("own line with nothing beside the brace", """
+                        switch (k) {
+                            // in
+                        }
+                        """, """
+                        switch (k) {
+                            // in
+                        }
+                        """),
+                new Shape("block comment inside and beside", """
+                        switch (k) { /* in */ } // end
+                        """, """
+                        switch (k) {
+                            /* in */
+                        } // end
+                        """),
+                new Shape("two block comments", """
+                        switch (k) { /* in */ } /* end */
+                        """, """
+                        switch (k) {
+                            /* in */
+                        } /* end */
+                        """),
+                new Shape("Javadoc after the last arrow rule", """
+                        switch (k) {
+                            case 1 -> m(0);
+                            /** later */
+                        } // end
+                        """, """
+                        switch (k) {
+                            case 1 -> m(0);
+                            /**
+                             * later
+                             */
+                        } // end
+                        """),
+                new Shape("Javadoc after the last rule of a switch expression", """
+                        int x = switch (k) {
+                            default -> 1;
+                            /** later */
+                        } // end
+                        ;
+                        """, """
+                        int x = switch (k) {
+                            default -> 1;
+                            /**
+                             * later
+                             */
+                        } // end
+                                ;
+                        """));
+    }
+
+    @ParameterizedTest
+    @MethodSource("commentsAtTheEndOfASwitchBody")
+    void commentAtTheEndOfASwitchBody_staysInsideIt(Shape shape) {
+        assertConvergedFormatting(inMethod(shape.input()), inMethod(shape.expected()));
+    }
+
+    @Test
+    void commentsAfterAnEnumCommaOnItsOwnLine_keepTheirOrder() {
+        assertSingleCopy(21, false, """
+                enum E {
+                    A {
+                        int v;
+                    } // about A
+                    , // after comma
+                    ; // after semicolon
+
+                    void q() {}
+                }
+                """, """
+                enum E {
+                    A {
+                        int v;
+                    }; // about A
+                    // after comma
+                    // after semicolon
+                    void q() {}
+                }
+                """);
+    }
+
     private static void assertSingleCopy(int level, boolean trailingCommas, String input, String expected) {
         FormatterConfig config = FormatterConfig.builder()
                 .javaLanguageLevel(JavaLanguageLevel.of(level))
