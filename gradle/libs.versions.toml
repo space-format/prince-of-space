@@ -5,7 +5,7 @@ checkstyle = "14.6.0"
 commons-compress = "1.28.0"
 # Keep Error Prone and NullAway versions compatible; verify both when upgrading either.
 eclipse-jdt = "4.34"
-errorprone = "2.52.0"
+errorprone = "2.54.0"
 errorprone-plugin = "5.2.0"
 google-java-format = "2.0.0"
 # Spotless calls Style.valueOf(String), which Google Java Format 1.37.0 removed.
