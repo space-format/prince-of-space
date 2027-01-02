@@ -2,7 +2,7 @@
 
 ## Your first fix
 
-The short path from an open issue to a merged fix in the formatter. You need Git and [JDK 21 or newer](#build-jdk).
+The short path from an open issue to a merged fix in the formatter. You need [JDK 21 or newer](#build-jdk).
 
 ### 1. Claim the issue
 
@@ -66,10 +66,8 @@ REGENERATE_SHOWROOM=true ./gradlew :core:test --tests RegenerateShowroomGoldens
 On Windows, run it in Git Bash, because PowerShell does not accept the `REGENERATE_SHOWROOM=true` part.
 
 This writes what the formatter prints today, bug included, to the scenario's `output/` folder, so no test fails yet.
-Stage the folder with `git add`. After your fix, run the command again: `git diff` then shows what the fix changed.
-Check that every change is right, because the command accepts whatever the formatter prints. Then stage the changed
-files too, and any new ones that `git status` lists. From then on `./gradlew :core:test` compares the formatter with
-these files, so the scenario is also your test.
+After your fix, run the command again and check every file it changes, because it accepts whatever the formatter prints.
+From then on `./gradlew :core:test` compares the formatter with these files, so the scenario is also your test.
 
 If you started with a test and your fix changes what the formatter prints, [add or update a scenario too](#code).
 
@@ -92,11 +90,10 @@ and libraries that fill about 4 GB of disk. If it reports a formatting problem, 
 
 ### 6. Open a pull request
 
-Commit, push and open the pull request as in steps 3 and 4 of the
-[fork and pull request workflow](#fork-and-pull-request-workflow). Give it a title such as
-`fix: keep comments at the end of an enum`. If you added a new scenario, the title usually starts with `feat:` instead
-([which type to use](#conventional-commits)). Write `Fixes #123` with your issue's number in the description. If
-formatted code changes, [update the documents that describe it too](#rules-and-documentation-alignment). Open it as
+Give the pull request a title such as `fix: keep comments at the end of an enum`. If you added a new scenario, the title
+usually starts with `feat:` instead ([which type to use](#conventional-commits)). Write `Fixes #123` with your issue's
+number in the description. If formatted code changes,
+[update the documents that describe it too](#rules-and-documentation-alignment). Open the pull request as
 ready for review, because the automated reviewers skip drafts.
 
 Then:
