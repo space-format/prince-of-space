@@ -31,8 +31,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -48,6 +50,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class LanguageServerJarTest {
     private static final String URI = "file:///T.java";
     private static final String SOURCE = "class T { void m() { call(first, second); } }";
+    private static final Path JAR = Path.of(System.getProperty("cli.jar.path"));
 
     private final BlockingQueue<String> shownMessages = new LinkedBlockingQueue<>();
     private Process process;
@@ -55,7 +58,11 @@ class LanguageServerJarTest {
 
     @BeforeEach
     void startServer() throws IOException {
-        process = start("--language-server", "--indent-size", "3");
+        startServer(JAR);
+    }
+
+    private void startServer(Path jar) throws IOException {
+        process = start(jar, "--language-server", "--indent-size", "3");
         var launcher = LSPLauncher.createClientLauncher(new Client(), process.getInputStream(), process.getOutputStream());
         var unused = launcher.startListening();
         server = launcher.getRemoteProxy();
@@ -156,9 +163,24 @@ class LanguageServerJarTest {
 
     @Test
     void endsWhenTheClientProcessDiesWhileTheConnectionStaysOpen() throws Exception {
-        Process client = start("--stdin");
+        Process client = start(JAR, "--stdin");
         initialize(null, (int) client.pid());
         assertThat(process.isAlive()).isTrue();
+
+        client.destroyForcibly();
+
+        assertThat(process.waitFor(30, SECONDS)).isTrue();
+    }
+
+    /** A download to the same path writes over the JAR, and then Java cannot load the classes it has not used yet. */
+    @Test
+    void endsWithItsClientAfterTheJarIsWrittenOver(@TempDir Path folder) throws Exception {
+        stopServer();
+        Path jar = Files.copy(JAR, folder.resolve("cli.jar"));
+        startServer(jar);
+        Process client = start(JAR, "--stdin");
+        initialize(null, (int) client.pid());
+        Files.write(jar, new byte[0]);
 
         client.destroyForcibly();
 
@@ -169,9 +191,9 @@ class LanguageServerJarTest {
         return new Formatter(config.build());
     }
 
-    private static Process start(String... arguments) throws IOException {
+    private static Process start(Path jar, String... arguments) throws IOException {
         String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-        List<String> command = new ArrayList<>(List.of(java, "-jar", System.getProperty("cli.jar.path")));
+        List<String> command = new ArrayList<>(List.of(java, "-jar", jar.toString()));
         command.addAll(List.of(arguments));
         return new ProcessBuilder(command)
                 .redirectError(ProcessBuilder.Redirect.INHERIT)

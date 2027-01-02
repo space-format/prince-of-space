@@ -60,7 +60,7 @@ final class FormattingLanguageServer implements LanguageServer, TextDocumentServ
 
     private final FormatterConfig defaults;
     private final Map<String, String> openDocuments = new HashMap<>();
-    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(FormattingLanguageServer::daemonThread);
     /** Completes when the client asks the server to exit, or the client's process ends. */
     private final CompletableFuture<@Nullable Void> stopped = new CompletableFuture<>();
 
@@ -83,7 +83,9 @@ final class FormattingLanguageServer implements LanguageServer, TextDocumentServ
      */
     int run(InputStream in, OutputStream out) throws InterruptedException, ExecutionException {
         worker.execute(() -> WarmUp.run(worker, WarmUp.ROUNDS));
-        Launcher<LanguageClient> launcher = LSPLauncher.createServerLauncher(this, in, out);
+        ExecutorService listener = Executors.newSingleThreadExecutor(FormattingLanguageServer::daemonThread);
+        Launcher<LanguageClient> launcher =
+                LSPLauncher.createServerLauncher(this, in, out, listener, messages -> messages);
         client = launcher.getRemoteProxy();
         Future<Void> listening = launcher.startListening();
         // A blocked read cannot be interrupted, so cancelling ends the wait below and not the read.
@@ -94,6 +96,13 @@ final class FormattingLanguageServer implements LanguageServer, TextDocumentServ
             return exitCode();
         }
         return exitCode();
+    }
+
+    /** A thread that does not keep Java running when {@link #run} or its caller ends with an error. */
+    private static Thread daemonThread(Runnable task) {
+        Thread thread = new Thread(task);
+        thread.setDaemon(true);
+        return thread;
     }
 
     private int exitCode() {
