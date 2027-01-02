@@ -183,7 +183,7 @@ The plugin is not on JetBrains Marketplace, so you install it from a file. It ne
 3. Restart the IDE if it asks you to.
 4. Open a Java file and choose **Code > Reformat with Prince of Space...**
 
-**Settings > Tools > Prince of Space** — configure all 7 options, choose a fixed Java level or inherit from the module, and optionally enable format-on-save.
+**Settings > Tools > Prince of Space** — configure all 7 options, and choose a fixed Java level or inherit from the module. The plugin also formats Java files when you save them; untick that there if you prefer.
 <!-- --8<-- [end:intellij] -->
 
 To build the plugin from source instead:
