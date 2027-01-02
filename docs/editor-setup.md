@@ -204,7 +204,7 @@ Install [Apheleia](https://github.com/radian-software/apheleia), then add this t
 
 The two hooks turn on format on save in Java buffers only. To turn it on for every language Apheleia knows, use `(apheleia-global-mode +1)` in their place.
 
-Apheleia formats after the save and then saves the file again, so the change appears a moment later.
+Apheleia formats after the save and then saves the file again, so the change appears a moment later. Wait for it before you quit Emacs: quitting sooner leaves the file unformatted.
 
 ### Sublime Text
 
