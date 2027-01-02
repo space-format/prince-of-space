@@ -701,8 +701,8 @@ final class CommentUtils {
 
     /**
      * Returns where the comments that print between a brace and its keyword end. That is the keyword, or the
-     * end of the brace's line when a later comment shares the keyword's line and so stays where it usually
-     * prints. Empty when the keyword, or a comment running past the line, starts on the brace's line.
+     * first comment that shares the keyword's line, which stays where it usually prints with any after it.
+     * Empty when the keyword, or a comment running past the line, starts on the brace's line.
      */
     @SuppressWarnings({IDENTITY_COMPARISON, PMD_IDENTITY_COMPARISON})
     private static Optional<Position> keywordGapEnd(JavaToken left, JavaToken keyword) {
@@ -711,7 +711,7 @@ final class CommentUtils {
         if (keywordBegin.line == braceLine) {
             return Optional.empty();
         }
-        boolean shared = false;
+        Position end = keywordBegin;
         for (var token = left.getNextToken().orElseThrow(); token != keyword;
                 token = token.getNextToken().orElseThrow()) {
             var range = token.getRange().orElseThrow();
@@ -719,10 +719,12 @@ final class CommentUtils {
                 if (range.begin.line == braceLine && range.end.line != braceLine) {
                     return Optional.empty();
                 }
-                shared |= range.end.line == keywordBegin.line;
+                if (range.end.line == keywordBegin.line && range.begin.isBefore(end)) {
+                    end = range.begin;
+                }
             }
         }
-        return Optional.of(shared ? new Position(braceLine + 1, 1) : keywordBegin);
+        return Optional.of(end);
     }
 
     static Optional<KeywordGap> takeBeforeKeywordComments(Node owner) {

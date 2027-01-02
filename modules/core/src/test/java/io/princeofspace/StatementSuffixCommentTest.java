@@ -836,6 +836,8 @@ class StatementSuffixCommentTest {
         assertThat(formatted).contains("} // alpha\n")
                 .containsOnlyOnce("alpha").containsOnlyOnce("beta").containsOnlyOnce("gamma");
         assertThat(formatted.indexOf("beta")).isLessThan(formatted.indexOf("gamma"));
+        assertThat(formatted).containsPattern("\n *// beta\n");
+        assertThat(formatted.indexOf("beta")).isLessThan(formatted.indexOf(keyword.split(" ")[0]));
     }
 
     /** Formats {@code gap} between a brace and {@code keyword}, and asserts that a second format changes nothing. */
