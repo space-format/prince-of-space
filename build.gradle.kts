@@ -166,8 +166,8 @@ val docsSite = tasks.register<Exec>("docsSite") {
     inputs.file(layout.projectDirectory.file("mkdocs.yml"))
     inputs.dir(layout.projectDirectory.dir("docs"))
     outputs.dir(layout.projectDirectory.dir("_site"))
-    // Zensical's strict build passes with a navigation page that does not exist, an unknown plugin name or a lost
-    // site_dir, so the checks after it catch each of those.
+    // Zensical's strict build passes with a navigation page that does not exist, a lost or misspelled privacy plugin
+    // or a lost site_dir, so the checks after it catch each of those.
     commandLine(
         "sh",
         "-lc",
@@ -176,7 +176,7 @@ val docsSite = tasks.register<Exec>("docsSite") {
         rm -rf _site
         ./.gradle/python/bin/zensical build --strict -f mkdocs.yml
         test -f _site/index.html || { echo "_site/index.html is missing" >&2; exit 1; }
-        if grep -rlE '<a href="([^":#]*/)?[^"/:#]*[^"/:#.][^"/:#]*" class="md-(nav|tabs)__link' _site --include='*.html'; then
+        if grep -rhoE '<a href="([^":#]*/)?[^"/:#]*[^"/:#.][^"/:#]*" class="md-(nav|tabs)__link' _site --include='*.html'; then
             echo "a built menu link points at a file that is not a page" >&2
             exit 1
         fi
