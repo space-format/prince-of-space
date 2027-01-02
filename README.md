@@ -172,6 +172,9 @@ Common flags:
 | `--java-version N` | Java language level (8, 11, 17, 21, 25, etc.) |
 | `-r` | Recurse into directories |
 | `-v` | Verbose progress on stderr |
+| `--language-server` | Stay running and format for an editor |
+
+With `--language-server` the same JAR is a language server that only formats Java, so an editor can format on save without starting Java each time. See [docs/language-server.md](docs/language-server.md) for its settings and a Neovim example.
 
 To format on save in Neovim, Vim, Helix, Emacs or Sublime Text with the released CLI, see [Format on save in your editor](https://space-format.github.io/prince-of-space/editor-setup/).
 

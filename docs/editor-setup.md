@@ -144,6 +144,8 @@ Each setting runs `prince-of-space --stdin`, which reads the file from the edito
 
 ### Neovim
 
+Neovim can also [keep the formatter running as a language server](language-server.md#neovim), which needs a CLI release newer than 2.4.2 and no plugin. Choose that if you save often or your files are large, because Java then does not start on each save. Choose the setup below if you already use conform.nvim or share the launch script with other editors. Use only one of them.
+
 Install [conform.nvim](https://github.com/stevearc/conform.nvim), then add this to your configuration:
 
 ```lua

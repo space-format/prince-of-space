@@ -388,3 +388,15 @@ Use it as the primary source of *why* design choices exist.
 - **Rationale:** Such a comment usually labels what just ended (`// end if`, `// checkProperty(String)`, `// otherwise, use the default`). On its own line below, it reads as a note about the next code. Moving it above the block instead was rejected: many of these comments say `end` or `else` and would then read wrongly, comments inside the block would change order, and end markers such as `// CHECKSTYLE:ON` would move before what they close. google-java-format and palantir-java-format also keep these comments beside the brace.
 - **Consequences:** Some lines pass the line length. Comments that an earlier release already moved to their own line stay there, because nothing records where they were.
 - **Related docs:** `docs/canonical-formatting-rules.md` (Rule 10), `docs/formatting-rules.md`, the `notes.md` of showroom scenarios 92, 93 and 95
+
+### TDR-046: A formatting-only language server inside the CLI JAR
+- **Date:** 2027-01-02
+- **Status:** Accepted
+- **Decision:** `prince-of-space-cli --language-server` runs a language server over standard input and output that formats whole Java documents and does nothing else. It uses Eclipse LSP4J and Gson, and ships in the existing CLI JAR. It takes every `FormatterConfig` option from the client's settings. While a setting is unknown or wrong, it names the setting and formats nothing.
+- **Rationale:** Starting Java for each save takes longer than formatting. Editors such as Zed can only run a formatter that stays running through a language server, and the same server works in Neovim, Helix, Emacs and others without a plugin of ours.
+    - *One JAR* keeps one download, one version and one release path. A separate artifact would leave the CLI smaller, but every editor integration would then have to choose between two.
+    - *LSP4J* rather than our own protocol code: message framing, cancellation and the message types are its job, and it is the usual choice for Java servers. The framed `--stdio-daemon` loop stays for the VS Code extension; no other editor speaks it.
+    - *Refusing to format on a wrong setting* matches the CLI, which exits on a wrong option. Falling back to defaults would rewrite a file in a style nobody asked for.
+    - *Formatting only*: no diagnostics, and no range or on-type formatting. Java language servers already report errors, and the formatter works on whole files.
+- **Consequences:** The CLI JAR grows from 2.2 MB to 3.3 MB for everyone who downloads it, and carries `META-INF/THIRD-PARTY-NOTICES.txt` for the added libraries. LSP4J asks for a range of Gson versions, and the version in the catalog decides. A new `FormatterConfig` option needs a setting in `LanguageServerSettings`, which a test enforces. The server formats a sample at start, so a first save does not wait for Java to load the formatter.
+- **Related docs:** `docs/language-server.md`, `docs/architecture.md`

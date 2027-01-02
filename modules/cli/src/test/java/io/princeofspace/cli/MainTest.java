@@ -40,6 +40,13 @@ class MainTest {
     }
 
     @Test
+    void languageServerRejectsOtherInputs() {
+        assertThat(Main.applicationCommandLine().execute("--language-server", "--stdin")).isEqualTo(2);
+        assertThat(Main.applicationCommandLine().execute("--language-server", "--stdio-daemon")).isEqualTo(2);
+        assertThat(Main.applicationCommandLine().execute("--language-server", SAMPLE_JAVA)).isEqualTo(2);
+    }
+
+    @Test
     void noInputsExits2() {
         int code = Main.applicationCommandLine().execute();
         assertThat(code).isEqualTo(2);
