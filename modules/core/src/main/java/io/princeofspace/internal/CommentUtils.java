@@ -15,12 +15,16 @@ import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 import com.github.javaparser.ast.body.EnumConstantDeclaration;
 import com.github.javaparser.ast.body.FieldDeclaration;
 import com.github.javaparser.ast.body.MethodDeclaration;
+import com.github.javaparser.ast.body.TypeDeclaration;
 import com.github.javaparser.ast.body.VariableDeclarator;
 import com.github.javaparser.ast.comments.BlockComment;
 import com.github.javaparser.ast.comments.Comment;
+import com.github.javaparser.ast.comments.JavadocComment;
 import com.github.javaparser.ast.comments.LineComment;
+import com.github.javaparser.ast.comments.MarkdownComment;
 import com.github.javaparser.ast.expr.AnnotationExpr;
 import com.github.javaparser.ast.expr.ArrayCreationExpr;
+import com.github.javaparser.ast.expr.ArrayInitializerExpr;
 import com.github.javaparser.ast.expr.AssignExpr;
 import com.github.javaparser.ast.expr.BinaryExpr;
 import com.github.javaparser.ast.expr.ComponentPatternExpr;
@@ -41,6 +45,7 @@ import com.github.javaparser.ast.nodeTypes.NodeWithAnnotations;
 import com.github.javaparser.ast.nodeTypes.NodeWithArguments;
 import com.github.javaparser.ast.nodeTypes.NodeWithStatements;
 import com.github.javaparser.ast.stmt.BlockStmt;
+import com.github.javaparser.ast.stmt.CatchClause;
 import com.github.javaparser.ast.stmt.DoStmt;
 import com.github.javaparser.ast.stmt.ExplicitConstructorInvocationStmt;
 import com.github.javaparser.ast.stmt.ExpressionStmt;
@@ -51,6 +56,7 @@ import com.github.javaparser.ast.stmt.Statement;
 import com.github.javaparser.ast.stmt.SwitchEntry;
 import com.github.javaparser.ast.stmt.SwitchStmt;
 import com.github.javaparser.ast.stmt.ThrowStmt;
+import com.github.javaparser.ast.stmt.TryStmt;
 import com.github.javaparser.ast.type.ArrayType;
 import com.github.javaparser.ast.type.ClassOrInterfaceType;
 import com.github.javaparser.ast.type.Type;
@@ -87,7 +93,10 @@ final class CommentUtils {
     private static final DataKey<List<Comment>> STATEMENT_ENDING = new DataKey<>() {};
     private static final DataKey<List<Comment>> SHARED_HOST_COMMENTS = new DataKey<>() {};
     private static final DataKey<CaseLabelSuffix> CASE_LABEL_SUFFIX = new DataKey<>() {};
-    private static final DataKey<List<Comment>> CASE_ENDING_SUFFIX = new DataKey<>() {};
+    private static final DataKey<List<Comment>> CLOSING_BRACE_SUFFIX = new DataKey<>() {};
+    private static final DataKey<KeywordGap> BEFORE_KEYWORD = new DataKey<>() {};
+    /** Punctuation that can start the statement or member on the line after a closing brace. */
+    private static final Set<String> LINE_STARTING_PUNCTUATION = Set.of("}", "{", "(", "@", "<", "++", "--");
     private static final DataKey<List<Comment>> CHAIN_DOT_PREFIX = new DataKey<>() {};
     private static final DataKey<List<Comment>> CHAIN_RECEIVER_TRAILING = new DataKey<>() {};
     private static final DataKey<List<Comment>> CHAIN_DOT_SUFFIX = new DataKey<>() {};
@@ -107,6 +116,17 @@ final class CommentUtils {
             this.keyword = keyword;
             this.before = before;
             this.after = after;
+        }
+    }
+
+    /** The comments between a closing brace and the keyword that continues its statement. */
+    static final class KeywordGap {
+        final Position keyword;
+        final List<Comment> comments;
+
+        KeywordGap(Position keyword, List<Comment> comments) {
+            this.keyword = keyword;
+            this.comments = comments;
         }
     }
 
@@ -530,6 +550,16 @@ final class CommentUtils {
                 while (next.isPresent() && next.orElseThrow().getCategory().isWhitespaceOrComment()) {
                     next = next.orElseThrow().getNextToken();
                 }
+                // A trailing comma may stand between a constant's printed body and the enum's ';'.
+                if (!((EnumConstantDeclaration) node).getClassBody().isEmpty()
+                        && next.filter(token -> token.getText().equals(",")).isPresent()) {
+                    var afterComma = nextCodeToken(next.orElseThrow());
+                    // Pass the comma only if the brace keeps every comment before the ';'; others print first.
+                    if (afterComma.isPresent() && lineEndingComments(node, semicolon, byPosition, Set.of()).size()
+                            == countComments(semicolon)) {
+                        next = afterComma;
+                    }
+                }
                 if (next.isEmpty()) {
                     continue;
                 }
@@ -561,6 +591,20 @@ final class CommentUtils {
                 node.setData(SEMICOLON_SUFFIX, suffix);
             }
         }
+    }
+
+    /** Counts the comments from {@code brace} to the next code token other than a comma. */
+    private static long countComments(JavaToken brace) {
+        long count = 0;
+        var token = brace.getNextToken();
+        while (token.isPresent() && (token.orElseThrow().getCategory().isWhitespaceOrComment()
+                || token.orElseThrow().getText().equals(","))) {
+            if (token.orElseThrow().getCategory().isComment()) {
+                count++;
+            }
+            token = token.orElseThrow().getNextToken();
+        }
+        return count;
     }
 
     private static void collectStatementEndingComments(Node root, Node node, JavaToken semicolon) {
@@ -638,6 +682,218 @@ final class CommentUtils {
                 && comment.getCommentedNode().filter(node -> node.getEnd().filter(statementEnd::equals).isPresent())
                         .filter(node -> isListedStatement(node) || node.getParentNode().filter(LabeledStmt.class::isInstance).isPresent())
                         .isEmpty();
+    }
+
+    /**
+     * Captures the comments written before {@code catch}, {@code finally} and a {@code do} loop's
+     * {@code while}, so that the keyword prints after them and not inside them.
+     */
+    static void collectBeforeKeywordComments(Node root) {
+        for (TryStmt statement : root.findAll(TryStmt.class)) {
+            for (CatchClause clause : statement.getCatchClauses()) {
+                clause.getTokenRange().ifPresent(range -> captureBeforeKeyword(statement, clause, range.getBegin()));
+            }
+            statement.getFinallyBlock().ifPresent(block -> block.getTokenRange()
+                    .flatMap(range -> previousCodeToken(range.getBegin()))
+                    .ifPresent(keyword -> captureBeforeKeyword(statement, block, keyword)));
+        }
+        for (DoStmt loop : root.findAll(DoStmt.class)) {
+            loop.getCondition().getTokenRange()
+                    .flatMap(range -> previousCodeToken(range.getBegin()))
+                    .flatMap(CommentUtils::previousCodeToken)
+                    .ifPresent(keyword -> captureBeforeKeyword(loop, loop, keyword));
+        }
+    }
+
+    private static void captureBeforeKeyword(Node statement, Node owner, JavaToken keyword) {
+        previousCodeToken(keyword).ifPresent(left -> {
+            Position leftEnd = left.getRange().orElseThrow().end;
+            // Only a body written without braces ends otherwise, and a comment beside it stays with that statement.
+            Position start = left.getText().equals("}") ? leftEnd : new Position(leftEnd.line, Integer.MAX_VALUE);
+            Position end = keyword.getRange().orElseThrow().begin;
+            keywordGapEnd(left, keyword).ifPresent(limit -> {
+                List<Comment> comments = takeCommentsBetween(statement, start, limit, comment -> true);
+                if (!comments.isEmpty()) {
+                    owner.setData(BEFORE_KEYWORD, new KeywordGap(end, comments));
+                }
+            });
+        });
+    }
+
+    /**
+     * Returns where the comments that print between a brace and its keyword end. That is the keyword, or the
+     * first comment that shares the keyword's line, which stays where it usually prints with any after it.
+     * Empty when the keyword, or a comment running past the line, starts on the brace's line.
+     */
+    @SuppressWarnings({IDENTITY_COMPARISON, PMD_IDENTITY_COMPARISON})
+    private static Optional<Position> keywordGapEnd(JavaToken left, JavaToken keyword) {
+        int braceLine = left.getRange().orElseThrow().end.line;
+        Position keywordBegin = keyword.getRange().orElseThrow().begin;
+        if (keywordBegin.line == braceLine) {
+            return Optional.empty();
+        }
+        Position end = keywordBegin;
+        for (var token = left.getNextToken().orElseThrow(); token != keyword;
+                token = token.getNextToken().orElseThrow()) {
+            var range = token.getRange().orElseThrow();
+            if (token.getCategory().isComment()) {
+                if (range.begin.line == braceLine && range.end.line != braceLine) {
+                    return Optional.empty();
+                }
+                if (range.end.line == keywordBegin.line && range.begin.isBefore(end)) {
+                    end = range.begin;
+                }
+            }
+        }
+        return Optional.of(end);
+    }
+
+    static Optional<KeywordGap> takeBeforeKeywordComments(Node owner) {
+        if (!owner.containsData(BEFORE_KEYWORD)) {
+            return Optional.empty();
+        }
+        KeywordGap gap = owner.getData(BEFORE_KEYWORD);
+        owner.removeData(BEFORE_KEYWORD);
+        return Optional.of(gap);
+    }
+
+    /**
+     * Captures the comments after a closing brace, or after a {@code do} loop's {@code while (...);},
+     * that end its line. They print after that brace, whichever node JavaParser attached them to.
+     */
+    static void collectClosingBraceComments(CompilationUnit unit) {
+        if (unit.findData(SOURCE_COMMENT_STARTS).map(Map::isEmpty).orElse(false)) {
+            return;
+        }
+        Map<Position, Comment> byPosition = new HashMap<>();
+        for (Comment comment : unit.getAllContainedComments()) {
+            comment.getBegin().ifPresent(begin -> byPosition.put(begin, comment));
+        }
+        // An array initializer lays out its own elements, and may join the line that its '}' ends.
+        Set<Position> arrayEnds = new HashSet<>();
+        unit.findAll(ArrayInitializerExpr.class).forEach(array -> array.getEnd().ifPresent(arrayEnds::add));
+        Set<Position> captured = new HashSet<>();
+        for (Node owner : unit.findAll(Node.class, CommentUtils::printsClosingBrace)) {
+            owner.getTokenRange().map(range -> range.getEnd()).ifPresent(closer -> {
+                List<Comment> suffix = lineEndingComments(owner, closer, byPosition, arrayEnds);
+                if (!suffix.isEmpty()) {
+                    owner.setData(CLOSING_BRACE_SUFFIX, suffix);
+                    suffix.forEach(comment -> captured.add(startOf(comment)));
+                }
+            });
+        }
+        removeCommentOwnersAtPositions(unit, captured);
+    }
+
+    private static boolean printsClosingBrace(Node node) {
+        if (node instanceof ObjectCreationExpr creation) {
+            return creation.getAnonymousClassBody().isPresent();
+        }
+        if (node instanceof EnumConstantDeclaration constant) {
+            // An empty constant body is not printed, so it has no brace to keep a comment beside.
+            return !constant.getClassBody().isEmpty();
+        }
+        if (node instanceof ClassOrInterfaceDeclaration type && type.isCompact()) {
+            // A compact source file has no braces; its last brace belongs to its last member.
+            return false;
+        }
+        return node instanceof BlockStmt || node instanceof DoStmt || node instanceof SwitchStmt
+                || node instanceof SwitchExpr || node instanceof TypeDeclaration || node instanceof ModuleDeclaration;
+    }
+
+    /**
+     * Returns the one-line comments after {@code closer} when they end its line and the next code can
+     * start a new one. Javadoc at the end of that line stays with the declaration that it documents.
+     */
+    private static List<Comment> lineEndingComments(Node owner, JavaToken closer,
+            Map<Position, Comment> byPosition, Set<Position> arrayEnds) {
+        // An enum constant's separators print before the comment; one after it is code that follows on the line.
+        Set<String> separators = owner instanceof EnumConstantDeclaration ? Set.of(",", ";") : Set.of();
+        List<Comment> comments = new ArrayList<>();
+        var token = closer.getNextToken();
+        while (token.isPresent() && !token.orElseThrow().getCategory().isEndOfLine()
+                && (token.orElseThrow().getCategory().isWhitespaceOrComment()
+                        || separators.contains(token.orElseThrow().getText()))) {
+            JavaToken next = token.orElseThrow();
+            if (!comments.isEmpty() && separators.contains(next.getText())) {
+                return List.of();
+            }
+            if (next.getCategory().isComment()) {
+                Comment comment = next.getRange().map(range -> byPosition.get(range.begin)).orElse(null);
+                if (comment == null || startOf(comment).line != comment.getEnd().orElseThrow().line) {
+                    return List.of();
+                }
+                comments.add(comment);
+            }
+            token = next.getNextToken();
+        }
+        if (token.isPresent() && !token.orElseThrow().getCategory().isWhitespaceOrComment()) {
+            return List.of();
+        }
+        while (token.isPresent() && token.orElseThrow().getCategory().isWhitespaceOrComment()) {
+            token = token.orElseThrow().getNextToken();
+        }
+        if (!comments.isEmpty() && isBlockJavadoc(comments.get(comments.size() - 1))) {
+            return List.of();
+        }
+        return token.map(next -> separators.contains(next.getText())
+                ? true : startsLineAfter(owner, next, arrayEnds)).orElse(true) ? comments : List.of();
+    }
+
+    @SuppressWarnings({IDENTITY_COMPARISON, PMD_IDENTITY_COMPARISON})
+    private static boolean startsLineAfter(Node owner, JavaToken token, Set<Position> arrayEnds) {
+        String text = token.getText();
+        if (text.isEmpty()) {
+            return true;
+        }
+        Node parent = owner.getParentNode().orElse(null);
+        // The braces of a statement that goes on with a keyword leave the gap to that keyword's capture. A
+        // brace nested in an unbraced body keeps its comment, as the braces added around it are not in the source.
+        if (text.equals("catch") || text.equals("finally")
+                || (text.equals("else") && parent instanceof IfStmt branch && branch.getThenStmt() == owner)
+                || (text.equals("while") && parent instanceof DoStmt)) {
+            return false;
+        }
+        if (text.equals(";") || text.equals("<")) {
+            // An empty statement or a generic member, unless the brace ends an expression that goes on.
+            return !(owner instanceof ObjectCreationExpr || owner instanceof SwitchExpr || parent instanceof LambdaExpr);
+        }
+        if (text.equals("instanceof")
+                || token.getRange().map(range -> arrayEnds.contains(range.end)).orElse(false)) {
+            return false;
+        }
+        char first = text.charAt(0);
+        return LINE_STARTING_PUNCTUATION.contains(text) || Character.isJavaIdentifierPart(first)
+                || first == '"' || first == '\'';
+    }
+
+    /** Counts the comments at the start of {@code comments} that follow a closing brace on its line. */
+    static int countBesideClosingBrace(List<Comment> comments) {
+        var brace = comments.get(0).getTokenRange().flatMap(range -> previousCodeToken(range.getBegin()))
+                .filter(token -> token.getText().equals("}")).flatMap(JavaToken::getRange);
+        if (brace.isEmpty()) {
+            return 0;
+        }
+        int line = brace.orElseThrow().end.line;
+        int count = 0;
+        while (count < comments.size() && startOf(comments.get(count)).line == line
+                && comments.get(count).getEnd().orElseThrow().line == line && !isBlockJavadoc(comments.get(count))) {
+            count++;
+        }
+        return count;
+    }
+
+    /** A Markdown comment is a {@link JavadocComment} too, but at the end of a line it documents nothing. */
+    private static boolean isBlockJavadoc(Comment comment) {
+        return comment instanceof JavadocComment && !(comment instanceof MarkdownComment);
+    }
+
+    static boolean hasClosingBraceComments(Node owner) {
+        return owner.containsData(CLOSING_BRACE_SUFFIX);
+    }
+
+    static List<Comment> takeClosingBraceComments(Node owner) {
+        return takeCapturedComments(owner, CLOSING_BRACE_SUFFIX);
     }
 
     /** Detaches comments at an argument or initializer boundary before nested expressions can hoist them. */
@@ -1361,7 +1617,7 @@ final class CommentUtils {
                 : last.getStatements().get(last.getStatements().size() - 1).getEnd();
         if (start.isPresent()) {
             for (Comment comment : takeCommentsBetween(root, start.orElseThrow(), owner.getEnd().orElseThrow(),
-                    comment -> isLineOrBlock(comment) || last.getType() == SwitchEntry.Type.STATEMENT_GROUP)) {
+                    comment -> true)) {
                 last.addOrphanComment(comment);
             }
         }
@@ -1392,29 +1648,9 @@ final class CommentUtils {
                     suffix.forEach(comment -> captured.add(comment.getBegin().orElseThrow()));
                 }
             });
-            entry.getStatements().getLast().filter(CommentUtils::endsBeforeAnotherLabel).ifPresent(last -> {
-                List<Comment> suffix = sameLineSuffix(last.getTokenRange().orElseThrow().getEnd(), byPosition);
-                // A comment still inside the statement belongs to a one-line body, such as an unbraced `break;`.
-                if (!suffix.isEmpty() && last.getAllContainedComments().stream().noneMatch(comment -> comment.getBegin()
-                        .filter(last.getEnd().orElseThrow()::isBefore).isPresent())) {
-                    last.setData(CASE_ENDING_SUFFIX, suffix);
-                    suffix.forEach(comment -> captured.add(comment.getBegin().orElseThrow()));
-                }
-            });
         }
         // JavaParser can attach these comments to the label expression, a nested node or the next entry.
         removeCommentOwnersAtPositions(root, captured);
-    }
-
-    /** On its own line, a comment after such a statement would belong to the next label when parsed again. */
-    private static boolean endsBeforeAnotherLabel(Statement last) {
-        return last.getBegin().orElseThrow().line < last.getEnd().orElseThrow().line && endsInBlockOrDoWhile(last)
-                && nextCodeToken(last.getTokenRange().orElseThrow().getEnd())
-                        .filter(next -> !next.getText().equals("}")).isPresent();
-    }
-
-    static List<Comment> takeCaseEndingSuffix(Statement statement) {
-        return takeCapturedComments(statement, CASE_ENDING_SUFFIX);
     }
 
     private static Optional<JavaToken> caseLabelColon(SwitchEntry entry) {

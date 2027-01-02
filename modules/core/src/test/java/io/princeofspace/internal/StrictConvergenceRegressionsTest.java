@@ -127,8 +127,7 @@ class StrictConvergenceRegressionsTest {
                 void m(boolean x) {
                     if (x) {
                         a();
-                    }
-                    // end if
+                    } // end if
 
                     b();
 
@@ -137,10 +136,9 @@ class StrictConvergenceRegressionsTest {
                     y */
                     b();
 
-                    // note
                     if (x) {
                         a();
-                    }
+                    } // note
 
                     b();
 
@@ -186,8 +184,7 @@ class StrictConvergenceRegressionsTest {
                             () -> {
                         if (x) {
                             a();
-                        }
-                        // end if
+                        } // end if
 
                         b();
 
@@ -196,10 +193,9 @@ class StrictConvergenceRegressionsTest {
                         y */
                         b();
 
-                        // note
                         if (x) {
                             a();
-                        }
+                        } // note
 
                         b();
 
@@ -243,8 +239,7 @@ class StrictConvergenceRegressionsTest {
                         a();
                     } catch (E e) {
                         c();
-                    }
-                    // ignored
+                    } // ignored
 
                     b();
 
@@ -252,15 +247,13 @@ class StrictConvergenceRegressionsTest {
                         a();
                     } else {
                         c();
-                    }
-                    // other
+                    } // other
 
                     b();
 
                     do {
                         a();
-                    } while (x);
-                    // again
+                    } while (x); // again
 
                     b();
                 }
@@ -307,8 +300,7 @@ class StrictConvergenceRegressionsTest {
                             a();
                         } catch (E e) {
                             c();
-                        }
-                        // ignored
+                        } // ignored
 
                         b();
 
@@ -316,15 +308,13 @@ class StrictConvergenceRegressionsTest {
                             a();
                         } else {
                             c();
-                        }
-                        // other
+                        } // other
 
                         b();
 
                         do {
                             a();
-                        } while (x);
-                        // again
+                        } while (x); // again
 
                         b();
 

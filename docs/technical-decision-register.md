@@ -381,6 +381,14 @@ Use it as the primary source of *why* design choices exist.
 - **Consequences:** Zensical is young (version 0.1.0 came out on 5 November 2026), so its version is pinned and raised only on purpose. Its search index is `search.json` rather than `search/search_index.json`. The output folder, `site_dir: _site`, now lives in `mkdocs.yml` because `zensical build` takes no output option. The `use-python` Gradle plugin, which replaces `mkdocs-build`, supplies the Python environment for `docsSite`. `translate="no"` on the docs pages is set by the script when the page loads, so a page read without JavaScript does not carry it. The comparison page sets it in its own script.
 - **Related docs:** `docs/contributing.md` (Docs checks), `docs/requirements.txt`, `build.gradle.kts` (`docsSite`), `.github/workflows/pages.yml`, TDR-036
 
+### TDR-043: Keep a comment after a closing brace on that line
+- **Date:** 2027-01-02
+- **Status:** Accepted
+- **Decision:** A comment written after a closing `}`, or after a `do` loop's `while (…);`, prints on that line (Rule 10). This replaces the earlier rule that moved it to its own line after a multi-line statement, and its exception for a colon-style `case` that another label follows.
+- **Rationale:** Such a comment usually labels what just ended (`// end if`, `// checkProperty(String)`, `// otherwise, use the default`). On its own line below, it reads as a note about the next code. Moving it above the block instead was rejected: many of these comments say `end` or `else` and would then read wrongly, comments inside the block would change order, and end markers such as `// CHECKSTYLE:ON` would move before what they close. google-java-format and palantir-java-format also keep these comments beside the brace.
+- **Consequences:** Some lines pass the line length. Comments that an earlier release already moved to their own line stay there, because nothing records where they were.
+- **Related docs:** `docs/canonical-formatting-rules.md` (Rule 10), `docs/formatting-rules.md`, the `notes.md` of showroom scenarios 92, 93 and 95
+
 ### TDR-044: The VS Code extension includes the CLI JAR
 - **Date:** 2027-01
 - **Status:** Accepted

@@ -262,6 +262,10 @@ record LayoutContext(FormatterConfig fmt, SourcePrinter printer, PrincePrettyPri
         visitor.doPrintInlineComment(comment);
     }
 
+    void printClosingBraceComments(Node owner) {
+        visitor.printClosingBraceComments(owner);
+    }
+
     void printBeforeClosingParenComments(Node declaration) {
         visitor.printBeforeClosingParenComments(declaration);
     }
