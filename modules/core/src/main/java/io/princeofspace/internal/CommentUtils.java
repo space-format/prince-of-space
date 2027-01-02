@@ -550,8 +550,9 @@ final class CommentUtils {
                 while (next.isPresent() && next.orElseThrow().getCategory().isWhitespaceOrComment()) {
                     next = next.orElseThrow().getNextToken();
                 }
-                // A trailing comma may stand between the last constant and the enum's ';'.
-                if (next.filter(token -> token.getText().equals(",")).isPresent()) {
+                // A trailing comma may stand between a constant's printed body and the enum's ';'.
+                if (!((EnumConstantDeclaration) node).getClassBody().isEmpty()
+                        && next.filter(token -> token.getText().equals(",")).isPresent()) {
                     next = nextCodeToken(next.orElseThrow());
                 }
                 if (next.isEmpty()) {
@@ -689,11 +690,27 @@ final class CommentUtils {
         previousCodeToken(keyword).ifPresent(left -> {
             Position start = left.getRange().orElseThrow().end;
             Position end = keyword.getRange().orElseThrow().begin;
-            List<Comment> comments = takeCommentsBetween(statement, start, end, comment -> true);
+            // Beside the brace, only comments that end its line move to the keyword's side of the statement.
+            List<Comment> comments = takeCommentsBetween(statement, start, end,
+                    comment -> comment.getBegin().orElseThrow().line != start.line || endsItsLine(comment));
             if (!comments.isEmpty()) {
                 owner.setData(BEFORE_KEYWORD, new KeywordGap(end, comments));
             }
         });
+    }
+
+    /** True when no code and no multi-line comment follows from {@code comment} to the end of its line. */
+    private static boolean endsItsLine(Comment comment) {
+        var token = comment.getTokenRange().map(TokenRange::getBegin);
+        while (token.isPresent() && !token.orElseThrow().getCategory().isEndOfLine()) {
+            JavaToken next = token.orElseThrow();
+            var range = next.getRange().orElseThrow();
+            if (!next.getCategory().isWhitespaceOrComment() || range.begin.line != range.end.line) {
+                return false;
+            }
+            token = next.getNextToken();
+        }
+        return true;
     }
 
     static Optional<KeywordGap> takeBeforeKeywordComments(Node owner) {
@@ -755,7 +772,7 @@ final class CommentUtils {
      */
     private static List<Comment> lineEndingComments(Node owner, JavaToken closer,
             Map<Position, Comment> byPosition, Set<Position> arrayEnds) {
-        // An enum constant's separators print before the comment, so they may stand on either side of it.
+        // An enum constant's separators print before the comment; one after it is code that follows on the line.
         Set<String> separators = owner instanceof EnumConstantDeclaration ? Set.of(",", ";") : Set.of();
         List<Comment> comments = new ArrayList<>();
         var token = closer.getNextToken();
@@ -763,6 +780,9 @@ final class CommentUtils {
                 && (token.orElseThrow().getCategory().isWhitespaceOrComment()
                         || separators.contains(token.orElseThrow().getText()))) {
             JavaToken next = token.orElseThrow();
+            if (!comments.isEmpty() && separators.contains(next.getText())) {
+                return List.of();
+            }
             if (next.getCategory().isComment()) {
                 Comment comment = next.getRange().map(range -> byPosition.get(range.begin)).orElse(null);
                 if (comment == null || startOf(comment).line != comment.getEnd().orElseThrow().line) {

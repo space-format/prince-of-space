@@ -773,6 +773,42 @@ class StatementSuffixCommentTest {
                 """.replace("<comma>", comma));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"/* note */", "/* first\n second */"})
+    void commentBesideABraceThatDoesNotEndItsLine_isNotMovedBeforeTheKeyword(String comment) {
+        String source = inMethod("try {\n    a();\n} " + comment + " finally {\n    b();\n}\n");
+        String formatted = new Formatter(CONFIG).format(source);
+        // The usual placement puts the comment after the keyword, inside the statement it precedes.
+        assertThat(formatted).contains("} finally /* ");
+        assertThat(new Formatter(CONFIG).format(formatted)).isEqualTo(formatted);
+    }
+
+    @Test
+    void commentsOnEnumLinesWithoutABraceSuffix_keepTheirUsualPlace() {
+        assertSingleCopy(21, true, """
+                enum E {
+                    A, ; // plain
+                }
+                enum F {
+                    A { void f() {} } /* before comma */,
+                    B
+                }
+                """, """
+                enum E {
+                    // plain
+                    A,
+                }
+
+                enum F {
+                    A {
+                        void f() {}
+                    },
+                    /* before comma */
+                    B,
+                }
+                """);
+    }
+
     private static void assertSingleCopy(int level, boolean trailingCommas, String input, String expected) {
         FormatterConfig config = FormatterConfig.builder()
                 .javaLanguageLevel(JavaLanguageLevel.of(level))
