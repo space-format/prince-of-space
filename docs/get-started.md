@@ -18,6 +18,8 @@ Pick the one that matches how you work. You only need one.
 
 You need Java 17 or newer to run the formatter.
 
+The formatter reads your code as Java 17. If you use newer Java syntax, set your version, for example 21: `javaLanguageLevel(21)` in Spotless with Gradle, `<javaLanguageLevel>21</javaLanguageLevel>` inside `<princeOfSpace>` in Spotless with Maven, `--java-version 21` on the command line, `princeOfSpace.javaVersion` in VS Code settings, or `.javaLanguageLevel(JavaLanguageLevel.of(21))` on `FormatterConfig.builder()` in the library. The IntelliJ plugin uses your project's Java level unless you change that.
+
 ## Spotless with Gradle
 
 [Spotless](https://github.com/diffplug/spotless) is a build plugin that runs formatters. Add this to `build.gradle.kts`. If the file already has a `plugins` or `repositories` block, add the lines to it.
