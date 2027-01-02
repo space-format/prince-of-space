@@ -55,9 +55,9 @@ class FormatterShowcase {
         } // After a switch with no cases.
         switch (scenario95Kind) {
             case 1 -> scenario95Open();
-            /**
-             * More cases go here.
-             */
+                /**
+                 * More cases go here.
+                 */
         } // After a comment below the last rule.
     }
 

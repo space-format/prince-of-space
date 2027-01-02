@@ -553,12 +553,10 @@ final class CommentUtils {
                 // A trailing comma may stand between a constant's printed body and the enum's ';'.
                 if (!((EnumConstantDeclaration) node).getClassBody().isEmpty()
                         && next.filter(token -> token.getText().equals(",")).isPresent()) {
-                    JavaToken brace = semicolon;
-                    int braceLine = brace.getRange().orElseThrow().end.line;
                     var afterComma = nextCodeToken(next.orElseThrow());
-                    // A comment on a later line before the ';' would print after the ';' comment.
-                    if (afterComma.isPresent() && byPosition.keySet().stream().noneMatch(begin -> begin.line > braceLine
-                            && isBetween(begin, brace, afterComma.orElseThrow()))) {
+                    // Pass the comma only if the brace keeps every comment before the ';'; others print first.
+                    if (afterComma.isPresent() && lineEndingComments(node, semicolon, byPosition, Set.of()).size()
+                            == countComments(semicolon)) {
                         next = afterComma;
                     }
                 }
@@ -595,9 +593,18 @@ final class CommentUtils {
         }
     }
 
-    private static boolean isBetween(Position position, JavaToken left, JavaToken right) {
-        return position.isAfter(left.getRange().orElseThrow().end)
-                && position.isBefore(right.getRange().orElseThrow().begin);
+    /** Counts the comments from {@code brace} to the next code token other than a comma. */
+    private static long countComments(JavaToken brace) {
+        long count = 0;
+        var token = brace.getNextToken();
+        while (token.isPresent() && (token.orElseThrow().getCategory().isWhitespaceOrComment()
+                || token.orElseThrow().getText().equals(","))) {
+            if (token.orElseThrow().getCategory().isComment()) {
+                count++;
+            }
+            token = token.orElseThrow().getNextToken();
+        }
+        return count;
     }
 
     private static void collectStatementEndingComments(Node root, Node node, JavaToken semicolon) {
@@ -1610,7 +1617,7 @@ final class CommentUtils {
                 : last.getStatements().get(last.getStatements().size() - 1).getEnd();
         if (start.isPresent()) {
             for (Comment comment : takeCommentsBetween(root, start.orElseThrow(), owner.getEnd().orElseThrow(),
-                    comment -> isLineOrBlock(comment) || last.getType() == SwitchEntry.Type.STATEMENT_GROUP)) {
+                    comment -> true)) {
                 last.addOrphanComment(comment);
             }
         }

@@ -929,9 +929,9 @@ class StatementSuffixCommentTest {
                         """, """
                         switch (k) {
                             case 1 -> m(0);
-                            /**
-                             * later
-                             */
+                                /**
+                                 * later
+                                 */
                         } // end
                         """),
                 new Shape("Javadoc after the last rule of a switch expression", """
@@ -943,11 +943,39 @@ class StatementSuffixCommentTest {
                         """, """
                         int x = switch (k) {
                             default -> 1;
-                            /**
-                             * later
-                             */
+                                /**
+                                 * later
+                                 */
                         } // end
                                 ;
+                        """),
+                new Shape("mixed comments after the last arrow rule", """
+                        switch (k) {
+                            case 1 -> m(0);
+                            /** a */
+                            // b
+                        }
+                        """, """
+                        switch (k) {
+                            case 1 -> m(0);
+                                /**
+                                 * a
+                                 */
+                                // b
+                        }
+                        """),
+                new Shape("mixed comments after the last rule of a switch expression", """
+                        int x = switch (k) {
+                            default -> 1;
+                            /// c
+                            /* d */
+                        };
+                        """, """
+                        int x = switch (k) {
+                            default -> 1;
+                                /// c
+                                /* d */
+                        };
                         """));
     }
 
@@ -979,6 +1007,16 @@ class StatementSuffixCommentTest {
                     void q() {}
                 }
                 """);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/* note */", "/** note */"})
+    void commentTheEnumBraceDoesNotKeep_staysBeforeTheSemicolonComment(String comment) {
+        String source = "enum E {\n    A { int v; } " + comment + ",\n    ; // y\n    void q() {}\n}\n";
+        String formatted = new Formatter(CONFIG).format(source);
+        assertThat(formatted).containsOnlyOnce("note").containsOnlyOnce("// y");
+        assertThat(formatted.indexOf("note")).isLessThan(formatted.indexOf("// y"));
+        assertThat(new Formatter(CONFIG).format(formatted)).isEqualTo(formatted);
     }
 
     private static void assertSingleCopy(int level, boolean trailingCommas, String input, String expected) {
