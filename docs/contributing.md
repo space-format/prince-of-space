@@ -148,7 +148,7 @@ Re-run a workflow that pushes (e.g. **Sync README coordinates** or push a no-op 
 | `./gradlew :core:showroomGoldenTest` | Tagged **`showroom-golden`** — asserts each scenario's expected files, `examples/scenarios/**/output/`. |
 | `./gradlew :core:widthMeasurementBenchmark -PwidthBenchmarkArgs="<arguments>"` | Local A/B harness for wide-node width measurement: timings, output digests and before/after comparisons. Its arguments are listed in `WidthMeasurementBenchmark`. |
 
-Plain `./gradlew assemble` at the repo root builds JVM artifacts only. To also build the comparison page and the MkDocs site, run `./gradlew assembleWithDocs` or `./gradlew generateDocs` (CI publishes the docs with `generateDocs`). These need Python for the site, plus Node with npm for the comparison page.
+Plain `./gradlew assemble` at the repo root builds JVM artifacts only. To also build the comparison page and the Zensical site, run `./gradlew assembleWithDocs` or `./gradlew generateDocs` (CI publishes the docs with `generateDocs`). These need Python 3.11 or newer for the site, plus Node with npm for the comparison page.
 
 ## Docs checks
 
@@ -158,7 +158,7 @@ Use one command for local docs verification:
 ./gradlew docsSite
 ```
 
-This task runs the Gradle MkDocs plugin (with dependencies from `docs/requirements.txt`) and performs `mkdocs build --strict --site-dir _site`.
+This task installs `docs/requirements.txt` into the Gradle Python environment and runs `zensical build --strict -f mkdocs.yml`, which writes the site to `_site`. It needs Python 3.11 or newer.
 
 To build the interactive comparator (and run the four external formatters via Spotless) into `build/compare.html`, run:
 

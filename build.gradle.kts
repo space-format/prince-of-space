@@ -13,8 +13,8 @@ import net.ltgt.gradle.errorprone.errorprone
 buildscript {
     dependencies {
         constraints {
-            // Raises the version the MkDocs plugin brings in through Testcontainers.
-            // Remove once the MkDocs plugin resolves commons-compress 1.28.0 or newer by itself.
+            // Raises the version the Python plugin (ru.vyarus.use-python) brings in through Testcontainers.
+            // Remove once the Python plugin resolves commons-compress 1.28.0 or newer by itself.
             classpath(libs.commons.compress)
         }
     }
@@ -22,7 +22,7 @@ buildscript {
 
 plugins {
     alias(libs.plugins.errorprone) apply false
-    alias(libs.plugins.mkdocs.build)
+    alias(libs.plugins.use.python)
     alias(libs.plugins.spotless)
     alias(libs.plugins.test.logger)
 }
@@ -135,20 +135,7 @@ spotless {
     }
 }
 
-mkdocs {
-    strict = true
-    sourcesDir = "."
-    buildDir = "_site"
-    updateSiteUrl = false
-    publish {
-        docPath = ""
-        rootRedirect = false
-    }
-}
-
 python {
-    // The MkDocs plugin adds its own package versions, which would win over the requirements file.
-    modules.clear()
     requirements.file = "docs/requirements.txt"
 }
 
@@ -174,12 +161,31 @@ val generateCompareHtml by tasks.registering(Exec::class) {
 
 val docsSite = tasks.register<Exec>("docsSite") {
     group = "documentation"
-    description = "Build docs site with strict MkDocs checks into _site."
+    description = "Build docs site with strict Zensical checks into _site."
     dependsOn("pipInstall")
     inputs.file(layout.projectDirectory.file("mkdocs.yml"))
     inputs.dir(layout.projectDirectory.dir("docs"))
     outputs.dir(layout.projectDirectory.dir("_site"))
-    commandLine("sh", "-lc", "set -eu; ./.gradle/python/bin/python -m mkdocs build --strict --site-dir _site -f mkdocs.yml")
+    // Zensical's strict build passes with a navigation page that does not exist, a lost or misspelled privacy plugin
+    // or a lost site_dir, so the checks after it catch each of those.
+    commandLine(
+        "sh",
+        "-lc",
+        """
+        set -eu
+        rm -rf _site
+        ./.gradle/python/bin/zensical build --strict -f mkdocs.yml
+        test -f _site/index.html || { echo "_site/index.html is missing" >&2; exit 1; }
+        if grep -rhoE '<a href="([^":#]*/)?[^"/:#]*[^"/:#.][^"/:#]*" class="md-(nav|tabs)__link' _site --include='*.html'; then
+            echo "a built menu link points at a file that is not a page" >&2
+            exit 1
+        fi
+        if grep -rqE '<link[^>]*//fonts[.](googleapis|gstatic)[.]com' _site --include='*.html'; then
+            echo "a built page loads Google fonts: the privacy plugin is not applied" >&2
+            exit 1
+        fi
+        """.trimIndent(),
+    )
 }
 tasks.register("generateDocs") {
     group = "documentation"
@@ -189,7 +195,7 @@ tasks.register("generateDocs") {
 tasks.register("assembleWithDocs") {
     group = "build"
     description =
-        "Runs all assemble tasks plus generateDocs (MkDocs + Python). Plain `./gradlew assemble` stays JVM-only."
+        "Runs all assemble tasks plus generateDocs (Zensical + Python). Plain `./gradlew assemble` stays JVM-only."
     dependsOn(tasks.assemble, tasks.named("generateDocs"))
 }
 

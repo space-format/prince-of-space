@@ -31,7 +31,7 @@ replay_pid*
 .tmp_*
 *.tmp
 
-# MkDocs (local `mkdocs build` output)
+# Docs site (local `zensical build` output)
 _site/
 
 # Claude Code
