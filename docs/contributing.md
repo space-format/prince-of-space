@@ -68,8 +68,8 @@ On Windows, run it in Git Bash, because PowerShell does not accept the `REGENERA
 This writes what the formatter prints today, bug included, to the scenario's `output/` folder, so no test fails yet.
 Stage the folder with `git add`. After your fix, run the command again: `git diff` then shows what the fix changed.
 Check that every change is right, because the command accepts whatever the formatter prints. Then stage the changed
-files too. From then on `./gradlew :core:test` compares the formatter with these files, so the scenario is also your
-test.
+files too, and any new ones that `git status` lists. From then on `./gradlew :core:test` compares the formatter with
+these files, so the scenario is also your test.
 
 If you started with a test and your fix changes what the formatter prints, [add or update a scenario too](#code).
 
