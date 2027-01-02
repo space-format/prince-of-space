@@ -30,7 +30,7 @@ async function formatJavaDocument(
     return [];
   }
   const cfg = vscode.workspace.getConfiguration("princeOfSpace");
-  const javaBin = cfg.get<string>("javaExecutable") ?? "java";
+  const javaBin = cfg.get<string>("javaExecutable")?.trim() || "java";
   const opts: FormatterOptions = {
     javaVersion: cfg.get<number>("javaVersion") ?? 17,
     indentStyle: cfg.get<string>("indentStyle") ?? "SPACES",

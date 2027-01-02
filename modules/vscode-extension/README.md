@@ -49,6 +49,7 @@ A file that does not parse is left unchanged, and an error says why.
 The extension includes the formatter of its own release. To use a different one, download its
 `prince-of-space-cli-<version>.jar` from the
 [GitHub releases](https://github.com/space-format/prince-of-space/releases) and set `princeOfSpace.cliJar` to its path.
+The oldest JAR that works is 1.5.0.
 Clear the setting to go back to the included formatter.
 
 See the [formatting rules](https://github.com/space-format/prince-of-space/blob/main/docs/formatting-rules.md) for

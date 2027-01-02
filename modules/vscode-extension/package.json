@@ -91,7 +91,7 @@
   "scripts": {
     "compile": "node scripts/require-node-version.cjs && tsc -p ./",
     "watch": "node scripts/require-node-version.cjs && tsc -watch -p ./",
-    "test": "npm run compile && node --test out/cliArgs.test.js out/javaRuntime.test.js",
+    "test": "npm run compile && node --test out/cliArgs.test.js out/javaRuntime.test.js out/formatter.test.js",
     "vscode:prepublish": "npm run compile"
   },
   "devDependencies": {
