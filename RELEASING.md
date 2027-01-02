@@ -428,11 +428,20 @@ A run of any other commit stops:
 - at Central validation, if Central already has the version but neither names its commit (for
   example, it was published by hand in the Portal).
 
-In the second case, confirm which commit built the published files, create the tag `vX.Y.Z`
-on it, and run that commit again.
+In the second case, find the **Release** run on `main` that built the published files. If it can
+still be re-run, create the tag `vX.Y.Z` on its commit and use **Re-run failed jobs** on that run.
+A new run cannot replace it: it builds the current `main`, refuses the latest tag's version, and
+a run from a tag cannot use the `release` environment. Without such a run, automatic recovery is
+not available; finish the tag and GitHub Release by hand, or release the next version.
 
-If publishing failed and the Portal shows that nothing was published, and you want to release
-a newer commit as the same version, delete the record first:
+A failed or timed-out publish request does not show that nothing was published: Central publishes
+in the background. Keep the record while the outcome is uncertain, including while the deployment
+is `PUBLISHING`. To release a newer commit as the same version, delete the record only when both
+are true:
+
+- in the Portal, that deployment can no longer publish (it is `FAILED`, or you dropped it while it
+  was `VALIDATED`) and the version is not published;
+- no run of that version is running, queued or waiting for approval.
 
 ```bash
 gh api -X DELETE repos/space-format/prince-of-space/git/refs/release-commits/vX.Y.Z
