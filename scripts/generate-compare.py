@@ -245,7 +245,7 @@ function pair(A,B,edits){
     for(let j=0;j<n;j++){
       const l=j<dels.length?dels[j]:null;
       const r=j<ins.length?ins[j]:null;
-      rows.push({l,r,cls:l&&r?'chg':l?'del':'ins'});
+      rows.push({l,r,cls:l!==null&&r!==null?'chg':l!==null?'del':'ins'});
     }
   };
   let dels=[],ins=[];
@@ -372,8 +372,10 @@ function jump(){
   const top=heading.getBoundingClientRect().top-left.getBoundingClientRect().top+left.scrollTop;
   left.scrollTop=top;
   document.getElementById('rightPane').scrollTop=top;
-  heading.querySelector('h2').focus({preventScroll:true});
-  left.scrollIntoView({block:'nearest'});
+  left.scrollLeft=document.getElementById('rightPane').scrollLeft=0;
+  // The panes are last on the page. Focusing then brings the heading into view in a page that frames this one.
+  window.scrollTo(0,document.documentElement.scrollHeight);
+  heading.querySelector('h2').focus();
 }
 
 // Synchronized scrolling
