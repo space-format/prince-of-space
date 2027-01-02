@@ -13,6 +13,7 @@ Pick the one that matches how you work. You only need one.
 | Format as part of a Gradle build | [Spotless with Gradle](#spotless-with-gradle) |
 | Format as part of a Maven build | [Spotless with Maven](#spotless-with-maven) |
 | Format while you edit | [IntelliJ IDEA](#intellij-idea) or [VS Code](#vs-code) |
+| Format on save in Neovim, Vim, Helix, Emacs or Sublime Text | [Editor Setup](editor-setup.md) |
 | Format files from a terminal | [Command line](#command-line) |
 | Call the formatter from your own Java code | [Library](#library) |
 
