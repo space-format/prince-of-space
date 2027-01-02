@@ -83,6 +83,8 @@ String formatted = formatter.format(sourceCode);
 <!-- --8<-- [start:spotless-gradle] -->
 As of [Spotless Gradle plugin 8.9.0](https://github.com/diffplug/spotless/releases/tag/gradle%2F8.9.0), `princeOfSpace()` is a built-in Spotless step — no extra classpath wiring required:
 
+The block below is for `build.gradle.kts`. In a Groovy `build.gradle`, replace the line `java` inside `plugins` with `id 'java'`.
+
 ```kotlin
 plugins {
     java
@@ -183,7 +185,7 @@ The plugin is not on JetBrains Marketplace, so you install it from a file. It ne
 3. Restart the IDE if it asks you to.
 4. Open a Java file and choose **Code > Reformat with Prince of Space...**
 
-**Settings > Tools > Prince of Space** — configure all 7 options, and choose a fixed Java level or inherit from the module. The plugin also formats Java files when you save them; untick that there if you prefer.
+**Settings > Tools > Prince of Space** — configure all 7 options, and choose a fixed Java level or inherit from the module. The plugin also formats Java files when you save them. To stop that, untick **Run Prince of Space formatter when saving Java files** there; you make that choice in each project.
 <!-- --8<-- [end:intellij] -->
 
 To build the plugin from source instead:

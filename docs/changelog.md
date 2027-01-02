@@ -1,5 +1,5 @@
 ---
-description: What changed in each Prince of Space release.
+description: What changed in the newest Prince of Space release.
 ---
 
 --8<-- "CHANGELOG.md"

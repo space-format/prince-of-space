@@ -1,5 +1,5 @@
 ---
-description: How fast Prince of Space formats code, and how to run the speed measurements.
+description: How the formatting speed of Prince of Space is measured, and where to find the latest results.
 ---
 
 # Performance notes
