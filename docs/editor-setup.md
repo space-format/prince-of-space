@@ -145,6 +145,7 @@ If your project already formats with [Spotless](https://github.com/diffplug/spot
 Install [ALE](https://github.com/dense-analysis/ale), then add this to your `vimrc`:
 
 ```vim
+filetype on
 function! PrinceOfSpace(buffer) abort
   return {'command': 'prince-of-space --stdin'}
 endfunction
