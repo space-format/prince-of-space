@@ -688,7 +688,9 @@ final class CommentUtils {
 
     private static void captureBeforeKeyword(Node statement, Node owner, JavaToken keyword) {
         previousCodeToken(keyword).ifPresent(left -> {
-            Position start = left.getRange().orElseThrow().end;
+            Position leftEnd = left.getRange().orElseThrow().end;
+            // Only a body written without braces ends otherwise, and a comment beside it stays with that statement.
+            Position start = left.getText().equals("}") ? leftEnd : new Position(leftEnd.line, Integer.MAX_VALUE);
             Position end = keyword.getRange().orElseThrow().begin;
             keywordGapEnd(left, keyword).ifPresent(limit -> {
                 List<Comment> comments = takeCommentsBetween(statement, start, limit, comment -> true);

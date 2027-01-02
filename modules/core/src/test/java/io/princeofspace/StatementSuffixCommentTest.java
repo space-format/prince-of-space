@@ -850,6 +850,15 @@ class StatementSuffixCommentTest {
         return formatted;
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"continue;", "break;", "assert y;"})
+    void commentBesideAnUnbracedDoBody_staysWithThatStatement(String body) {
+        String formatted = new Formatter(CONFIG).format(inMethod("do " + body + " // body\n// own\nwhile (x);\n"));
+        assertThat(formatted).doesNotContain("} // body").containsOnlyOnce("// body").containsPattern("\n *// own\n");
+        assertThat(formatted.indexOf("// body")).isLessThan(formatted.indexOf('}'));
+        assertThat(new Formatter(CONFIG).format(formatted)).isEqualTo(formatted);
+    }
+
     private static void assertSingleCopy(int level, boolean trailingCommas, String input, String expected) {
         FormatterConfig config = FormatterConfig.builder()
                 .javaLanguageLevel(JavaLanguageLevel.of(level))
