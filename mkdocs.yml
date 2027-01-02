@@ -54,6 +54,7 @@ docs_dir: docs
 nav:
   - Home: index.md
   - User Guide:
+    - Editor Setup: editor-setup.md
     - Formatting Rules: formatting-rules.md
     - Canonical Formatting Rules: canonical-formatting-rules.md
     - Output Showcase: output-showcase.md

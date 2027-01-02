@@ -143,6 +143,8 @@ Common flags:
 | `-r` | Recurse into directories |
 | `-v` | Verbose progress on stderr |
 
+To format on save in Neovim, Vim, Helix, Emacs or Sublime Text with the released CLI, see [Format on save in your editor](docs/editor-setup.md).
+
 ### IntelliJ Plugin
 
 **Settings > Tools > Prince of Space** — configure all 7 options, choose a fixed Java level or inherit from the module, and optionally enable format-on-save. Format via **Code > Reformat with Prince of Space...**
