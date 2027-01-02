@@ -25,7 +25,7 @@ description: Start here for the Prince of Space Java formatter documentation, wi
 | [Decision Register](technical-decision-register.md) | Design decisions and the reasons for them |
 | [Showroom Scenarios](showroom-scenarios.md) | How the showroom scenario folders, expected files and Java levels fit together |
 | [Evaluation](evaluation.md) | Testing against the Guava and Spring codebases: how to run it and the latest results |
-| [Benchmarks](benchmarks.md) | How fast the formatter is, and how to measure it |
+| [Benchmarks](benchmarks.md) | How formatting speed is measured, and where to find the latest results |
 | [Changelog](changelog.md) | Release history |
 
 ## Background
