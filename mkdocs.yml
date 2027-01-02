@@ -55,6 +55,7 @@ nav:
   - Home: index.md
   - User Guide:
     - Formatting Rules: formatting-rules.md
+    - Editor Setup: editor-setup.md
     - Canonical Formatting Rules: canonical-formatting-rules.md
     - Output Showcase: output-showcase.md
     - Interactive Comparator: comparator.md
