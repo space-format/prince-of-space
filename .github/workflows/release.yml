@@ -391,18 +391,26 @@ jobs:
           sha256sum --check --strict --quiet SHA256SUMS
           printf '%s\n' "${to_sign[@]}" | LC_ALL=C sort > "$RUNNER_TEMP/files-to-sign"
 
-      # A run can wait days for approval; do not publish a version another commit has taken.
-      - name: Check the release tag is free
+      # A run can wait days for approval. A version belongs to the commit that published it,
+      # recorded before publishing (refs/release-commits/) and tagged after.
+      - name: Check no other commit holds the version
+        id: hold
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAGGED="$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/v${RELEASE_VERSION}" \
-            --jq ".[] | select(.ref == \"refs/tags/v${RELEASE_VERSION}\") | .object.sha")"
-          if [[ -n "$TAGGED" && "$TAGGED" != "$GITHUB_SHA" ]]; then
-            echo "::error::Tag v${RELEASE_VERSION} already points at ${TAGGED}, not at this run's ${GITHUB_SHA}."
-            exit 1
-          fi
+          HELD=false
+          for ref in "tags/v${RELEASE_VERSION}" "release-commits/v${RELEASE_VERSION}"; do
+            SHA="$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/${ref}" \
+              --jq ".[] | select(.ref == \"refs/${ref}\") | .object.sha")"
+            if [[ "$SHA" == "$GITHUB_SHA" ]]; then
+              HELD=true
+            elif [[ -n "$SHA" ]]; then
+              echo "::error::refs/${ref} already points at ${SHA}, not at this run's ${GITHUB_SHA}."
+              exit 1
+            fi
+          done
+          echo "held=${HELD}" >> "$GITHUB_OUTPUT"
 
       - name: Sign Maven files
         env:
@@ -484,6 +492,7 @@ jobs:
         if: ${{ !inputs.dry_run }}
         env:
           SONATYPE_CENTRAL_TOKEN: ${{ secrets.SONATYPE_CENTRAL_TOKEN }}
+          VERSION_HELD: ${{ steps.hold.outputs.held }}
         run: |
           DEPLOYMENT_ID="${{ steps.upload.outputs.deployment_id }}"
           SKIP_CENTRAL_PUBLISH=false
@@ -507,6 +516,10 @@ jobs:
                   | ($errs | length > 0)
                   and ($errs | all(test("already exists")))
                 ' >/dev/null; then
+                  if [[ "$VERSION_HELD" != "true" ]]; then
+                    echo "::error::Central already has this version, and nothing shows that this commit published it. See Recovery in RELEASING.md."
+                    exit 1
+                  fi
                   echo "::warning::All Central validation errors are duplicate coordinates (already exists)."
                   echo "::warning::Treating this as already-published and continuing release workflow."
                   SKIP_CENTRAL_PUBLISH=true
@@ -517,6 +530,24 @@ jobs:
             esac
           done
           echo "SKIP_CENTRAL_PUBLISH=${SKIP_CENTRAL_PUBLISH}" >> "$GITHUB_ENV"
+
+      # Publishing cannot be undone, so the commit is recorded first.
+      - name: Record the publishing commit
+        if: ${{ !inputs.dry_run && env.SKIP_CENTRAL_PUBLISH != 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GH_ACTIONS_PUSH_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          export GH_TOKEN="$(printf '%s' "${GITHUB_TOKEN:-}" | tr -d '\r\n')"
+          REF="release-commits/v${RELEASE_VERSION}"
+          RECORDED="$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/${REF}" \
+            --jq ".[] | select(.ref == \"refs/${REF}\") | .object.sha")"
+          if [[ -z "$RECORDED" ]]; then
+            gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f "ref=refs/${REF}" -f "sha=${GITHUB_SHA}" >/dev/null
+          elif [[ "$RECORDED" != "$GITHUB_SHA" ]]; then
+            echo "::error::refs/${REF} points at ${RECORDED}, not at this run's ${GITHUB_SHA}."
+            exit 1
+          fi
 
       - name: Publish to Maven Central
         if: ${{ !inputs.dry_run && env.SKIP_CENTRAL_PUBLISH != 'true' }}
