@@ -4,7 +4,7 @@ This document is the canonical, normative rule set for Prince of Space formatter
 
 - If this document conflicts with any other prose doc, this document wins.
 - Any formatter behavior change or bugfix must align with this document.
-- If behavior changes intentionally, update this document in the same PR and record the rationale in `docs/technical-decision-register.md`.
+- If behavior changes intentionally, update this document in the same PR and record the rationale in `docs/technical-decision-register.md`, or note in the PR that you leave that record to a maintainer.
 
 ## Scope
 
