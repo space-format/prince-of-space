@@ -25,6 +25,8 @@ on:
       - "build.gradle.kts"
       - "settings.gradle.kts"
       - "CHANGELOG.md"
+      - "README.md"
+      - "RELEASING.md"
   workflow_dispatch:
 
 permissions:

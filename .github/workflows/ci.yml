@@ -135,6 +135,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
+      - name: Run comparison page tests
+        run: node --test scripts/generate-compare.test.mjs
+
       - name: Build comparison page
         run: ./gradlew generateCompareHtml --no-daemon
 

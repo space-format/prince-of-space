@@ -1,3 +1,7 @@
+---
+description: Set up Prince of Space with older Spotless plugins, older Maven coordinates or the old VS Code extension.
+---
+
 # Older Releases & Legacy Setup
 
 This page covers setup for older Spotless plugins (Gradle before 8.9.0, Maven before 3.9.0), programmatic `FormatterConfig` composition, Maven coordinates for versions before 2.4.2, and upgrading from the previous VS Code extension ID. Most users should follow the [README Quick Start](https://github.com/space-format/prince-of-space#quick-start): the library and the built-in `princeOfSpace()` Spotless step.
