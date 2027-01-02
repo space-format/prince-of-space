@@ -466,20 +466,21 @@ jobs:
         env:
           SONATYPE_CENTRAL_TOKEN: ${{ secrets.SONATYPE_CENTRAL_TOKEN }}
         run: |
+          SONATYPE_CENTRAL_TOKEN="$(printf '%s' "$SONATYPE_CENTRAL_TOKEN" | tr -d '\r\n')"
           # Upload returns Content-Type text/plain with a raw deployment UUID, not JSON.
           # https://central.sonatype.org/publish/publish-portal-api/#uploading-a-deployment-bundle
           RESPONSE=$(curl --silent --show-error --fail --request POST --config - \
             --form "bundle=@$GITHUB_WORKSPACE/central-bundle.zip" \
             https://central.sonatype.com/api/v1/publisher/upload \
             <<<"header = \"Authorization: Bearer $SONATYPE_CENTRAL_TOKEN\"")
-          echo "Response: $RESPONSE"
           RESPONSE_TRIMMED=$(echo "$RESPONSE" | tr -d '\r\n' | xargs)
           if [[ "${RESPONSE_TRIMMED:0:1}" == '{' ]]; then
             DEPLOYMENT_ID=$(echo "$RESPONSE_TRIMMED" | jq -r '.deploymentId // empty')
           else
             DEPLOYMENT_ID="$RESPONSE_TRIMMED"
           fi
-          if [[ -z "$DEPLOYMENT_ID" ]]; then
+          # Anything else must not reach a later step, or the log.
+          if [[ ! "$DEPLOYMENT_ID" =~ ^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$ ]]; then
             echo "::error::Upload failed — no deployment ID in response"
             exit 1
           fi
@@ -493,8 +494,9 @@ jobs:
         env:
           SONATYPE_CENTRAL_TOKEN: ${{ secrets.SONATYPE_CENTRAL_TOKEN }}
           VERSION_HELD: ${{ steps.hold.outputs.held }}
+          DEPLOYMENT_ID: ${{ steps.upload.outputs.deployment_id }}
         run: |
-          DEPLOYMENT_ID="${{ steps.upload.outputs.deployment_id }}"
+          SONATYPE_CENTRAL_TOKEN="$(printf '%s' "$SONATYPE_CENTRAL_TOKEN" | tr -d '\r\n')"
           SKIP_CENTRAL_PUBLISH=false
           for i in $(seq 1 18); do
             sleep 10
@@ -557,9 +559,11 @@ jobs:
         if: ${{ !inputs.dry_run && env.SKIP_CENTRAL_PUBLISH != 'true' }}
         env:
           SONATYPE_CENTRAL_TOKEN: ${{ secrets.SONATYPE_CENTRAL_TOKEN }}
+          DEPLOYMENT_ID: ${{ steps.upload.outputs.deployment_id }}
         run: |
+          SONATYPE_CENTRAL_TOKEN="$(printf '%s' "$SONATYPE_CENTRAL_TOKEN" | tr -d '\r\n')"
           curl --silent --fail --request POST --config - \
-            "https://central.sonatype.com/api/v1/publisher/deployment/${{ steps.upload.outputs.deployment_id }}" \
+            "https://central.sonatype.com/api/v1/publisher/deployment/$DEPLOYMENT_ID" \
             <<<"header = \"Authorization: Bearer $SONATYPE_CENTRAL_TOKEN\""
           echo "Publication triggered — artifacts will appear on Maven Central within ~15 minutes."
 
