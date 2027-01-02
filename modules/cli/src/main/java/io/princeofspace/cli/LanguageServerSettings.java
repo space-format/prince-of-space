@@ -24,6 +24,10 @@ final class LanguageServerSettings {
     /** Clients that send the settings of several servers at once keep each server's own under its name. */
     private static final String SECTION = "prince-of-space";
 
+    private static final List<String> OPTIONS = Arrays.stream(FormatterConfig.class.getRecordComponents())
+            .map(RecordComponent::getName)
+            .toList();
+
     private LanguageServerSettings() {}
 
     /**
@@ -49,7 +53,7 @@ final class LanguageServerSettings {
                 .javaLanguageLevel(defaults.javaLanguageLevel());
         List<String> problems = new ArrayList<>();
         for (Map.Entry<String, JsonElement> option : options.entrySet()) {
-            if (option.getValue().isJsonNull()) {
+            if (option.getValue().isJsonNull() && OPTIONS.contains(option.getKey())) {
                 continue;
             }
             try {
@@ -90,10 +94,7 @@ final class LanguageServerSettings {
             case "trailingCommas" -> builder.trailingCommas(bool(name, value));
             case "javaLanguageLevel" -> builder.javaLanguageLevel(javaLanguageLevel(name, value));
             default -> throw new IllegalArgumentException("unknown option \"" + name + "\" (the options are "
-                    + Arrays.stream(FormatterConfig.class.getRecordComponents())
-                            .map(RecordComponent::getName)
-                            .collect(Collectors.joining(", "))
-                    + ")");
+                    + String.join(", ", OPTIONS) + ")");
         }
     }
 

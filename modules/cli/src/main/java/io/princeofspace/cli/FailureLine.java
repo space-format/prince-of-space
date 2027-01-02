@@ -39,6 +39,11 @@ final class FailureLine {
         }
         String problem = parseFailure.problemMessages().get(0).lines().findFirst().orElse("");
         problem = EXPECTED_TOKENS.matcher(problem).replaceFirst("");
+        // This comes first because the problem quotes the token, and a string literal can hold text like a position.
+        Matcher beforeFirstToken = BEFORE_FIRST_TOKEN.matcher(source);
+        if (problem.startsWith(FIRST_TOKEN_PROBLEM) && beforeFirstToken.lookingAt()) {
+            return after(beforeFirstToken.group(), problem);
+        }
         Matcher position = LINE_AND_COLUMN.matcher(problem);
         if (position.find()) {
             return at(
@@ -49,10 +54,6 @@ final class FailureLine {
         Matcher offset = OFFSET.matcher(problem);
         if (offset.find()) {
             return after(source.substring(0, Integer.parseInt(offset.group(1))), offset.replaceFirst(""));
-        }
-        Matcher beforeFirstToken = BEFORE_FIRST_TOKEN.matcher(source);
-        if (problem.startsWith(FIRST_TOKEN_PROBLEM) && beforeFirstToken.lookingAt()) {
-            return after(beforeFirstToken.group(), problem);
         }
         return problem;
     }

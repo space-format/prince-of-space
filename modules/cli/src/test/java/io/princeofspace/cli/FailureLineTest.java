@@ -31,6 +31,8 @@ class FailureLineTest {
             value = {
                 "<<<<<<< HEAD\\npackage a;\\n            | line 1, column 1: Parse error. Found \"<<\"",
                 "#!/usr/bin/java\\n\\n\\t} class T {}    | line 3, column 2: Parse error. Found \"}\"",
+                "\" at source offset 9999\" class T {}    | line 1, column 1: Parse error. Found  \"\\\" at source offset 9999\\\"\" <STRING_LITERAL>",
+                "\" at line 99, column 9\" class T {}    | line 1, column 1: Parse error. Found  \"\\\" at line 99, column 9\\\"\" <STRING_LITERAL>",
                 "/* a\\r\\n * } */ // \u2028 }\\r\\n /**/ } class T {} | line 3, column 7: Parse error. Found \"}\"",
             })
     void namesTheFirstTokenWhenItIsWrong(String source, String expected) {

@@ -53,7 +53,7 @@ class LanguageServerSettingsTest {
     void namesEveryUnknownOptionAndWrongValue() {
         JsonElement settings = json("""
                 {"lineLenght": 90, "indentSize": "four", "lineLength": 0, "wrapStyle": "fancy",
-                 "trailingCommas": "yes", "javaLanguageLevel": 99}""");
+                 "trailingCommas": "yes", "javaLanguageLevel": 99, "indentWidth": null}""");
 
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> LanguageServerSettings.read(DEFAULTS, settings, null))
@@ -62,7 +62,8 @@ class LanguageServerSettingsTest {
                 .withMessageContaining("lineLength must be a whole number above 0, got: 0")
                 .withMessageContaining("wrapStyle must be \"wide\" or \"narrow\" or \"balanced\", got: \"fancy\"")
                 .withMessageContaining("trailingCommas must be true or false, got: \"yes\"")
-                .withMessageContaining("javaLanguageLevel: Unsupported Java release 99");
+                .withMessageContaining("javaLanguageLevel: Unsupported Java release 99")
+                .withMessageContaining("unknown option \"indentWidth\"");
     }
 
     private static JsonElement json(String text) {

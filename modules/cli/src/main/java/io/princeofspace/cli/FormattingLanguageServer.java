@@ -114,9 +114,12 @@ final class FormattingLanguageServer implements LanguageServer, TextDocumentServ
         Integer clientProcess = params.getProcessId();
         if (clientProcess != null) {
             // Another program can hold the input open after the client's process is gone.
-            ProcessHandle.of(clientProcess).ifPresent(process -> {
-                var unused = process.onExit().thenRun(() -> stopped.complete(null));
-            });
+            ProcessHandle.of(clientProcess)
+                    .ifPresentOrElse(
+                            process -> {
+                                var unused = process.onExit().thenRun(() -> stopped.complete(null));
+                            },
+                            () -> stopped.complete(null));
         }
         initializationOptions = params.getInitializationOptions();
         applySettings(null);

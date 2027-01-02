@@ -172,6 +172,18 @@ class LanguageServerJarTest {
         assertThat(process.waitFor(30, SECONDS)).isTrue();
     }
 
+    @Test
+    void endsWhenTheClientProcessIsAlreadyGone() throws Exception {
+        Process client = start(JAR, "--stdin");
+        client.destroyForcibly().waitFor();
+        InitializeParams params = new InitializeParams();
+        params.setProcessId((int) client.pid());
+
+        var unused = server.initialize(params);
+
+        assertThat(process.waitFor(30, SECONDS)).isTrue();
+    }
+
     /** A download to the same path writes over the JAR, and then Java cannot load the classes it has not used yet. */
     @Test
     void endsWithItsClientAfterTheJarIsWrittenOver(@TempDir Path folder) throws Exception {
