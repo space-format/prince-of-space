@@ -77,6 +77,7 @@ nav:
     - Canonical Formatting Rules: canonical-formatting-rules.md
     - Output Showcase: output-showcase.md
     - Interactive Comparator: comparator.md
+    - Language Server: language-server.md
     - Older Releases: older-releases.md
   - Contributing:
     - Architecture: architecture.md

@@ -47,7 +47,8 @@ import static java.util.Objects.requireNonNullElse;
  *
  * <p><b>Exit codes:</b> {@code 0} success; {@code 1} {@code --check} found files needing format; {@code 2}
  * user error, parse failure, I/O, or other format failure; {@code 3} non-convergent format (likely formatter
- * defect — see {@link FormatResult.NonConvergent}).
+ * defect — see {@link FormatResult.NonConvergent}). {@code --language-server} exits {@code 0} after the client asked it
+ * to shut down and {@code 1} otherwise, as its protocol requires.
  *
  * <p>Picocli assigns {@link CommandLine.Option}-annotated fields via reflection before {@link #call()};
  * IntelliJ otherwise reports false positives (unused, local-variable, or final-field suggestions).
@@ -144,6 +145,14 @@ public final class Main implements Callable<Integer> {
     private static final int DAEMON_STATUS_OK = 0;
 
     @CommandLine.Option(
+            names = "--language-server",
+            description =
+                    "Run a language server over stdin/stdout that formats Java for an editor. The editor's settings "
+                            + "override the formatting options given here. Mutually exclusive with --stdin, "
+                            + "--stdio-daemon and PATH arguments.")
+    private boolean languageServer;
+
+    @CommandLine.Option(
             names = {"-r", "--recursive"},
             description = "When arguments are directories, find .java files recursively.")
     private boolean recursive;
@@ -186,17 +195,25 @@ public final class Main implements Callable<Integer> {
     @Override
     public Integer call() {
         try {
-            Formatter formatter =
-                    new Formatter(
-                            FormatterConfig.builder()
-                                    .javaLanguageLevel(JavaLanguageLevel.of(javaVersion))
-                                    .indentStyle(indentStyle)
-                                    .indentSize(indentSize)
-                                    .lineLength(lineLength)
-                                    .wrapStyle(wrapStyle)
-                                    .closingParenOnNewLine(closingParenOnNewLine)
-                                    .trailingCommas(trailingCommas)
-                                    .build());
+            FormatterConfig config =
+                    FormatterConfig.builder()
+                            .javaLanguageLevel(JavaLanguageLevel.of(javaVersion))
+                            .indentStyle(indentStyle)
+                            .indentSize(indentSize)
+                            .lineLength(lineLength)
+                            .wrapStyle(wrapStyle)
+                            .closingParenOnNewLine(closingParenOnNewLine)
+                            .trailingCommas(trailingCommas)
+                            .build();
+            if (languageServer) {
+                if (stdin || stdioDaemon || !paths.isEmpty()) {
+                    errLine("error: --language-server cannot be combined with --stdin, --stdio-daemon or PATH arguments");
+                    return 2;
+                }
+                Formatter.validateJavaRelease(javaVersion);
+                return new FormattingLanguageServer(config).run(System.in, System.out);
+            }
+            Formatter formatter = new Formatter(config);
             if (stdioDaemon && stdin) {
                 errLine("error: --stdio-daemon cannot be combined with --stdin");
                 return 2;

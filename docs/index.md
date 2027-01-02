@@ -16,6 +16,7 @@ description: Start here for the Prince of Space Java formatter documentation, wi
 | [Formatting Rules](formatting-rules.md) | All formatting rules, the 7 configuration options, and examples of how each option affects output |
 | [Output Showcase](output-showcase.md) | Side-by-side comparison of `balanced`, `wide`, and `narrow` wrap styles, and closing-paren placement |
 | [Interactive Comparator](comparator.md) | Pick a Java version and two configs to compare formatted output side-by-side |
+| [Language Server](language-server.md) | Format on save in an editor without starting Java each time: start options, settings, and Neovim setup |
 | [Older Releases](older-releases.md) | Setup for older Spotless plugins, programmatic `FormatterConfig` use, Maven coordinates before 2.4.2, and the previous VS Code extension ID |
 
 ## For contributors

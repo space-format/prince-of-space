@@ -1,0 +1,203 @@
+package io.princeofspace.cli;
+
+import com.google.gson.JsonParser;
+import io.princeofspace.Formatter;
+import io.princeofspace.model.FormatterConfig;
+import org.eclipse.lsp4j.DidChangeConfigurationParams;
+import org.eclipse.lsp4j.DidChangeTextDocumentParams;
+import org.eclipse.lsp4j.DidOpenTextDocumentParams;
+import org.eclipse.lsp4j.DocumentFormattingParams;
+import org.eclipse.lsp4j.FormattingOptions;
+import org.eclipse.lsp4j.InitializeParams;
+import org.eclipse.lsp4j.InitializedParams;
+import org.eclipse.lsp4j.MessageActionItem;
+import org.eclipse.lsp4j.MessageParams;
+import org.eclipse.lsp4j.PublishDiagnosticsParams;
+import org.eclipse.lsp4j.ShowMessageRequestParams;
+import org.eclipse.lsp4j.TextDocumentContentChangeEvent;
+import org.eclipse.lsp4j.TextDocumentIdentifier;
+import org.eclipse.lsp4j.TextDocumentItem;
+import org.eclipse.lsp4j.TextEdit;
+import org.eclipse.lsp4j.VersionedTextDocumentIdentifier;
+import org.eclipse.lsp4j.launch.LSPLauncher;
+import org.eclipse.lsp4j.services.LanguageClient;
+import org.eclipse.lsp4j.services.LanguageServer;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.LinkedBlockingQueue;
+
+import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** Speaks the language server protocol with the packaged JAR, as an editor does. */
+@Timeout(60)
+class LanguageServerJarTest {
+    private static final String URI = "file:///T.java";
+    private static final String SOURCE = "class T { void m() { call(first, second); } }";
+
+    private final BlockingQueue<String> shownMessages = new LinkedBlockingQueue<>();
+    private Process process;
+    private LanguageServer server;
+
+    @BeforeEach
+    void startServer() throws IOException {
+        process = start("--language-server", "--indent-size", "3");
+        var launcher = LSPLauncher.createClientLauncher(new Client(), process.getInputStream(), process.getOutputStream());
+        var unused = launcher.startListening();
+        server = launcher.getRemoteProxy();
+    }
+
+    @AfterEach
+    void stopServer() {
+        process.destroyForcibly();
+    }
+
+    @Test
+    void formatsWithTheCommandLineOptionsAndTheSettingsInForce() {
+        initialize("{\"lineLength\": 20}", null);
+        open(SOURCE);
+        String formatted = format();
+        assertThat(formatted).isEqualTo(formatter(FormatterConfig.builder().indentSize(3).lineLength(20)).format(SOURCE));
+
+        change(formatted);
+        assertThat(edits()).as("formatting again changes nothing").isEmpty();
+
+        changeSettings("{\"indentSize\": 2}");
+        assertThat(format()).isEqualTo(formatter(FormatterConfig.builder().indentSize(2)).format(SOURCE));
+    }
+
+    @Test
+    void reportsASyntaxErrorInsteadOfAnEdit() {
+        initialize(null, null);
+        open("class T {\r\n  int x = ;\r\n}\r\n");
+
+        assertThat(server.getTextDocumentService().formatting(request()))
+                .failsWithin(30, SECONDS)
+                .withThrowableThat()
+                .withMessageEndingWith("Cannot format: line 2, column 9: Parse error. Found \";\"");
+    }
+
+    @Test
+    void namesAWrongSettingAndFormatsOnlyOnceItIsFixed() throws InterruptedException {
+        initialize("{\"lineLenght\": 100}", null);
+        open(SOURCE);
+
+        assertThat(shownMessages.poll(30, SECONDS)).contains("unknown option \"lineLenght\"");
+        assertThat(server.getTextDocumentService().formatting(request()))
+                .failsWithin(30, SECONDS)
+                .withThrowableThat()
+                .withMessageContaining("unknown option \"lineLenght\"");
+
+        changeSettings("{\"lineLength\": 100}");
+        assertThat(format()).contains("call(first, second);");
+    }
+
+    @Test
+    void endsWithSuccessWhenTheClientAsksItToExit() throws InterruptedException {
+        initialize(null, null);
+        server.shutdown().join();
+        server.exit();
+
+        assertThat(process.waitFor(30, SECONDS)).isTrue();
+        assertThat(process.exitValue()).isZero();
+    }
+
+    @Test
+    void endsWhenTheClientClosesTheConnection() throws Exception {
+        initialize(null, null);
+        process.getOutputStream().close();
+
+        assertThat(process.waitFor(30, SECONDS)).isTrue();
+    }
+
+    @Test
+    void endsWhenTheClientProcessDiesWhileTheConnectionStaysOpen() throws Exception {
+        Process client = start("--stdin");
+        initialize(null, (int) client.pid());
+        assertThat(process.isAlive()).isTrue();
+
+        client.destroyForcibly();
+
+        assertThat(process.waitFor(30, SECONDS)).isTrue();
+    }
+
+    private static Formatter formatter(FormatterConfig.Builder config) {
+        return new Formatter(config.build());
+    }
+
+    private static Process start(String... arguments) throws IOException {
+        String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        List<String> command = new ArrayList<>(List.of(java, "-jar", System.getProperty("cli.jar.path")));
+        command.addAll(List.of(arguments));
+        return new ProcessBuilder(command)
+                .redirectError(ProcessBuilder.Redirect.INHERIT)
+                .start();
+    }
+
+    private void initialize(String options, Integer clientProcess) {
+        InitializeParams params = new InitializeParams();
+        params.setProcessId(clientProcess);
+        params.setInitializationOptions(options == null ? null : JsonParser.parseString(options));
+        assertThat(server.initialize(params).join().getCapabilities().getDocumentFormattingProvider().getLeft()).isTrue();
+        server.initialized(new InitializedParams());
+    }
+
+    private void changeSettings(String settings) {
+        server.getWorkspaceService()
+                .didChangeConfiguration(new DidChangeConfigurationParams(JsonParser.parseString(settings)));
+    }
+
+    private void open(String text) {
+        server.getTextDocumentService()
+                .didOpen(new DidOpenTextDocumentParams(new TextDocumentItem(URI, "java", 1, text)));
+    }
+
+    private void change(String text) {
+        server.getTextDocumentService().didChange(new DidChangeTextDocumentParams(
+                new VersionedTextDocumentIdentifier(URI, 2), List.of(new TextDocumentContentChangeEvent(text))));
+    }
+
+    private String format() {
+        List<? extends TextEdit> edits = edits();
+        assertThat(edits).hasSize(1);
+        return edits.get(0).getNewText();
+    }
+
+    private List<? extends TextEdit> edits() {
+        return server.getTextDocumentService().formatting(request()).join();
+    }
+
+    private static DocumentFormattingParams request() {
+        return new DocumentFormattingParams(new TextDocumentIdentifier(URI), new FormattingOptions(4, true));
+    }
+
+    private final class Client implements LanguageClient {
+        @Override
+        public void showMessage(MessageParams message) {
+            shownMessages.add(message.getMessage());
+        }
+
+        @Override
+        public CompletableFuture<MessageActionItem> showMessageRequest(ShowMessageRequestParams request) {
+            return CompletableFuture.completedFuture(null);
+        }
+
+        @Override
+        public void telemetryEvent(Object event) {}
+
+        @Override
+        public void publishDiagnostics(PublishDiagnosticsParams diagnostics) {}
+
+        @Override
+        public void logMessage(MessageParams message) {}
+    }
+}

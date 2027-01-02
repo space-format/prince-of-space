@@ -11,11 +11,15 @@ base {
 
 dependencies {
     implementation(project(":core"))
+    implementation(libs.gson)
     implementation(libs.javaparser.core)
+    implementation(libs.lsp4j)
+    implementation(libs.lsp4j.jsonrpc)
     implementation(libs.picocli)
     runtimeOnly(libs.slf4j.simple)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter.api)
+    testImplementation(libs.junit.jupiter.params)
     testRuntimeOnly(libs.junit.jupiter.engine)
     testRuntimeOnly(libs.junit.platform.launcher)
     testImplementation(libs.assertj.core)
@@ -23,6 +27,8 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    dependsOn(tasks.shadowJar)
+    systemProperty("cli.jar.path", tasks.shadowJar.get().archiveFile.get().asFile.absolutePath)
     finalizedBy(tasks.jacocoTestReport)
 }
 
@@ -64,6 +70,16 @@ tasks.named<com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar>("shadowJ
     archiveBaseName.set("prince-of-space-cli")
     archiveClassifier.set("")
     mergeServiceFiles()
+    dependencies {
+        // Gson only needs these to compile.
+        exclude(dependency("com.google.errorprone:error_prone_annotations"))
+    }
+    // LSP4J's own page names an older licence than the one it is released under; see THIRD-PARTY-NOTICES.txt.
+    exclude("about.html")
+    from(rootProject.file("LICENSE")) {
+        into("META-INF/licenses")
+        rename { "Apache-2.0.txt" }
+    }
     manifest {
         attributes["Main-Class"] = "io.princeofspace.cli.Main"
         attributes["Implementation-Title"] = "prince-of-space-cli"
