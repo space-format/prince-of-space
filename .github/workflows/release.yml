@@ -2,13 +2,18 @@ name: Release
 
 # Triggered manually. Infers the next version with Nyx (git tags + conventional commits),
 # or an optional manual override. Passes version to Gradle via
-# ORG_GRADLE_PROJECT_version, then builds and signs all
-# artifacts, builds CLI / IntelliJ / VS Code assets, uploads to
-# Sonatype Central Portal (Maven), then creates a git tag and a
-# GitHub Release. IDE packaging runs before Central upload so a
-# failed VS Code or IntelliJ build never leaves Maven partially published.
-# Dry run still builds CLI / IntelliJ / VS Code and prints extracted release
-# notes; only Sonatype upload, Maven publish, tag, and GitHub Release are skipped.
+# ORG_GRADLE_PROJECT_version. Three jobs follow the external eval:
+#   build   — tests, changelog, unsigned Maven publications, CLI / IntelliJ / VS Code assets.
+#             No environment and no release credentials: every build tool runs here.
+#   publish — waits for approval of the `release` environment, fetches the build's files,
+#             checks them, signs the Maven files with gpg, uploads to Sonatype Central Portal,
+#             then creates the git tag and GitHub Release. It runs no action, Gradle, npm or
+#             container; keep it that way, because it holds the signing key.
+#   record  — commits the changelog, next version and README coordinates; no release credentials.
+# IDE packaging runs in `build`, before any Central upload, so a failed VS Code or IntelliJ
+# build never leaves Maven partially published.
+# Dry run still builds everything, signs with the real key and lists the signed files;
+# Sonatype upload, Maven publish, tag, GitHub Release and `record` are skipped.
 #
 # Required secrets of the `release` environment (Settings → Environments → release),
 # which hands them to a run on main only after a reviewer approves it:
@@ -28,7 +33,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Dry run — full build + IDE packaging + release notes in log; no Sonatype/Maven/tag/GitHub Release"
+        description: "Dry run — full build, IDE packaging and signing; no Sonatype/Maven/tag/GitHub Release"
         required: false
         type: boolean
         default: false
@@ -39,11 +44,11 @@ on:
         default: ""
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   # Pre-release gate: same matrix as external-eval full (per corpus, line length, wrap style).
-  # Blocks the publish job via `needs:` below. Hard-fails on any parse error or
+  # Blocks the build job, and so the publish job, via `needs:` below. Hard-fails on any parse error or
   # idempotency failure (RealWorldEvalTest assertions). Runs on dry-run and full release alike.
   #
   # Eval result dedupe: composite .github/actions/eval-external-corpus (same keys as external-eval full).
@@ -147,10 +152,12 @@ jobs:
           path: docs/eval-results/*.md
           if-no-files-found: ignore
 
-  release:
+  build:
+    name: Build release files
     needs: external-eval
     runs-on: ubuntu-latest
-    environment: release
+    outputs:
+      version: ${{ steps.version.outputs.version }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -158,7 +165,7 @@ jobs:
           # Full history + tags for Nyx version inference.
           fetch-depth: 0
           fetch-tags: true
-          token: ${{ secrets.GH_ACTIONS_PUSH_TOKEN || github.token }}
+          persist-credentials: false
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -167,12 +174,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
-      - name: Configure git identity for tagging
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-
-      - name: Use named branch at current ref (clearer git state for tagging later)
+      - name: Use named branch at current ref (Nyx matches the release branch by name)
         run: git checkout -B "${GITHUB_REF_NAME}"
 
       - name: Infer next release version with Nyx
@@ -269,15 +271,12 @@ jobs:
       - name: Run full test suite
         run: ./gradlew :core:test :spotless:test :core-bundled:test :cli:test
 
-      # Build + sign all four publishable modules and collect into build/staging-deploy/.
-      - name: Build and sign publishable artifacts
+      # Build all four publishable modules and collect them, unsigned, into build/staging-deploy/.
+      - name: Build publishable artifacts
         run: |
           ./gradlew \
             :core:build :spotless:build :core-bundled:build :cli:build -x test \
             publishAllPublicationsToStagingRepository verifyStagedPublications
-        env:
-          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
-          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
 
       # cli:shadowJar already ran (and is cached) as part of the Central publish above; this step
       # re-asserts the artifact for the GitHub Release upload below and builds the IntelliJ plugin.
@@ -303,21 +302,159 @@ jobs:
           npm run compile
           npx --yes @vscode/vsce@3.9.2 package --out "$GITHUB_WORKSPACE/prince-of-space-vscode-${RELEASE_VERSION}.vsix"
 
+      # The publish job signs and uploads exactly these files.
+      - name: Collect release files and checksums
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-files/assets
+          cp -R build/staging-deploy release-files/staging
+          cp "modules/cli/build/libs/prince-of-space-cli-${RELEASE_VERSION}.jar" release-files/assets/
+          cp "$(ls modules/intellij-plugin/build/distributions/*.zip | head -1)" release-files/assets/
+          cp "prince-of-space-vscode-${RELEASE_VERSION}.vsix" release-files/assets/
+          cp build/release-notes.md CHANGELOG.md release-files/
+          cd release-files
+          find . -type f -print0 | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/SHA256SUMS"
+          mv "$RUNNER_TEMP/SHA256SUMS" SHA256SUMS
+
+      - name: Hand over release files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: release-files/
+          if-no-files-found: error
+          overwrite: true
+
+  # Holds the signing key and the Central token. No `uses:`, Gradle, npm or container here.
+  publish:
+    name: Sign and publish
+    needs: build
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+      actions: read
+    timeout-minutes: 30
+    env:
+      GH_REPO: ${{ github.repository }}
+      RELEASE_VERSION: ${{ needs.build.outputs.version }}
+
+    steps:
+      - name: Fetch release files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --name release-files --dir release-files
+
+      - name: Check release files
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$RELEASE_VERSION' is not a stable numeric release version."
+            exit 1
+          fi
+          cd release-files
+          sha256sum --check --strict --quiet SHA256SUMS
+          # Nothing beyond the listed files.
+          diff <(sed 's/^[0-9a-f]*  //' SHA256SUMS | LC_ALL=C sort) \
+            <(find . ! -type d ! -path ./SHA256SUMS | LC_ALL=C sort)
+
+          # The key signs these Maven files and no others.
+          expected=()
+          for module in core spotless bundled cli; do
+            base="io/github/space-format/prince-of-space/prince-of-space-${module}/${RELEASE_VERSION}/prince-of-space-${module}-${RELEASE_VERSION}"
+            expected+=("$base.jar" "$base-sources.jar" "$base-javadoc.jar" "$base.pom")
+            if [[ "$module" == core || "$module" == spotless ]]; then
+              expected+=("$base.module")
+            fi
+          done
+          printf '%s\n' "${expected[@]}" | LC_ALL=C sort > "$RUNNER_TEMP/files-to-sign"
+          echo "Maven files to sign (expected on the left, handed over on the right):"
+          diff "$RUNNER_TEMP/files-to-sign" <(cd staging && find . ! -type d \
+            ! -name 'maven-metadata.xml*' \
+            ! -name '*.md5' ! -name '*.sha1' ! -name '*.sha256' ! -name '*.sha512' \
+            | sed 's|^\./||' | LC_ALL=C sort)
+          diff <(printf '%s\n' \
+              "intellij-plugin-${RELEASE_VERSION}.zip" \
+              "prince-of-space-cli-${RELEASE_VERSION}.jar" \
+              "prince-of-space-vscode-${RELEASE_VERSION}.vsix") \
+            <(ls -A assets | LC_ALL=C sort)
+
+      # A run can wait days for approval; do not publish a version another commit has taken.
+      - name: Check the release tag is free
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAGGED="$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/v${RELEASE_VERSION}" \
+            --jq ".[] | select(.ref == \"refs/tags/v${RELEASE_VERSION}\") | .object.sha")"
+          if [[ -n "$TAGGED" && "$TAGGED" != "$GITHUB_SHA" ]]; then
+            echo "::error::Tag v${RELEASE_VERSION} already points at ${TAGGED}, not at this run's ${GITHUB_SHA}."
+            exit 1
+          fi
+
+      - name: Sign Maven files
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$GPG_PRIVATE_KEY" || -z "$GPG_PASSPHRASE" ]]; then
+            echo "::error::GPG_PRIVATE_KEY and GPG_PASSPHRASE are required, dry runs included."
+            exit 1
+          fi
+
+          GNUPGHOME="$RUNNER_TEMP/release-gnupg"
+          install -d -m 700 "$GNUPGHOME"
+          export GNUPGHOME
+          trap 'gpgconf --kill all; rm -rf "$GNUPGHOME"' EXIT
+          if ! printf '%s' "$GPG_PRIVATE_KEY" | gpg --batch --quiet --import >/dev/null 2>&1; then
+            echo "::error::Could not import the GPG private key."
+            exit 1
+          fi
+
+          cd release-files/staging
+          while IFS= read -r file; do
+            if ! printf '%s' "$GPG_PASSPHRASE" | gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-fd 0 \
+              --armor --detach-sign --output "${file}.asc" "$file" >/dev/null 2>&1; then
+              echo "::error::Could not sign $file."
+              exit 1
+            fi
+            gpg --batch --quiet --verify "${file}.asc" "$file" >/dev/null 2>&1 \
+              || { echo "::error::Signature of $file does not verify."; exit 1; }
+            # Central needs these checksums of the signature too, as Gradle's signing published them.
+            for algorithm in md5 sha1 sha256 sha512; do
+              "${algorithm}sum" "${file}.asc" | awk '{printf "%s", $1}' > "${file}.asc.${algorithm}"
+            done
+          done < "$RUNNER_TEMP/files-to-sign"
+
+          echo "::group::Release assets"
+          ls ../assets
+          echo "::endgroup::"
+          echo "::group::Maven files"
+          find . -type f ! -name '*.asc*' | sed 's|^\./||' | LC_ALL=C sort
+          echo "::endgroup::"
+          echo "::group::Signatures"
+          find . -type f -name '*.asc' | sed 's|^\./||' | LC_ALL=C sort
+          echo "::endgroup::"
+
       # Bundle the staging directory into a ZIP for Sonatype Central Portal upload.
       - name: Bundle staging artifacts
         run: |
-          cd build/staging-deploy
+          cd release-files/staging
           zip -r "$GITHUB_WORKSPACE/central-bundle.zip" .
           echo "Bundle size: $(du -sh "$GITHUB_WORKSPACE/central-bundle.zip" | cut -f1)"
 
       - name: Upload bundle to Sonatype Central Portal
         if: ${{ !inputs.dry_run }}
         id: upload
+        env:
+          SONATYPE_CENTRAL_TOKEN: ${{ secrets.SONATYPE_CENTRAL_TOKEN }}
         run: |
           # Upload returns Content-Type text/plain with a raw deployment UUID, not JSON.
           # https://central.sonatype.org/publish/publish-portal-api/#uploading-a-deployment-bundle
           RESPONSE=$(curl --silent --show-error --fail --request POST \
-            --header "Authorization: Bearer ${{ secrets.SONATYPE_CENTRAL_TOKEN }}" \
+            --header "Authorization: Bearer $SONATYPE_CENTRAL_TOKEN" \
             --form "bundle=@$GITHUB_WORKSPACE/central-bundle.zip" \
             https://central.sonatype.com/api/v1/publisher/upload)
           echo "Response: $RESPONSE"
@@ -338,13 +475,15 @@ jobs:
       # Polls every 10 s for up to 3 minutes.
       - name: Wait for Central Portal validation
         if: ${{ !inputs.dry_run }}
+        env:
+          SONATYPE_CENTRAL_TOKEN: ${{ secrets.SONATYPE_CENTRAL_TOKEN }}
         run: |
           DEPLOYMENT_ID="${{ steps.upload.outputs.deployment_id }}"
           SKIP_CENTRAL_PUBLISH=false
           for i in $(seq 1 18); do
             sleep 10
             STATUS_JSON=$(curl --silent --show-error --fail --request POST \
-              --header "Authorization: Bearer ${{ secrets.SONATYPE_CENTRAL_TOKEN }}" \
+              --header "Authorization: Bearer $SONATYPE_CENTRAL_TOKEN" \
               "https://central.sonatype.com/api/v1/publisher/status?id=$DEPLOYMENT_ID")
             STATUS=$(echo "$STATUS_JSON" | jq -r '.deploymentState // "UNKNOWN"')
             echo "[$i/18] Status: $STATUS"
@@ -374,33 +513,35 @@ jobs:
 
       - name: Publish to Maven Central
         if: ${{ !inputs.dry_run && env.SKIP_CENTRAL_PUBLISH != 'true' }}
+        env:
+          SONATYPE_CENTRAL_TOKEN: ${{ secrets.SONATYPE_CENTRAL_TOKEN }}
         run: |
           curl --silent --fail --request POST \
-            --header "Authorization: Bearer ${{ secrets.SONATYPE_CENTRAL_TOKEN }}" \
+            --header "Authorization: Bearer $SONATYPE_CENTRAL_TOKEN" \
             "https://central.sonatype.com/api/v1/publisher/deployment/${{ steps.upload.outputs.deployment_id }}"
           echo "Publication triggered — artifacts will appear on Maven Central within ~15 minutes."
 
-      - name: Tag and push release
+      - name: Tag release
         if: ${{ !inputs.dry_run }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GH_ACTIONS_PUSH_TOKEN || github.token }}
         run: |
           set -euo pipefail
-          TAG="v${{ steps.version.outputs.version }}"
-          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
-            echo "Tag ${TAG} already exists locally; skipping create."
+          # Secrets pasted into GitHub may include a trailing newline; Go's net/http rejects
+          # Authorization headers containing CR/LF (gh: "invalid header field value").
+          export GH_TOKEN="$(printf '%s' "${GITHUB_TOKEN:-}" | tr -d '\r\n')"
+          TAG="v${RELEASE_VERSION}"
+          if [[ -n "$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/${TAG}" \
+            --jq ".[] | select(.ref == \"refs/tags/${TAG}\") | .ref")" ]]; then
+            echo "Tag ${TAG} already exists on origin; skipping create."
           else
-            git tag "${TAG}"
-          fi
-          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
-            echo "Tag ${TAG} already exists on origin; skipping push."
-          else
-            git push origin "${TAG}"
+            gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f "ref=refs/tags/${TAG}" -f "sha=${GITHUB_SHA}" >/dev/null
           fi
 
       - name: Create GitHub Release (with downloadable assets)
         if: ${{ !inputs.dry_run }}
         env:
           GITHUB_TOKEN: ${{ secrets.GH_ACTIONS_PUSH_TOKEN || github.token }}
-          RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
           # Secrets pasted into GitHub may include a trailing newline; Go's net/http rejects
@@ -408,13 +549,10 @@ jobs:
           GITHUB_TOKEN="$(printf '%s' "${GITHUB_TOKEN:-}" | tr -d '\r\n')"
           export GITHUB_TOKEN
           export GH_TOKEN="$GITHUB_TOKEN"
-          NOTES_FILE="$GITHUB_WORKSPACE/build/release-notes.md"
-          CLI_JAR="modules/cli/build/libs/prince-of-space-cli-${RELEASE_VERSION}.jar"
-          IJ_ZIP="$(ls modules/intellij-plugin/build/distributions/*.zip | head -1)"
-          VSIX="$GITHUB_WORKSPACE/prince-of-space-vscode-${RELEASE_VERSION}.vsix"
-          for f in "$CLI_JAR" "$IJ_ZIP" "$VSIX"; do
-            if [[ ! -f "$f" ]]; then echo "::error::Missing release asset: $f"; exit 1; fi
-          done
+          NOTES_FILE="release-files/release-notes.md"
+          CLI_JAR="release-files/assets/prince-of-space-cli-${RELEASE_VERSION}.jar"
+          IJ_ZIP="release-files/assets/intellij-plugin-${RELEASE_VERSION}.zip"
+          VSIX="release-files/assets/prince-of-space-vscode-${RELEASE_VERSION}.vsix"
           TAG="v${RELEASE_VERSION}"
           if gh release view "${TAG}" >/dev/null 2>&1; then
             echo "GitHub Release ${TAG} already exists; uploading assets with --clobber."
@@ -426,6 +564,7 @@ jobs:
               --clobber
           else
             gh release create "${TAG}" \
+              --verify-tag \
               --notes-file "$NOTES_FILE" \
               --title "${TAG}" \
               "$CLI_JAR" \
@@ -433,18 +572,57 @@ jobs:
               "$VSIX"
           fi
 
+  # After a published release. Gradle runs here, away from the release credentials.
+  record:
+    name: Record the release on main
+    needs: [build, publish]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      RELEASE_VERSION: ${{ needs.build.outputs.version }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GH_ACTIONS_PUSH_TOKEN || github.token }}
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: "21"
+          distribution: "temurin"
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Configure git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Use named branch at current ref
+        run: git checkout -B "${GITHUB_REF_NAME}"
+
+      - name: Fetch the changelog Nyx generated
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --name release-files --dir "$RUNNER_TEMP/release-files"
+          cp "$RUNNER_TEMP/release-files/CHANGELOG.md" CHANGELOG.md
+
       # One chore commit per release: persist Nyx changelog updates, set the next local
       # SNAPSHOT in gradle.properties (e.g. 0.1.1-SNAPSHOT after v0.1.0), and run
       # syncReadmeVersions so README Quick Start matches. Does not affect CI version
       # inference (tags + conventional commits).
       - name: Persist changelog, bump gradle.properties, sync README coordinates
-        if: ${{ !inputs.dry_run }}
         env:
-          RELEASE_VERSION: ${{ steps.version.outputs.version }}
           GITHUB_TOKEN: ${{ secrets.GH_ACTIONS_PUSH_TOKEN || github.token }}
         run: |
           set -euo pipefail
-          # Same CR/LF strip as "Create GitHub Release" (token in git push URL).
+          # Same CR/LF strip as the publish job (token in git push URL).
           GITHUB_TOKEN="$(printf '%s' "${GITHUB_TOKEN:-}" | tr -d '\r\n')"
           export GITHUB_TOKEN
           IFS=. read -r major minor patch <<<"${RELEASE_VERSION}"
