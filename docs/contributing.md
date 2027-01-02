@@ -1,27 +1,132 @@
 # Contributing
 
+## Your first fix
+
+The short path from an open issue to a merged fix in the formatter. You need Git and [JDK 21 or newer](#build-jdk).
+Each step links to the section that says more.
+
+### 1. Claim the issue
+
+Comment on the issue to say you are working on it. You do not need to be assigned. If someone else has recently claimed
+it, pick another one. If the issue does not settle what the output should be, ask there before you write code. If your
+bug has no issue yet, [open one](https://github.com/space-format/prince-of-space/issues/new/choose).
+
+### 2. Get the code
+
+Follow steps 1 and 2 of the [fork and pull request workflow](#fork-and-pull-request-workflow).
+
+### 3. Show the bug before you fix it
+
+Start with one of these:
+
+- **A failing test** fits most bugs: a crash, a comment that is lost or moved, output that no longer does what the source
+  did, or a result that is wrong under one setting.
+- **A showroom scenario** fits a layout that looks wrong, such as wrapping, indentation or blank lines. It shows one
+  piece of code under six combinations of settings, so you see every layout your fix changes.
+
+**For a test**, open the class closest to your bug in `modules/core/src/test/java/io/princeofspace/`, such as
+`CommentPreservationTest` or `WrappingFormattingTest`. Add the Java from the issue and the output you expect:
+
+```java
+@Test
+void keepsCommentAfterLastEnumConstant() {
+    String input = """
+            enum Mode { READ, WRITE
+                // Append is not supported yet
+            }
+            """;
+    String expected = """
+            enum Mode {
+                READ,
+                WRITE
+                // Append is not supported yet
+            }
+            """;
+
+    Formatter formatter = new Formatter(FormatterConfig.defaults());
+    assertThat(formatter.format(input)).isEqualTo(expected);
+    assertThat(formatter.format(expected)).isEqualTo(expected);
+}
+```
+
+The last line checks that formatting the result again changes nothing. Run the class, and check that your test fails
+because of the bug:
+
+```bash
+./gradlew :core:test --tests CommentPreservationTest
+```
+
+**For a scenario**, [create its folder and `input.java`](showroom-scenarios.md#adding-or-changing-a-scenario), then run:
+
+```bash
+REGENERATE_SHOWROOM=true ./gradlew :core:test --tests RegenerateShowroomGoldens
+```
+
+This writes what the formatter prints today, bug included, to the scenario's `output/` folder, so no test fails yet.
+Stage the folder with `git add`. After your fix, run the command again: `git diff` then shows what the fix changed. From
+then on `./gradlew :core:test` compares the formatter with these files, so the scenario is also your test.
+
+If you started with a test and your fix changes how code is laid out, [add or update a scenario too](#code).
+
+### 4. Find the code
+
+The formatter is in `modules/core/src/main/java/io/princeofspace/internal/`. Start in `PrincePrettyPrinterVisitor`. Each
+of its `visit` methods lays out one kind of Java syntax, and many of them call a class named for its job, such as
+`MethodChainFormatter`. Much of the comment handling is in `CommentUtils`. The
+[canonical formatting rules](canonical-formatting-rules.md) say what the output should be. The command line tool and the
+editor plugins are in [other modules](architecture.md#modules).
+
+### 5. Run the checks
+
+```bash
+./gradlew build
+```
+
+This is the build that the pull request's Java checks run. The first run takes longer, because it also downloads tools
+and libraries that fill about 4 GB of disk. If it reports a formatting problem, `./gradlew spotlessApply` fixes it.
+
+### 6. Open a pull request
+
+Commit, push and open the pull request as in steps 3 and 4 of the
+[fork and pull request workflow](#fork-and-pull-request-workflow). Give it a title such as
+`fix: keep comments at the end of an enum` ([which type to use](#conventional-commits)), and write `Fixes #123` with your
+issue's number in the description. If formatted code changes, [update the documents that describe it
+too](#rules-and-documentation-alignment). Open it as ready for review, because the automated reviewers skip drafts.
+
+Then:
+
+- **Checks start by themselves.** They need no setup from you. If you are new to GitHub, a maintainer has to start them.
+  These must pass: `Java 17`, `Java 21` and `Java 25` (the build), `conventional` (the title), `analyze` and `CodeQL` (a
+  security scan), and `External eval smoke (spring-framework)` (formats the Spring Framework's source). If one fails and
+  you cannot see why, say so in a comment.
+- **Two automated reviewers comment,** CodeRabbit and Greptile, often within an hour. Fix what they get right, and reply
+  with the reason where they are wrong. Then resolve the conversation: one left open blocks the merge. Their approval
+  does not replace a maintainer's.
+- **A maintainer reviews and merges it.** If you push after the approval, it needs a new one. Your fix goes out in the
+  next release.
+
 ## Fork and pull request workflow
 
 1. Fork [`space-format/prince-of-space`](https://github.com/space-format/prince-of-space) into your GitHub account.
 2. Replace `YOUR_GITHUB_HANDLE` with your handle, then clone your fork and add the organization repository as `upstream`:
 
-   ```bash
-   git clone https://github.com/YOUR_GITHUB_HANDLE/prince-of-space.git
-   cd prince-of-space
-   git remote add upstream https://github.com/space-format/prince-of-space.git
-   git fetch upstream
-   git switch -c topic-branch upstream/main
-   ```
+    ```bash
+    git clone https://github.com/YOUR_GITHUB_HANDLE/prince-of-space.git
+    cd prince-of-space
+    git remote add upstream https://github.com/space-format/prince-of-space.git
+    git fetch upstream
+    git switch -c topic-branch upstream/main
+    ```
 
-   On Windows, first turn on Developer Mode, and clone with `git clone -c core.symlinks=true`: the showroom's expected
-   files include symbolic links, and its tests fail without them (see
-   [showroom scenarios](showroom-scenarios.md#expected-files)).
+    On Windows, first turn on Developer Mode, and clone with `git clone -c core.symlinks=true`: the showroom's expected
+    files include symbolic links, and its tests fail without them (see
+    [showroom scenarios](showroom-scenarios.md#expected-files)).
 
 3. Make and commit your changes on `topic-branch`, then push it to your fork (`origin`):
 
-   ```bash
-   git push --set-upstream origin topic-branch
-   ```
+    ```bash
+    git push --set-upstream origin topic-branch
+    ```
 
 4. Open a pull request from `YOUR_GITHUB_HANDLE:topic-branch` to `space-format/prince-of-space:main`.
 
