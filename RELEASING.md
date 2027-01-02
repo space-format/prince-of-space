@@ -48,8 +48,9 @@ start a dry run:
 
 The dry run confirms all four new-group POMs and JARs are available and the corresponding
 old-group paths are absent, then stages and validates the four relocation POMs. It does
-not sign or publish them, runs only the build job, which has no release credentials, and
-needs no approval.
+not sign or publish them. Its publish job names the `release` environment for both run types,
+so a dry run also waits for a reviewer's approval; the checked input still keeps signing and
+publication steps disabled.
 
 Only one redirect run goes at a time, and a run waiting for approval holds up the next one,
 so cancel a run that nobody is going to approve.
@@ -170,10 +171,10 @@ In **Settings → Environments**, create an environment named `release` with:
 - **Allow administrators to bypass configured protection rules:** off.
 - **Deployment branches and tags:** **Selected branches and tags**, with the branch `main` only.
 
-Every signing run of the **Release** and **Relocation POM release** workflows, Release dry
-runs included, then waits until a reviewer opens it and approves it under **Review
-deployments**. Check the commit the page names before approving. GitHub fails a run left
-unapproved for 30 days. Repository administrators can still change these rules.
+Every run of the **Release** and **Relocation POM release** workflows, dry runs included,
+then waits until a reviewer opens it and approves it under **Review deployments**. Check the
+commit the page names before approving. GitHub fails a run left unapproved for 30 days.
+Repository administrators can still change these rules.
 
 ### How the release workflows keep build tools away from the key
 
