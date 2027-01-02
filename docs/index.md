@@ -1,5 +1,7 @@
 # Documentation
 
+<img src="images/prince-of-space.png" alt="The Prince of Space, a masked hero in a white helmet with a star, a scarf and a cape" width="200">
+
 ## For users
 
 | Document | Contents |

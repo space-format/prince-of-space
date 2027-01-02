@@ -170,6 +170,18 @@ This needs Python 3 and Node with npm (CI uses Node 22), and the first run downl
 
 Neither `build/compare.html` nor external formatter outputs are committed to git; the CI `Comparison page` job uploads the page as an artifact on pull requests and the Pages workflow publishes it.
 
+## Project picture
+
+`docs/images/prince-of-space.png` is the project's picture, shown in the README and on the docs home page. It is the space-format organization's picture, 460 x 460 pixels. `social-preview.png` beside it is the repository's social preview, set under **Settings → General → Social preview**. It is made from the picture with [ImageMagick](https://imagemagick.org/); after changing the picture, make it again:
+
+```bash
+cd docs/images
+magick -size 1280x640 xc:'#25292D' prince-of-space.png -gravity south -composite -depth 8 -strip -define png:exclude-chunks=date,time social-preview.png
+```
+
+- **Source:** designed by project maintainer [@bric3](https://github.com/bric3) for the [space-format](https://github.com/space-format) organization.
+- **Terms:** none are recorded for the picture itself. Ask the maintainers before using it outside this project.
+
 ## Dependency declarations
 
 - Do not use dynamic versions (`latest.release`, `+`, ranges).
