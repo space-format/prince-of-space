@@ -51,8 +51,14 @@ markdown_extensions:
 
 docs_dir: docs
 
+# Working notes: kept in the repository, left off the site, its sitemap and its search.
+exclude_docs: |
+  /implementation-plan-max-indent.md
+  /implementation-plan-stacked-closers.md
+
 nav:
   - Home: index.md
+  - Get started: get-started.md
   - User Guide:
     - Formatting Rules: formatting-rules.md
     - Editor Setup: editor-setup.md

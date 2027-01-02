@@ -1,3 +1,7 @@
+---
+description: How the Prince of Space code is organised, covering modules, packages, coding conventions and settings.
+---
+
 # Architecture
 
 ## Build & Compatibility

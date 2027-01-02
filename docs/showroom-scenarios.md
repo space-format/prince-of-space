@@ -1,3 +1,7 @@
+---
+description: How the Prince of Space example inputs and expected outputs are laid out and regenerated.
+---
+
 # Showroom scenarios and Java levels
 
 ## Layout

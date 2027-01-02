@@ -178,6 +178,8 @@ val docsSite = tasks.register<Exec>("docsSite") {
     dependsOn("pipInstall")
     inputs.file(layout.projectDirectory.file("mkdocs.yml"))
     inputs.dir(layout.projectDirectory.dir("docs"))
+    // Pages include parts of these files.
+    inputs.files("README.md", "CHANGELOG.md", "RELEASING.md")
     outputs.dir(layout.projectDirectory.dir("_site"))
     commandLine("sh", "-lc", "set -eu; ./.gradle/python/bin/python -m mkdocs build --strict --site-dir _site -f mkdocs.yml")
 }
@@ -196,7 +198,7 @@ tasks.register("assembleWithDocs") {
 tasks.register("syncReadmeVersions") {
     group = "documentation"
     description =
-        "Rewrite README and docs/older-releases.md Maven/Gradle coordinates and Spotless example versions from gradle.properties."
+        "Rewrite README and docs/older-releases.md Maven/Gradle coordinates, release downloads and Spotless example versions from gradle.properties."
     val readmeFile = File(rootProject.rootDir, "README.md")
     val olderReleasesFile = File(rootProject.rootDir, "docs/older-releases.md")
     // Snapshot at configuration time so doLast does not capture Project (configuration cache).
@@ -248,6 +250,12 @@ tasks.register("syncReadmeVersions") {
                     setOf(RegexOption.MULTILINE),
                 )
             result = princeOfSpaceMavenDsl.replace(result) { mr -> "${mr.groupValues[1]}$builtInVersion${mr.groupValues[3]}" }
+            // Released files are named after the version, as is the tag in their download address.
+            val releaseTag = Regex("(/releases/download/v)\\d+\\.\\d+\\.\\d+(/)")
+            result = releaseTag.replace(result) { mr -> "${mr.groupValues[1]}$v${mr.groupValues[2]}" }
+            val releaseFile =
+                Regex("((?:intellij-plugin|prince-of-space-cli|prince-of-space-vscode)-)\\d+\\.\\d+\\.\\d+(\\.(?:jar|zip|vsix))")
+            result = releaseFile.replace(result) { mr -> "${mr.groupValues[1]}$v${mr.groupValues[2]}" }
             // Link label is [`gradle.properties`] — there is no bare "gradle.properties](" substring.
             val quickStart =
                 Regex("(\\]\\(gradle\\.properties\\):\\*\\* )`[^`]+`")
