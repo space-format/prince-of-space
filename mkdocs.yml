@@ -34,7 +34,10 @@ theme:
 
 plugins:
   - search
-  - privacy
+  - privacy:
+      assets_include:
+        - fonts.googleapis.com/*
+        - fonts.gstatic.com/*
 
 extra_css:
   - stylesheets/access.css

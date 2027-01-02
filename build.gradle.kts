@@ -166,7 +166,24 @@ val docsSite = tasks.register<Exec>("docsSite") {
     inputs.file(layout.projectDirectory.file("mkdocs.yml"))
     inputs.dir(layout.projectDirectory.dir("docs"))
     outputs.dir(layout.projectDirectory.dir("_site"))
-    commandLine("sh", "-lc", "set -eu; ./.gradle/python/bin/zensical build --strict -f mkdocs.yml")
+    // After the strict build: the site index exists, every nav page exists, and no built page loads Google fonts.
+    commandLine(
+        "sh",
+        "-lc",
+        """
+        set -eu
+        rm -rf _site
+        ./.gradle/python/bin/zensical build --strict -f mkdocs.yml
+        test -f _site/index.html || { echo "_site/index.html is missing" >&2; exit 1; }
+        grep -oE '[^ ]+[.]md' mkdocs.yml | while read page; do
+            test -f "docs/${'$'}page" || { echo "nav page is missing: docs/${'$'}page" >&2; exit 1; }
+        done
+        if grep -rqE '(https?:)?//fonts[.](googleapis|gstatic)[.]com' _site --include='*.html'; then
+            echo "a built page loads Google fonts: the privacy plugin is not applied" >&2
+            exit 1
+        fi
+        """.trimIndent(),
+    )
 }
 tasks.register("generateDocs") {
     group = "documentation"
