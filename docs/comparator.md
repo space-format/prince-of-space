@@ -4,7 +4,7 @@ The interactive comparator lets you pick any two outputs and see a side-by-side 
 
 **<a href="../compare.html">Open the comparator →</a>**
 
-Choose a Java language level (8, 17, 21, or 25), select two outputs from the dropdowns, and the diff updates instantly. Each heading counts the lines that differ; you can show only the scenarios that differ, or jump to one. Every output is part of the page, so it needs no server.
+Choose a Java language level (8, 17, 21, or 25), select two outputs from the dropdowns, and the diff updates instantly. Each heading counts the lines that differ, and each such line is marked `-` (removed), `+` (added) or `~` (changed). You can show only the scenarios that differ, or jump to one: pick it under **Jump to**, then press **Go** or Enter. Every output is part of the page, so it needs no server.
 
 The comparator is also embedded below:
 

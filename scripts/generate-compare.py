@@ -98,23 +98,27 @@ HTML = r"""<!DOCTYPE html>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-  background:#0d1117;color:#e6edf3;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+  background:#0d1117;color:#e6edf3;height:100vh;display:flex;flex-direction:column}
 header{padding:10px 14px;border-bottom:1px solid #30363d;display:flex;
   align-items:center;gap:12px;flex-wrap:wrap;background:#161b22;flex-shrink:0}
 h1{font-size:14px;font-weight:600;color:#f0f6fc;white-space:nowrap}
-.controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;max-width:100%}
 label{font-size:12px;color:#8b949e;white-space:nowrap}
 select{background:#21262d;border:1px solid #30363d;color:#e6edf3;border-radius:6px;
-  padding:4px 8px;font-size:12px;cursor:pointer;outline:none}
+  padding:4px 8px;font-size:12px;cursor:pointer;outline:none;min-width:0;max-width:100%}
 select:focus{border-color:#388bfd}
+button{background:#21262d;border:1px solid #30363d;color:#e6edf3;border-radius:6px;
+  padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}
+button:focus-visible,.pane:focus-visible,h2:focus-visible,a:focus-visible{outline:2px solid #388bfd;outline-offset:-2px}
 label input{accent-color:#388bfd;margin:0 5px 0 0;vertical-align:-2px}
 select:focus-visible,input:focus-visible{outline:1px solid #388bfd}
-#jump{max-width:260px}
+#jump{max-width:min(260px,100%)}
 .sep{color:#30363d;font-size:16px;padding:0 2px}
-.stats{margin-left:auto;font-size:12px;color:#8b949e;white-space:nowrap}
+.vs{font-size:12px;color:#8b949e;margin-right:-4px}
+.stats{margin-left:auto;font-size:12px;color:#8b949e}
 .stats b{color:#e6edf3}
-main{display:flex;flex:1;overflow:hidden;min-height:0}
-.pane{flex:1;overflow:auto;min-width:0;scroll-behavior:auto}
+main{display:flex;flex:1;min-height:200px}
+.pane{flex:1;position:relative;overflow:auto;min-width:0;scroll-behavior:auto}
 .pane+.pane{border-left:2px solid #30363d}
 .labels{display:flex;flex-shrink:0;background:#161b22;border-bottom:1px solid #30363d}
 .labels div{flex:1;min-width:0;padding:5px 10px;font-size:11px;font-weight:600;color:#8b949e;
@@ -126,6 +130,8 @@ table{width:100%;border-collapse:collapse;
 td{white-space:pre;vertical-align:top}
 .ln{width:1%;min-width:38px;padding:0 8px;text-align:right;color:#484f58;
   user-select:none;border-right:1px solid #21262d;background:#0d1117}
+.mk{padding:0 0 0 6px;width:1%;min-width:2ch;user-select:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .code{padding:0 10px}
 .ph td{opacity:0;pointer-events:none;background:#161b22!important}
 .ph .ln{background:#161b22!important}
@@ -135,15 +141,18 @@ tr.chg{background:#1f2814}
 tr.del .ln{background:#2d1515;color:#f85149}
 tr.ins .ln{background:#122412;color:#3fb950}
 tr.chg .ln{background:#1f2814;color:#d29922}
-.del .code{color:#f85149}
-.ins .code{color:#3fb950}
-.chg .code{color:#e3b341}
+.del .mk,.del .code{color:#f85149}
+.ins .mk,.ins .code{color:#3fb950}
+.chg .mk,.chg .code{color:#e3b341}
 .ws{opacity:0.45}
 tr.sh td{background:#161b22;border-top:1px solid #30363d;border-bottom:1px solid #30363d;padding:5px 10px;
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:12px;font-weight:600;
   color:#f0f6fc}
-tr.sh .n{color:#8b949e;font-weight:400;margin-left:8px}
-tr.sh .d{color:#d29922;font-weight:400;margin-left:8px}
+tr.sh h2{display:inline;font:inherit}
+tr.sh .n{color:#8b949e;font-weight:400;margin-left:5px}
+tr.sh .d{color:#d29922;font-weight:400;margin-left:5px}
+noscript p{padding:14px;font-size:14px;line-height:1.5}
+noscript a{color:#58a6ff}
 </style>
 </head>
 <body>
@@ -155,18 +164,24 @@ tr.sh .d{color:#d29922;font-weight:400;margin-left:8px}
 __LEVEL_OPTIONS__
     </select>
     <span class="sep">|</span>
-    <label for="leftCfg">Left</label><select id="leftCfg"></select>
-    <label for="rightCfg">vs Right</label><select id="rightCfg"></select>
+    <label for="leftCfg">Left</label><select id="leftCfg" aria-label="Left output"></select>
+    <span class="vs" aria-hidden="true">vs</span>
+    <label for="rightCfg">Right</label><select id="rightCfg" aria-label="Right output"></select>
     <span class="sep">|</span>
     <label><input type="checkbox" id="onlyDiffering">Only scenarios that differ</label>
-    <label for="jump">Jump to</label><select id="jump"></select>
+    <label for="jump">Jump to</label><select id="jump"></select><button type="button" id="go">Go</button>
   </div>
-  <div class="stats">Scenarios <b id="sAll">0</b> &nbsp; Differ <b id="sDif">0</b> &nbsp; Changed lines <b id="sChg">0</b></div>
+  <div class="stats" role="status" aria-atomic="true">Scenarios <b id="sAll">0</b> &nbsp; Differ <b id="sDif">0</b> &nbsp; Changed lines <b id="sChg">0</b></div>
 </header>
+<noscript>
+  <style>.controls,.stats,.labels,main{display:none!important}</style>
+  <p>This comparison page needs JavaScript. Turn it on, or read the
+    <a href="output-showcase/" target="_top">Output Showcase</a>.</p>
+</noscript>
 <div class="labels"><div id="leftLabel"></div><div id="rightLabel"></div></div>
 <main>
-  <div class="pane" id="leftPane"><table id="leftTable"></table></div>
-  <div class="pane" id="rightPane"><table id="rightTable"></table></div>
+  <div class="pane" id="leftPane" role="region" tabindex="0"><table id="leftTable"></table></div>
+  <div class="pane" id="rightPane" role="region" tabindex="0"><table id="rightTable"></table></div>
 </main>
 <script>
 const DATA=__DATA__;
@@ -246,11 +261,21 @@ function pair(A,B,edits){
   return rows;
 }
 
+// What marks a differing line without color, and the word a screen reader gets for it.
+const MARKS={del:['-','Removed'],ins:['+','Added'],chg:['~','Changed']};
+
 function buildRow(text,ln,cls){
   const tr=document.createElement('tr');
   if(cls!=='eq') tr.className=cls;
-  if(text===null){tr.className='ph';}
+  if(text===null){tr.className='ph'; tr.setAttribute('aria-hidden','true');}
   const tn=document.createElement('td'); tn.className='ln'; tn.textContent=text!==null?ln:'';
+  const tm=document.createElement('td'); tm.className='mk';
+  if(text!==null&&cls!=='eq'){
+    const [symbol,word]=MARKS[cls];
+    const shown=document.createElement('span'); shown.textContent=symbol; shown.setAttribute('aria-hidden','true');
+    const said=document.createElement('span'); said.className='sr'; said.textContent=word;
+    tm.append(shown,said);
+  }
   const tc=document.createElement('td'); tc.className='code';
   if(text===null){
     tc.textContent=' ';
@@ -268,16 +293,18 @@ function buildRow(text,ln,cls){
   } else {
     tc.textContent=text;
   }
-  tr.appendChild(tn); tr.appendChild(tc);
+  tr.append(tn,tm,tc);
   return tr;
 }
 
 // A scenario's heading row. The left pane names a Java version above 8, the right pane how it differs.
 function headingRow(number,title,noteClass,note){
   const tr=document.createElement('tr'); tr.className='sh';
-  const td=document.createElement('td'); td.colSpan=2; td.textContent=number+' \u00b7 '+title;
+  const td=document.createElement('td'); td.colSpan=3;
+  const h=document.createElement('h2'); h.tabIndex=-1; h.textContent=number+' \u00b7 '+title;
   const span=document.createElement('span'); span.className=noteClass; span.textContent=note;
-  td.appendChild(span); tr.appendChild(td);
+  if(note) h.append(' ',span);
+  td.appendChild(h); tr.appendChild(td);
   return tr;
 }
 
@@ -289,6 +316,8 @@ function render(){
   const li=CONFIGS.indexOf(lKey), ri=CONFIGS.indexOf(rKey);
   document.getElementById('leftLabel').textContent=LABELS[lKey];
   document.getElementById('rightLabel').textContent=LABELS[rKey];
+  document.getElementById('leftPane').setAttribute('aria-label','Left pane: '+LABELS[lKey]);
+  document.getElementById('rightPane').setAttribute('aria-label','Right pane: '+LABELS[rKey]);
 
   const view=DATA.views[levelSel.value];
   const lf=document.createDocumentFragment();
@@ -324,9 +353,11 @@ function render(){
     });
   });
 
-  document.getElementById('sAll').textContent=view.length;
-  document.getElementById('sDif').textContent=nDif;
-  document.getElementById('sChg').textContent=nChg;
+  // The counts are a live region: writing only a changed count keeps it quiet otherwise.
+  [['sAll',view.length],['sDif',nDif],['sChg',nChg]].forEach(([id,count])=>{
+    const shown=document.getElementById(id);
+    if(shown.textContent!==String(count)) shown.textContent=count;
+  });
   document.getElementById('leftTable').replaceChildren(lf);
   document.getElementById('rightTable').replaceChildren(rf);
   document.getElementById('leftPane').scrollTop=0;
@@ -341,6 +372,8 @@ function jump(){
   const top=heading.getBoundingClientRect().top-left.getBoundingClientRect().top+left.scrollTop;
   left.scrollTop=top;
   document.getElementById('rightPane').scrollTop=top;
+  heading.querySelector('h2').focus({preventScroll:true});
+  left.scrollIntoView({block:'nearest'});
 }
 
 // Synchronized scrolling
@@ -358,7 +391,13 @@ let syncing=false;
 });
 
 [levelSel,lSel,rSel,onlyBox].forEach(control=>control.addEventListener('change',render));
-jumpSel.addEventListener('change',jump);
+// Not on change: a closed list changes on each arrow key.
+document.getElementById('go').addEventListener('click',jump);
+jumpSel.addEventListener('keydown',event=>{
+  if(event.key!=='Enter') return;
+  event.preventDefault();
+  jump();
+});
 render();
 </script>
 </body>
