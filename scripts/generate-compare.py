@@ -112,7 +112,8 @@ button{background:#21262d;border:1px solid #30363d;color:#e6edf3;border-radius:6
 button:focus-visible,.pane:focus-visible,h2:focus-visible,a:focus-visible{outline:2px solid #388bfd;outline-offset:-2px}
 label input{accent-color:#388bfd;margin:0 5px 0 0;vertical-align:-2px}
 select:focus-visible,input:focus-visible{outline:1px solid #388bfd}
-#jump{max-width:min(260px,100%)}
+.jump{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%}
+#jump{width:260px;max-width:100%}
 .sep{color:#30363d;font-size:16px;padding:0 2px}
 .vs{font-size:12px;color:#8b949e;margin-right:-4px}
 .stats{margin-left:auto;font-size:12px;color:#8b949e}
@@ -169,14 +170,14 @@ __LEVEL_OPTIONS__
     <label for="rightCfg">Right</label><select id="rightCfg" aria-label="Right output"></select>
     <span class="sep">|</span>
     <label><input type="checkbox" id="onlyDiffering">Only scenarios that differ</label>
-    <label for="jump">Jump to</label><select id="jump"></select><button type="button" id="go">Go</button>
+    <span class="jump"><label for="jump">Jump to</label><select id="jump"></select><button type="button" id="go">Go</button></span>
   </div>
-  <div class="stats" role="status" aria-atomic="true">Scenarios <b id="sAll">0</b> &nbsp; Differ <b id="sDif">0</b> &nbsp; Changed lines <b id="sChg">0</b></div>
+  <div class="stats" role="status" aria-atomic="true">Scenarios <b id="sAll">0</b> &nbsp; Differ <b id="sDif">0</b> &nbsp; Lines that differ <b id="sChg">0</b></div>
 </header>
 <noscript>
   <style>.controls,.stats,.labels,main{display:none!important}</style>
   <p>This comparison page needs JavaScript. Turn it on, or read the
-    <a href="output-showcase/" target="_top">Output Showcase</a>.</p>
+    <a href="https://space-format.github.io/prince-of-space/output-showcase/" target="_top">Output Showcase</a>.</p>
 </noscript>
 <div class="labels"><div id="leftLabel"></div><div id="rightLabel"></div></div>
 <main>
@@ -378,17 +379,21 @@ function jump(){
   heading.querySelector('h2').focus();
 }
 
-// Synchronized scrolling
-let syncing=false;
+// Synchronized scrolling. Moving one pane makes the other report a scroll of its own, which must not be
+// written back: by then the first may have moved on, and writing back would cut a keyboard scroll short.
+const followed=new Map();
+const position=pane=>pane.scrollTop+' '+pane.scrollLeft;
 ['leftPane','rightPane'].forEach(id=>{
   const me=document.getElementById(id);
   const other=document.getElementById(id==='leftPane'?'rightPane':'leftPane');
   me.addEventListener('scroll',()=>{
-    if(syncing) return;
-    syncing=true;
+    const echo=followed.get(me)===position(me);
+    followed.delete(me);
+    if(echo) return;
+    const before=position(other);
     other.scrollTop=me.scrollTop;
     other.scrollLeft=me.scrollLeft;
-    syncing=false;
+    if(position(other)!==before) followed.set(other,position(other));
   },{passive:true});
 });
 
