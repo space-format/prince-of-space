@@ -5,6 +5,7 @@ import io.princeofspace.model.JavaLanguageLevel;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.stream.Stream;
 
@@ -630,6 +631,155 @@ class StatementSuffixCommentTest {
         String formatted = new Formatter(CONFIG).format(source);
         assertThat(formatted).contains("public void run() {} // run\n", "() -> {} // lambda\n");
         assertThat(new Formatter(CONFIG).format(formatted)).isEqualTo(formatted);
+    }
+
+    @Test
+    void commentAfterTheLastBraceOfACompactSourceFile_printsOnce() {
+        assertSingleCopy(25, false, """
+                void main() {
+                } // end
+                """, """
+                void main() {} // end
+                """);
+    }
+
+    @Test
+    void commentAfterAModuleBrace_staysBesideIt() {
+        assertSingleCopy(21, false, """
+                module example { requires a; } // end
+                """, """
+                module example {
+                    requires a;
+                } // end
+                """);
+    }
+
+    @Test
+    void commentsInTheKeywordGap_keepTheirLines() {
+        assertFormatting(inMethod("""
+                try {
+                    a();
+                } /* note */
+                catch (E e) {
+                }
+                /// own
+                finally {
+                }
+                """), inMethod("""
+                try {
+                    a();
+                } /* note */
+                catch (E e) {
+                }
+                /// own
+                finally {
+                }
+                """));
+    }
+
+    @Test
+    void commentStaysBesideItsOwnBrace_whenTheOuterBodyGainsBraces() {
+        assertFormatting(inMethod("""
+                do do { a(); } while (inner); // inner
+                while (outer);
+                if (x) do { a(); } while (y); // loop
+                else b();
+                if (x) for (;;) {} // for
+                else b();
+                """), inMethod("""
+                do {
+                    do {
+                        a();
+                    } while (inner); // inner
+                } while (outer);
+                if (x) {
+                    do {
+                        a();
+                    } while (y); // loop
+                } else {
+                    b();
+                }
+                if (x) {
+                    for (; ; ) {
+                    } // for
+                } else {
+                    b();
+                }
+                """));
+    }
+
+    @Test
+    void commentStaysBesideTheBrace_beforeAStandaloneSemicolon() {
+        assertFormatting(inMethod("""
+                if (x) { a(); } // if
+                ;
+                do { a(); } while (x); // do
+                ;
+                """), inMethod("""
+                if (x) {
+                    a();
+                } // if
+                ;
+                do {
+                    a();
+                } while (x); // do
+                ;
+                """));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void commentStaysOnTheLineOfAnEnumConstantsBraceAndSeparators(boolean trailingCommas) {
+        String comma = trailingCommas ? "," : "";
+        assertSingleCopy(21, trailingCommas, """
+                enum E {
+                    A { void f() {} }, // a
+                    B { void f() {} } /* first */ // b
+                }
+                enum F {
+                    A { void f() {} }, // last
+                    ;
+                    int x;
+                }
+                enum G {
+                    A { void f() {} } // brace
+                    ; // semicolon
+                    int x;
+                }
+                """, """
+                enum E {
+                    A {
+                        void f() {}
+                    }, // a
+                    B {
+                        void f() {}
+                    }<comma> /* first */ // b
+                }
+
+                enum F {
+                    A {
+                        void f() {}
+                    }<comma>; // last
+                    int x;
+                }
+
+                enum G {
+                    A {
+                        void f() {}
+                    }<comma> // brace
+                    ; // semicolon
+                    int x;
+                }
+                """.replace("<comma>", comma));
+    }
+
+    private static void assertSingleCopy(int level, boolean trailingCommas, String input, String expected) {
+        FormatterConfig config = FormatterConfig.builder()
+                .javaLanguageLevel(JavaLanguageLevel.of(level))
+                .trailingCommas(trailingCommas)
+                .build();
+        assertThat(new Formatter(config, true).format(input)).isEqualTo(expected);
+        assertThat(new Formatter(config).format(expected)).isEqualTo(expected);
     }
 
     private static String inMethod(String statements) {

@@ -347,10 +347,18 @@ final class DeclarationFormatter {
         if (hasEntries) {
             printEnumConstants(n, arg);
         }
-        List<Comment> suffix = hasEntries
-                ? CommentUtils.takeCapturedSemicolonSuffix(n.getEntries().get(n.getEntries().size() - 1)) : List.of();
+        @Nullable EnumConstantDeclaration last = hasEntries ? n.getEntries().get(n.getEntries().size() - 1) : null;
+        List<Comment> suffix = last == null ? List.of() : CommentUtils.takeCapturedSemicolonSuffix(last);
         if (hasMembers || !suffix.isEmpty()) {
+            // A comment on the ';' line keeps that line, so one after the brace prints first.
+            if (last != null && !suffix.isEmpty() && CommentUtils.hasClosingBraceComments(last)) {
+                ctx.printClosingBraceComments(last);
+                ctx.println();
+            }
             ctx.print(";");
+            if (last != null) {
+                ctx.printClosingBraceComments(last);
+            }
             for (Comment comment : suffix) {
                 ctx.printInlineComment(comment);
             }
@@ -358,7 +366,8 @@ final class DeclarationFormatter {
             if (hasMembers) {
                 ctx.printMembers(n.getMembers(), arg);
             }
-        } else if (hasEntries) {
+        } else if (last != null) {
+            ctx.printClosingBraceComments(last);
             ctx.println();
         }
         ctx.printOrphanCommentsEnding(n);
@@ -396,12 +405,12 @@ final class DeclarationFormatter {
             }
             if (i.hasNext()) {
                 ctx.print(",");
+                // After the comma, which the comment would otherwise swallow.
+                ctx.printClosingBraceComments(entry);
                 ctx.println();
             } else if (fmt.trailingCommas()) {
                 ctx.print(",");
             }
-            // After the comma, which the comment would otherwise swallow.
-            ctx.printClosingBraceComments(entry);
         }
     }
 

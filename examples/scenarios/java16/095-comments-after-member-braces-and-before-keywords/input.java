@@ -1,10 +1,10 @@
 import java.io.IOException;
 
-class Scenario {
+class FormatterShowcase {
 
     static { scenario95Load(); } // After a static initializer.
 
-    Scenario() {
+    FormatterShowcase() {
         scenario95Start();
     } // After a constructor.
 

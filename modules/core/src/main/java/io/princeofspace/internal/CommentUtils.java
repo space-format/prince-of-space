@@ -94,7 +94,7 @@ final class CommentUtils {
     private static final DataKey<List<Comment>> SHARED_HOST_COMMENTS = new DataKey<>() {};
     private static final DataKey<CaseLabelSuffix> CASE_LABEL_SUFFIX = new DataKey<>() {};
     private static final DataKey<List<Comment>> CLOSING_BRACE_SUFFIX = new DataKey<>() {};
-    private static final DataKey<List<Comment>> BEFORE_KEYWORD = new DataKey<>() {};
+    private static final DataKey<KeywordGap> BEFORE_KEYWORD = new DataKey<>() {};
     /** Punctuation that can start the statement or member on the line after a closing brace. */
     private static final Set<String> LINE_STARTING_PUNCTUATION = Set.of("}", "{", "(", "@", "<", "++", "--");
     private static final DataKey<List<Comment>> CHAIN_DOT_PREFIX = new DataKey<>() {};
@@ -116,6 +116,17 @@ final class CommentUtils {
             this.keyword = keyword;
             this.before = before;
             this.after = after;
+        }
+    }
+
+    /** The comments between a closing brace and the keyword that continues its statement. */
+    static final class KeywordGap {
+        final Position keyword;
+        final List<Comment> comments;
+
+        KeywordGap(Position keyword, List<Comment> comments) {
+            this.keyword = keyword;
+            this.comments = comments;
         }
     }
 
@@ -539,6 +550,10 @@ final class CommentUtils {
                 while (next.isPresent() && next.orElseThrow().getCategory().isWhitespaceOrComment()) {
                     next = next.orElseThrow().getNextToken();
                 }
+                // A trailing comma may stand between the last constant and the enum's ';'.
+                if (next.filter(token -> token.getText().equals(",")).isPresent()) {
+                    next = nextCodeToken(next.orElseThrow());
+                }
                 if (next.isEmpty()) {
                     continue;
                 }
@@ -672,15 +687,22 @@ final class CommentUtils {
 
     private static void captureBeforeKeyword(Node statement, Node owner, JavaToken keyword) {
         previousCodeToken(keyword).ifPresent(left -> {
-            List<Comment> comments = takeTokenGap(statement, left, keyword);
+            Position start = left.getRange().orElseThrow().end;
+            Position end = keyword.getRange().orElseThrow().begin;
+            List<Comment> comments = takeCommentsBetween(statement, start, end, comment -> true);
             if (!comments.isEmpty()) {
-                owner.setData(BEFORE_KEYWORD, comments);
+                owner.setData(BEFORE_KEYWORD, new KeywordGap(end, comments));
             }
         });
     }
 
-    static List<Comment> takeBeforeKeywordComments(Node owner) {
-        return takeCapturedComments(owner, BEFORE_KEYWORD);
+    static Optional<KeywordGap> takeBeforeKeywordComments(Node owner) {
+        if (!owner.containsData(BEFORE_KEYWORD)) {
+            return Optional.empty();
+        }
+        KeywordGap gap = owner.getData(BEFORE_KEYWORD);
+        owner.removeData(BEFORE_KEYWORD);
+        return Optional.of(gap);
     }
 
     /**
@@ -701,7 +723,7 @@ final class CommentUtils {
         Set<Position> captured = new HashSet<>();
         for (Node owner : unit.findAll(Node.class, CommentUtils::printsClosingBrace)) {
             owner.getTokenRange().map(range -> range.getEnd()).ifPresent(closer -> {
-                List<Comment> suffix = lineEndingComments(closer, byPosition, arrayEnds);
+                List<Comment> suffix = lineEndingComments(owner, closer, byPosition, arrayEnds);
                 if (!suffix.isEmpty()) {
                     owner.setData(CLOSING_BRACE_SUFFIX, suffix);
                     suffix.forEach(comment -> captured.add(startOf(comment)));
@@ -716,7 +738,12 @@ final class CommentUtils {
             return creation.getAnonymousClassBody().isPresent();
         }
         if (node instanceof EnumConstantDeclaration constant) {
-            return constant.getTokenRange().map(range -> range.getEnd().getText().equals("}")).orElse(false);
+            // An empty constant body is not printed, so it has no brace to keep a comment beside.
+            return !constant.getClassBody().isEmpty();
+        }
+        if (node instanceof ClassOrInterfaceDeclaration type && type.isCompact()) {
+            // A compact source file has no braces; its last brace belongs to its last member.
+            return false;
         }
         return node instanceof BlockStmt || node instanceof DoStmt || node instanceof SwitchStmt
                 || node instanceof SwitchExpr || node instanceof TypeDeclaration || node instanceof ModuleDeclaration;
@@ -726,12 +753,15 @@ final class CommentUtils {
      * Returns the one-line comments after {@code closer} when they end its line and the next code can
      * start a new one. Javadoc at the end of that line stays with the declaration that it documents.
      */
-    private static List<Comment> lineEndingComments(JavaToken closer, Map<Position, Comment> byPosition,
-            Set<Position> arrayEnds) {
+    private static List<Comment> lineEndingComments(Node owner, JavaToken closer,
+            Map<Position, Comment> byPosition, Set<Position> arrayEnds) {
+        // An enum constant's separators print before the comment, so they may stand on either side of it.
+        Set<String> separators = owner instanceof EnumConstantDeclaration ? Set.of(",", ";") : Set.of();
         List<Comment> comments = new ArrayList<>();
         var token = closer.getNextToken();
         while (token.isPresent() && !token.orElseThrow().getCategory().isEndOfLine()
-                && token.orElseThrow().getCategory().isWhitespaceOrComment()) {
+                && (token.orElseThrow().getCategory().isWhitespaceOrComment()
+                        || separators.contains(token.orElseThrow().getText()))) {
             JavaToken next = token.orElseThrow();
             if (next.getCategory().isComment()) {
                 Comment comment = next.getRange().map(range -> byPosition.get(range.begin)).orElse(null);
@@ -751,15 +781,29 @@ final class CommentUtils {
         if (!comments.isEmpty() && isBlockJavadoc(comments.get(comments.size() - 1))) {
             return List.of();
         }
-        return token.map(next -> startsLine(next, arrayEnds)).orElse(true) ? comments : List.of();
+        return token.map(next -> separators.contains(next.getText())
+                ? true : startsLineAfter(owner, next, arrayEnds)).orElse(true) ? comments : List.of();
     }
 
-    private static boolean startsLine(JavaToken token, Set<Position> arrayEnds) {
+    @SuppressWarnings({IDENTITY_COMPARISON, PMD_IDENTITY_COMPARISON})
+    private static boolean startsLineAfter(Node owner, JavaToken token, Set<Position> arrayEnds) {
         String text = token.getText();
         if (text.isEmpty()) {
             return true;
         }
-        if (text.equals("else") || text.equals("instanceof")
+        Node parent = owner.getParentNode().orElse(null);
+        // The braces of a statement that goes on with a keyword leave the gap to that keyword's capture. A
+        // brace nested in an unbraced body keeps its comment, as the braces added around it are not in the source.
+        if (text.equals("catch") || text.equals("finally")
+                || (text.equals("else") && parent instanceof IfStmt branch && branch.getThenStmt() == owner)
+                || (text.equals("while") && parent instanceof DoStmt)) {
+            return false;
+        }
+        if (text.equals(";")) {
+            // A separate empty statement, unless the brace ends an expression that the ';' terminates.
+            return !(owner instanceof ObjectCreationExpr || owner instanceof SwitchExpr || parent instanceof LambdaExpr);
+        }
+        if (text.equals("instanceof")
                 || token.getRange().map(range -> arrayEnds.contains(range.end)).orElse(false)) {
             return false;
         }
@@ -787,6 +831,10 @@ final class CommentUtils {
     /** A Markdown comment is a {@link JavadocComment} too, but at the end of a line it documents nothing. */
     private static boolean isBlockJavadoc(Comment comment) {
         return comment instanceof JavadocComment && !(comment instanceof MarkdownComment);
+    }
+
+    static boolean hasClosingBraceComments(Node owner) {
+        return owner.containsData(CLOSING_BRACE_SUFFIX);
     }
 
     static List<Comment> takeClosingBraceComments(Node owner) {
