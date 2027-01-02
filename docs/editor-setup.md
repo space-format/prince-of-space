@@ -170,7 +170,7 @@ let g:ale_fixers = {'java': ['prince-of-space']}
 autocmd FileType java let b:ale_fix_on_save = 1
 ```
 
-`:w` formats the file. `:wq`, `:x` and `ZZ` save it without formatting, because ALE does not fix a file as Vim quits (see `:help g:ale_fix_on_save`). Save with `:w` first, then quit.
+`:w` formats the file. `:wq`, `:x` and `ZZ` save it without formatting, because ALE does not fix a file as Vim quits (see `:help g:ale_fix_on_save`). Save with `:w`, wait for the formatted text to appear, then quit.
 
 ALE must be loaded before these lines run. With a plugin manager, put them after it loads the plugins; with Vim's built-in packages, add `packloadall` above them. If you already set `g:ale_fixers`, add the `java` entry to it.
 
