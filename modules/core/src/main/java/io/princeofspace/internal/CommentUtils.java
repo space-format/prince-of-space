@@ -835,8 +835,8 @@ final class CommentUtils {
                 || (text.equals("while") && parent instanceof DoStmt)) {
             return false;
         }
-        if (text.equals(";")) {
-            // A separate empty statement, unless the brace ends an expression that the ';' terminates.
+        if (text.equals(";") || text.equals("<")) {
+            // An empty statement or a generic member, unless the brace ends an expression that goes on.
             return !(owner instanceof ObjectCreationExpr || owner instanceof SwitchExpr || parent instanceof LambdaExpr);
         }
         if (text.equals("instanceof")

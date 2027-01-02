@@ -859,6 +859,14 @@ class StatementSuffixCommentTest {
         assertThat(new Formatter(CONFIG).format(formatted)).isEqualTo(formatted);
     }
 
+    @Test
+    void commentAfterASwitchExpressionThatAComparisonContinues_doesNotSwallowIt() {
+        String source = inMethod("return switch (k) {\n    default -> 1;\n} // note\n< 2;\n");
+        String formatted = new Formatter(CONFIG).format(source);
+        assertThat(formatted).contains("} // note\n").contains("< 2;");
+        assertThat(new Formatter(CONFIG).format(formatted)).isEqualTo(formatted);
+    }
+
     private static void assertSingleCopy(int level, boolean trailingCommas, String input, String expected) {
         FormatterConfig config = FormatterConfig.builder()
                 .javaLanguageLevel(JavaLanguageLevel.of(level))

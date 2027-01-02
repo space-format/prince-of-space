@@ -554,7 +554,7 @@ enum Behavior {
 }
 ```
 
-For enum constants with anonymous bodies, commas and semicolons attach to the constant body's closing `}`; they are never placed on standalone separator lines.
+For enum constants with anonymous bodies, commas and semicolons attach to the constant body's closing `}`; they are not placed on standalone separator lines. The one exception: when the last body's `}` and the `;` each have a comment, `;` and its comment start the next line.
 
 ---
 

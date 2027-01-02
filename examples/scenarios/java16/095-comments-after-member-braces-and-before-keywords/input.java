@@ -2,6 +2,7 @@ import java.io.IOException;
 
 class FormatterShowcase {
 
+    // Scenario 95: comments after member braces and before keywords
     static { scenario95Load(); } // After a static initializer.
 
     FormatterShowcase() {

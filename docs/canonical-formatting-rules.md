@@ -86,7 +86,7 @@ These rules define output shape for Java formatting in `modules/core`.
 
 **Pattern lists with a line comment (explicit exception):** a record pattern or `case` pattern list that holds a line comment puts every pattern on its own line in `wide` too. See Rule 10.
 
-**Per-constant anonymous bodies:** when one or more enum constants carry an anonymous class body (`CONST { … }`), the trailing comma between constants and the `;` introducing later member declarations attach to the closing `}` of the constant body. Separators never occupy a standalone line; this keeps enum separator tokens in their syntactic separator role rather than making them read as separate declarations. This is a correction to the TDR-023 enum exception, not a new policy carve-out.
+**Per-constant anonymous bodies:** when one or more enum constants carry an anonymous class body (`CONST { … }`), the trailing comma between constants and the `;` introducing later member declarations attach to the closing `}` of the constant body. Separators do not occupy a standalone line, except a `;` that has its own comment when the last constant body's `}` has one too (Rule 10); this keeps enum separator tokens in their syntactic separator role rather than making them read as separate declarations. This is a correction to the TDR-023 enum exception, not a new policy carve-out.
 
 ### Rule 6: Wrapped binary/operator chains
 
