@@ -49,6 +49,9 @@ async function formatJavaDocument(
   try {
     const jar = await resolveCliJar(cfg.get<string>("cliJar"), bundledJar);
     const formatted = await formatJavaSource(javaBin, jar, opts, sourceText, token);
+    if (formatted === null) {
+      return [];
+    }
     const full = new vscode.Range(document.positionAt(0), document.positionAt(sourceText.length));
     return [vscode.TextEdit.replace(full, formatted)];
   } catch (e) {

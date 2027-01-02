@@ -83,9 +83,16 @@ describe("formatJavaSource", { skip: process.platform === "win32", timeout: 20_0
     await assert.rejects(format("class A {}", "old.jar"), /formatter stopped .*Unknown option: '--stdio-daemon'/s);
   });
 
+  it("ends a cancelled format quietly", { timeout: 5_000 }, async () => {
+    const cancellation = token();
+    const cancelled = format("hang", "cli.jar", cancellation);
+    setTimeout(() => cancellation.cancel(), 500);
+    assert.equal(await cancelled, null);
+  });
+
   it("completes a format queued behind a cancelled one", { timeout: 5_000 }, async () => {
     const first = token();
-    const cancelled = assert.rejects(format("hang", "cli.jar", first));
+    const cancelled = format("hang", "cli.jar", first);
     const queued = format("class B {}");
     setTimeout(() => first.cancel(), 500);
     await cancelled;

@@ -21,13 +21,14 @@ export function daemonSessionKey(javaBin: string, jar: string, opts: FormatterOp
   return `${javaBin}\n${jar}\n${cliDaemonFormatterArgs(jar, opts).join("\n")}`;
 }
 
+/** Resolves to `null` when `token` was cancelled before a result: nobody is waiting, so there is nothing to report. */
 export async function formatJavaSource(
   javaBin: string,
   jar: string,
   opts: FormatterOptions,
   source: string,
   token: vscode.CancellationToken,
-): Promise<string> {
+): Promise<string | null> {
   // Only before starting a JVM: a live daemon already proves the runtime.
   const running = sessions.get(daemonSessionKey(javaBin, jar, opts));
   if (!running || running.dead) {
@@ -37,7 +38,15 @@ export async function formatJavaSource(
     }
   }
   const session = getOrCreateSession(javaBin, jar, opts);
-  return session.runFormat(source, token);
+  try {
+    return await session.runFormat(source, token);
+  } catch (e) {
+    // Cancelling kills the process, so this failure is our own doing.
+    if (token.isCancellationRequested) {
+      return null;
+    }
+    throw e;
+  }
 }
 
 function getOrCreateSession(javaBin: string, jar: string, opts: FormatterOptions): FormatterDaemonSession {
