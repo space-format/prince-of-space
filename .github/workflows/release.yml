@@ -283,7 +283,7 @@ jobs:
       # Fail before any Sonatype/Maven step if IDE packaging breaks (avoids a published Maven
       # coordinate with no matching GitHub Release assets).
       - name: Build CLI shadow JAR and IntelliJ plugin distribution
-        run: ./gradlew :cli:shadowJar :intellij-plugin:buildPlugin --no-daemon
+        run: ./gradlew :cli:vscodeExtensionJar :intellij-plugin:buildPlugin --no-daemon
 
       - name: Set up Node (VS Code extension)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

@@ -382,5 +382,5 @@ Use it as the primary source of *why* design choices exist.
 - **Status:** Accepted
 - **Decision:** The VSIX packs the CLI shadow JAR built for the same version and runs it by default. `princeOfSpace.cliJar` overrides it. The extension no longer searches the workspace for a JAR.
 - **Rationale:** An installed extension must format with only a Java 17+ runtime present.
-- **Consequences:** The VSIX is a few MB instead of a few KB, and packaging it needs `:cli:shadowJar` to have run. Opening a folder no longer selects a JAR from inside it.
+- **Consequences:** The VSIX is a few MB instead of a few KB, and packaging it needs `:cli:vscodeExtensionJar` to have run. Opening a folder no longer selects a JAR from inside it.
 - **Related docs:** `modules/vscode-extension/README.md`, `RELEASING.md`

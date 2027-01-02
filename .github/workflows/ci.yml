@@ -87,7 +87,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
 
       - name: Build the CLI JAR that the package includes
-        run: ./gradlew :cli:shadowJar --no-daemon
+        run: ./gradlew :cli:vscodeExtensionJar --no-daemon
 
       - name: Compile, test, and validate package
         working-directory: modules/vscode-extension

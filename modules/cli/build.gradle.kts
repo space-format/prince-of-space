@@ -52,12 +52,18 @@ tasks.check {
 }
 
 tasks.jar {
-    // Plain jar isn't published; keep its output filename off both the shadowJar's path and the
-    // "prince-of-space-cli-*.jar" glob the VS Code extension scans for (see formatter.ts), so the
-    // two jar tasks never race to write the same file and the IDE never picks up the unshaded jar.
+    // Plain jar isn't published; keep its output filename off the shadowJar's path, so the two jar
+    // tasks never race to write the same file.
     // (Gradle flags the path collision as an implicit-dependency validation problem since it can
     // otherwise publish/sign the wrong jar depending on task order.)
     archiveBaseName.set("cli")
+}
+
+// The JAR the VS Code extension packs into its VSIX.
+tasks.register<Copy>("vscodeExtensionJar") {
+    from(tasks.named("shadowJar"))
+    into(rootProject.file("modules/vscode-extension/cli"))
+    rename { "prince-of-space-cli.jar" }
 }
 
 tasks.named<com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar>("shadowJar") {

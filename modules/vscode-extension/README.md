@@ -56,6 +56,8 @@ examples of each option.
 
 ## Upgrading from the previous extension ID
 
+Earlier versions needed `princeOfSpace.cliJar`: clear it, or you keep formatting with that older JAR.
+
 The extension ID is `space-format.prince-of-space`. If you installed the earlier `agustafson.prince-of-space` VSIX,
 uninstall it first: keeping both causes duplicate formatter registrations and a command-registration failure. If your
 settings set `editor.defaultFormatter` to `agustafson.prince-of-space`, change it to `space-format.prince-of-space`.
