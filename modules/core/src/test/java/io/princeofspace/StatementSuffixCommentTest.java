@@ -629,7 +629,8 @@ class StatementSuffixCommentTest {
                 ;
                 """);
         String formatted = new Formatter(CONFIG).format(source);
-        assertThat(formatted).contains("public void run() {} // run\n", "() -> {} // lambda\n");
+        assertThat(formatted).contains("public void run() {} // run\n", "() -> {} // lambda\n")
+                .containsOnlyOnce("// run").containsOnlyOnce("// lambda");
         assertThat(new Formatter(CONFIG).format(formatted)).isEqualTo(formatted);
     }
 
@@ -779,7 +780,7 @@ class StatementSuffixCommentTest {
         String source = inMethod("try {\n    a();\n} " + comment + " finally {\n    b();\n}\n");
         String formatted = new Formatter(CONFIG).format(source);
         // The usual placement puts the comment after the keyword, inside the statement it precedes.
-        assertThat(formatted).contains("} finally /* ");
+        assertThat(formatted).contains("} finally /* ").containsOnlyOnce(comment.lines().findFirst().orElseThrow());
         assertThat(new Formatter(CONFIG).format(formatted)).isEqualTo(formatted);
     }
 
@@ -825,7 +826,7 @@ class StatementSuffixCommentTest {
     void commentSharingItsLineWithFinally_isNotMovedBeforeIt() {
         String source = inMethod("try {\n    a();\n}\n/* note */ finally {\n    b();\n}\n");
         String formatted = new Formatter(CONFIG).format(source);
-        assertThat(formatted).contains("} finally /* note */");
+        assertThat(formatted).contains("} finally /* note */").containsOnlyOnce("note");
         assertThat(new Formatter(CONFIG).format(formatted)).isEqualTo(formatted);
     }
 
@@ -861,10 +862,9 @@ class StatementSuffixCommentTest {
 
     @Test
     void commentAfterASwitchExpressionThatAComparisonContinues_doesNotSwallowIt() {
-        String source = inMethod("return switch (k) {\n    default -> 1;\n} // note\n< 2;\n");
-        String formatted = new Formatter(CONFIG).format(source);
-        assertThat(formatted).contains("} // note\n").contains("< 2;");
-        assertThat(new Formatter(CONFIG).format(formatted)).isEqualTo(formatted);
+        assertConvergedFormatting(
+                inMethod("return switch (k) {\n    default -> 1;\n} // note\n< 2;\n"),
+                inMethod("return switch (k) {\n    default -> 1;\n} // note\n        < 2;\n"));
     }
 
     private static void assertSingleCopy(int level, boolean trailingCommas, String input, String expected) {
