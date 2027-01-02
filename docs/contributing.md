@@ -63,11 +63,15 @@ Then run:
 REGENERATE_SHOWROOM=true ./gradlew :core:test --tests RegenerateShowroomGoldens
 ```
 
-This writes what the formatter prints today, bug included, to the scenario's `output/` folder, so no test fails yet.
-Stage the folder with `git add`. After your fix, run the command again: `git diff` then shows what the fix changed. From
-then on `./gradlew :core:test` compares the formatter with these files, so the scenario is also your test.
+On Windows, run it in Git Bash, because PowerShell does not accept the `REGENERATE_SHOWROOM=true` part.
 
-If you started with a test and your fix changes how code is laid out, [add or update a scenario too](#code).
+This writes what the formatter prints today, bug included, to the scenario's `output/` folder, so no test fails yet.
+Stage the folder with `git add`. After your fix, run the command again: `git diff` then shows what the fix changed.
+Check that every change is right, because the command accepts whatever the formatter prints. Then stage the changed
+files too. From then on `./gradlew :core:test` compares the formatter with these files, so the scenario is also your
+test.
+
+If you started with a test and your fix changes what the formatter prints, [add or update a scenario too](#code).
 
 ### 4. Find the code
 
