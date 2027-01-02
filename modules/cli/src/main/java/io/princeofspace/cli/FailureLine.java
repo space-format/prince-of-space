@@ -14,6 +14,13 @@ final class FailureLine {
 
     private static final Pattern OFFSET = Pattern.compile(" at source offset (\\d+)");
 
+    /** The start of a problem that has no position, because the parser accepted no token before it. */
+    private static final String FIRST_TOKEN_PROBLEM = "Parse error.";
+
+    /** A script's first line, blanks and comments. */
+    private static final Pattern BEFORE_FIRST_TOKEN =
+            Pattern.compile("(?:#![^\r\n]*)?(?:\\s++|//[^\r\n]*+|/\\*(?s:.*?)\\*/)*+");
+
     /** The parser lists every token it would have accepted, often a hundred of them. */
     private static final Pattern EXPECTED_TOKENS = Pattern.compile(", expected one of .*");
 
@@ -41,10 +48,18 @@ final class FailureLine {
         }
         Matcher offset = OFFSET.matcher(problem);
         if (offset.find()) {
-            Position start = FormattingLanguageServer.endOf(source.substring(0, Integer.parseInt(offset.group(1))));
-            return at(start.getLine() + 1, start.getCharacter() + 1, offset.replaceFirst(""));
+            return after(source.substring(0, Integer.parseInt(offset.group(1))), offset.replaceFirst(""));
+        }
+        Matcher beforeFirstToken = BEFORE_FIRST_TOKEN.matcher(source);
+        if (problem.startsWith(FIRST_TOKEN_PROBLEM) && beforeFirstToken.lookingAt()) {
+            return after(beforeFirstToken.group(), problem);
         }
         return problem;
+    }
+
+    private static String after(String text, String problem) {
+        Position end = FormattingLanguageServer.endOf(text);
+        return at(end.getLine() + 1, end.getCharacter() + 1, problem);
     }
 
     private static String at(int line, int column, String problem) {

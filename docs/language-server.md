@@ -39,7 +39,9 @@ The server takes the options from two places:
 - `initializationOptions`, which the editor sends at start.
 - `workspace/didChangeConfiguration`, which most editors send after start and when settings change. These replace the options sent at start, unless they are empty.
 
-Both can hold the options directly or under a `"prince-of-space"` key. The server ignores the tab size and the spaces-or-tabs choice that editors add to each format request.
+Both can hold the options directly or under a `"prince-of-space"` key. An editor that sends one settings object to all its language servers must use the key. Without it, the server takes the other servers' settings for its own options, names them as unknown and formats nothing.
+
+The server ignores the tab size and the spaces-or-tabs choice that editors add to each format request.
 
 The CLI's own options, such as `--line-length 100`, work after `--language-server` as defaults that the editor's settings override.
 
@@ -52,13 +54,18 @@ If a setting is unknown or has a wrong value, the server names it in a message. 
 
 ## Neovim
 
+Neovim can also [run the CLI on each save with conform.nvim](editor-setup.md#neovim). Use one of the two:
+
+- The settings below need no plugin and do not start Java on each save. Choose them if you save often or your files are large.
+- The conform.nvim setup works with CLI 2.4.2 and keeps the formatting options in a launch script that your other editors can share. Choose it if you already use conform.nvim.
+
 These settings need Neovim 0.11 or newer. Put them in `init.lua` and change the path of the JAR and the options in `settings`:
 
 ```lua
 vim.lsp.config('prince-of-space', {
   cmd = {
     'java', '-XX:TieredStopAtLevel=1', '-XX:+UseSerialGC', '-Xmx512m',
-    '-jar', vim.fn.expand('~/.local/share/prince-of-space/cli.jar'), '--language-server',
+    '-jar', vim.fn.expand('~/.local/share/prince-of-space/prince-of-space-cli.jar'), '--language-server',
   },
   filetypes = { 'java' },
   root_markers = { '.git' },
@@ -88,5 +95,7 @@ vim.api.nvim_create_autocmd('BufWritePre', {
   end,
 })
 ```
+
+If the server is not running, for example because the path of the JAR is wrong, each save waits 2 seconds and then saves the file as typed. Formatting may take up to 5 seconds: a very large file, such as one of 2 MB, can take longer and is then saved as typed with the message `timeout`.
 
 The shorter `vim.lsp.buf.format()` formats as well, but when it waits for the result it does not show why a file could not be formatted.

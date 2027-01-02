@@ -12,13 +12,18 @@ import org.eclipse.lsp4j.InitializeParams;
 import org.eclipse.lsp4j.InitializedParams;
 import org.eclipse.lsp4j.MessageActionItem;
 import org.eclipse.lsp4j.MessageParams;
+import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.PublishDiagnosticsParams;
+import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.ShowMessageRequestParams;
 import org.eclipse.lsp4j.TextDocumentContentChangeEvent;
 import org.eclipse.lsp4j.TextDocumentIdentifier;
 import org.eclipse.lsp4j.TextDocumentItem;
 import org.eclipse.lsp4j.TextEdit;
 import org.eclipse.lsp4j.VersionedTextDocumentIdentifier;
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseError;
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode;
 import org.eclipse.lsp4j.launch.LSPLauncher;
 import org.eclipse.lsp4j.services.LanguageClient;
 import org.eclipse.lsp4j.services.LanguageServer;
@@ -75,6 +80,19 @@ class LanguageServerJarTest {
         assertThat(format()).isEqualTo(formatter(FormatterConfig.builder().indentSize(2)).format(SOURCE));
     }
 
+    /** An edit that ends inside a last line without a newline makes Neovim keep an empty line after the new text. */
+    @Test
+    void theEditEndsAfterTheLastLineWhetherOrNotTheFileEndsWithANewline() {
+        initialize(null, null);
+        for (String source : List.of("class T{\n}", "class T{\n}\n")) {
+            open(source);
+            assertThat(edits()).singleElement().satisfies(edit -> {
+                assertThat(edit.getRange()).isEqualTo(new Range(new Position(0, 0), new Position(2, 0)));
+                assertThat(edit.getNewText()).isEqualTo("class T {\n}\n");
+            });
+        }
+    }
+
     @Test
     void reportsASyntaxErrorInsteadOfAnEdit() {
         initialize(null, null);
@@ -84,6 +102,23 @@ class LanguageServerJarTest {
                 .failsWithin(30, SECONDS)
                 .withThrowableThat()
                 .withMessageEndingWith("Cannot format: line 2, column 9: Parse error. Found \";\"");
+    }
+
+    @Test
+    void reportsCodeNestedTooDeeplyInOneLineAndKeepsFormatting() {
+        initialize(null, null);
+        open("class T { int x = " + "(".repeat(10_000) + "1" + ")".repeat(10_000) + "; }");
+
+        assertThat(server.getTextDocumentService().formatting(request()))
+                .failsWithin(30, SECONDS)
+                .withThrowableThat()
+                .havingCause()
+                .isInstanceOfSatisfying(ResponseErrorException.class, failure -> assertThat(failure.getResponseError())
+                        .isEqualTo(new ResponseError(
+                                ResponseErrorCode.RequestFailed, "Cannot format: the code is nested too deeply", null)));
+
+        open(SOURCE);
+        assertThat(format()).contains("call(first, second);");
     }
 
     @Test

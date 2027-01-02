@@ -186,7 +186,12 @@ final class FormattingLanguageServer implements LanguageServer, TextDocumentServ
     }
 
     private static List<TextEdit> format(Formatter formatter, String source) {
-        FormatResult result = formatter.formatResult(source);
+        FormatResult result;
+        try {
+            result = formatter.formatResult(source);
+        } catch (StackOverflowError e) {
+            throw requestFailed("Cannot format: the code is nested too deeply");
+        }
         if (result instanceof FormatResult.Success success) {
             String formatted = success.formattedSource();
             return formatted.equals(source) ? List.of() : List.of(new TextEdit(wholeDocument(source), formatted));
@@ -194,8 +199,13 @@ final class FormattingLanguageServer implements LanguageServer, TextDocumentServ
         throw requestFailed("Cannot format: " + FailureLine.of((FormatResult.Failure) result, source));
     }
 
+    /**
+     * Returns the range up to the start of the line after the last one. Neovim keeps an empty line after the new text
+     * when the range ends within a last line that has no newline.
+     */
     private static Range wholeDocument(String source) {
-        return new Range(new Position(0, 0), endOf(source));
+        Position end = endOf(source);
+        return new Range(new Position(0, 0), end.getCharacter() == 0 ? end : new Position(end.getLine() + 1, 0));
     }
 
     /** Returns the protocol position after the last character of {@code text}; lines and characters count from 0. */
