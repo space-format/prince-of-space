@@ -81,7 +81,7 @@ String formatted = formatter.format(sourceCode);
 ### Spotless (Gradle)
 
 <!-- --8<-- [start:spotless-gradle] -->
-As of [Spotless Gradle plugin 8.9.0](https://github.com/diffplug/spotless/releases/tag/gradle%2Fv8.9.0), `princeOfSpace()` is a built-in Spotless step — no extra classpath wiring required:
+As of [Spotless Gradle plugin 8.9.0](https://github.com/diffplug/spotless/releases/tag/gradle%2F8.9.0), `princeOfSpace()` is a built-in Spotless step — no extra classpath wiring required:
 
 ```kotlin
 plugins {
@@ -96,11 +96,11 @@ repositories {
 spotless {
     java {
         target("src/**/*.java")
-        princeOfSpace("2.4.2") {
-            indentSize(4)
-            lineLength(120)
-            // wrapStyle("balanced"), closingParenOnNewLine(true), trailingCommas(false), javaLanguageLevel(17) also available
-        }
+        princeOfSpace("2.4.2")
+            .indentSize(4)
+            .lineLength(120)
+        // Also available, chained the same way: .wrapStyle("BALANCED"), .closingParenOnNewLine(true),
+        // .trailingCommas(false), .javaLanguageLevel(17)
     }
 }
 ```
@@ -111,7 +111,7 @@ See the [Spotless Gradle plugin README](https://github.com/diffplug/spotless/tre
 ### Spotless (Maven)
 
 <!-- --8<-- [start:spotless-maven] -->
-As of [Spotless Maven plugin 3.9.0](https://github.com/diffplug/spotless/releases/tag/maven%2Fv3.9.0), `<princeOfSpace>` is a built-in `spotless-maven-plugin` step:
+As of [Spotless Maven plugin 3.9.0](https://github.com/diffplug/spotless/releases/tag/maven%2F3.9.0), `<princeOfSpace>` is a built-in `spotless-maven-plugin` step:
 
 ```xml
 <plugin>
