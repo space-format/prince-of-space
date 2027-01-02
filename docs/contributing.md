@@ -172,7 +172,7 @@ Neither `build/compare.html` nor external formatter outputs are committed to git
 
 ## Project picture
 
-`docs/images/prince-of-space.png` is the project's picture, shown in the README and on the docs home page. It is the space-format organization's picture, 460 x 460 pixels. `social-preview.png` beside it is the repository's social preview, set under **Settings → General → Social preview**. It is made from the picture with [ImageMagick](https://imagemagick.org/); after changing the picture, make it again:
+`docs/images/prince-of-space.png` is the project's picture, shown in the README and on the docs home page. It is the space-format organization's picture, 460 x 460 pixels. `social-preview.png` beside it is made for the repository's social preview, which a maintainer sets under **Settings → General → Social preview**. It is made from the picture with [ImageMagick](https://imagemagick.org/); after changing the picture, make it again:
 
 ```bash
 cd docs/images
