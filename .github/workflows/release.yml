@@ -529,6 +529,10 @@ jobs:
                 ;;
             esac
           done
+          if [[ "$STATUS" != "VALIDATED" && "$SKIP_CENTRAL_PUBLISH" != "true" ]]; then
+            echo "::error::Central Portal validation did not complete (status $STATUS); nothing was recorded or published."
+            exit 1
+          fi
           echo "SKIP_CENTRAL_PUBLISH=${SKIP_CENTRAL_PUBLISH}" >> "$GITHUB_ENV"
 
       # Publishing cannot be undone, so the commit is recorded first.
