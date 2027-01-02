@@ -5,12 +5,9 @@ import io.princeofspace.Formatter;
 import io.princeofspace.model.FormatterConfig;
 import io.princeofspace.model.JavaLanguageLevel;
 import io.princeofspace.model.WrapStyle;
-import net.jqwik.api.Arbitraries;
-import net.jqwik.api.Arbitrary;
-import net.jqwik.api.Combinators;
-import net.jqwik.api.ForAll;
-import net.jqwik.api.Property;
-import net.jqwik.api.Provide;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -18,19 +15,24 @@ import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SuppressWarnings({"PMD.TestClassWithoutTestCases", "PMD.TooManyMethods"})
+@SuppressWarnings("PMD.TooManyMethods")
 @SuppressFBWarnings(
         value = "VA_FORMAT_STRING_USES_NEWLINE",
-        justification = "Java text blocks + String.formatted; same as CanonicalRulesPropertyTest")
-class NestedCallIndentationPropertyTest {
+        justification = "Java text blocks + String.formatted; SpotBugs text block false positive")
+class NestedCallIndentationTest {
 
     private static final String ROOT_CALL = "rootSink";
 
-    @Property(tries = 250)
+    @ParameterizedTest(name = "depth={0} args={1} ternary={2} lineSeparated={3} closingParenOnNewLine={4}")
+    @MethodSource("generatedShapes")
     void wrappedStatements_keepContinuationIndentPositive_andCloserNotLeftOfOpeningStatement(
-            @ForAll("generatedCases") GeneratedCase testCase) {
+            int depth, int argCount, boolean ternary, boolean lineSeparated, boolean closingParenOnNewLine) {
+        GeneratedCase testCase = buildCase(depth, argCount, ternary, lineSeparated, closingParenOnNewLine);
         Formatter formatter = formatter(testCase.closingParenOnNewLine);
         String formatted = formatter.format(testCase.source);
+        assertThat(formatter.format(formatted))
+                .as("idempotency for %s", testCase.description)
+                .isEqualTo(formatted);
 
         int openingLineIndex = findLineIndexContaining(formatted, ROOT_CALL + "(");
         String[] lines = formatted.split("\\R", -1);
@@ -64,18 +66,24 @@ class NestedCallIndentationPropertyTest {
         }
     }
 
-    @Provide
-    Arbitrary<GeneratedCase> generatedCases() {
-        Arbitrary<Integer> depth = Arbitraries.integers().between(1, 4);
-        Arbitrary<Integer> argCount = Arbitraries.integers().between(5, 8);
-        Arbitrary<Boolean> ternary = Arbitraries.of(true, false);
-        Arbitrary<Boolean> lineSeparated = Arbitraries.of(true, false);
-        Arbitrary<Boolean> closingParenOnNewLine = Arbitraries.of(true, false);
-        return Combinators.combine(depth, argCount, ternary, lineSeparated, closingParenOnNewLine)
-                .as(this::buildCase);
+    static List<Arguments> generatedShapes() {
+        boolean[] offOn = {false, true};
+        List<Arguments> shapes = new ArrayList<>();
+        for (int depth = 1; depth <= 4; depth++) {
+            for (int argCount = 5; argCount <= 8; argCount++) {
+                for (boolean ternary : offOn) {
+                    for (boolean lineSeparated : offOn) {
+                        for (boolean closingParenOnNewLine : offOn) {
+                            shapes.add(Arguments.of(depth, argCount, ternary, lineSeparated, closingParenOnNewLine));
+                        }
+                    }
+                }
+            }
+        }
+        return shapes;
     }
 
-    private GeneratedCase buildCase(
+    private static GeneratedCase buildCase(
             int depth, int argCount, boolean ternary, boolean lineSeparated, boolean closingParenOnNewLine) {
         String expression = ternary
                 ? buildTernaryNestedCall(depth, argCount, lineSeparated)

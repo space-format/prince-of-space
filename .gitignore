@@ -21,9 +21,6 @@ hs_err_pid*
 replay_pid*
 *.hprof
 
-# jqwik property-based test cache
-.jqwik-database
-
 # Logs
 *.log
 

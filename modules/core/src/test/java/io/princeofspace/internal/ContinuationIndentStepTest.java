@@ -5,11 +5,8 @@ import io.princeofspace.Formatter;
 import io.princeofspace.model.FormatterConfig;
 import io.princeofspace.model.JavaLanguageLevel;
 import io.princeofspace.model.WrapStyle;
-import net.jqwik.api.Arbitraries;
-import net.jqwik.api.Arbitrary;
-import net.jqwik.api.ForAll;
-import net.jqwik.api.Property;
-import net.jqwik.api.Provide;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -22,13 +19,15 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@code (} line but the closing {@code ) ->} line used an extra {@code indentSize} (showroom
  * scenario 44 around the {@code ) ->} line).
  */
-@SuppressWarnings("PMD.TestClassWithoutTestCases")
 @SuppressFBWarnings(
         value = "VA_FORMAT_STRING_USES_NEWLINE",
         justification = "Java text blocks; SpotBugs text block false positive")
-class ContinuationIndentStepPropertyTest {
+class ContinuationIndentStepTest {
 
-    private static final String IDENTIFIER_FORALL = "identifier";
+    private static final String IDENTIFIER = "sample";
+
+    /** Indent size, then closing parenthesis on a new line or not. */
+    private static final String INDENT_AND_CLOSER = "indentSize={0} closingParenOnNewLine={1}";
 
     /**
      * Between any two consecutive non-blank lines, an increase in leading space count must not
@@ -36,12 +35,10 @@ class ContinuationIndentStepPropertyTest {
      * indentSize}) as the maximum <em>per line transition</em> unless a narrower Rule 7 chain step
      * ({@code indentSize}) applies — chain steps are smaller and therefore allowed.
      */
-    @Property(tries = 120)
-    void rule3_singleLineIndentIncrease_neverExceedsTwoIndentSteps(
-            @ForAll(IDENTIFIER_FORALL) String identifier,
-            @ForAll("indentSizes") int indentSize,
-            @ForAll("closingParenOnNewLine") boolean closingParenOnNewLine) {
-        String source = parenthesizedLambdaBiFunctionSource(identifier);
+    @ParameterizedTest(name = INDENT_AND_CLOSER)
+    @CsvSource({"4, true", "4, false", "8, true", "8, false"})
+    void rule3_singleLineIndentIncrease_neverExceedsTwoIndentSteps(int indentSize, boolean closingParenOnNewLine) {
+        String source = parenthesizedLambdaBiFunctionSource(IDENTIFIER);
         Formatter formatter = formatter(72, WrapStyle.BALANCED, closingParenOnNewLine, indentSize, JavaLanguageLevel.of(21));
         String once = formatter.format(source);
         String twice = formatter.format(once);
@@ -57,12 +54,10 @@ class ContinuationIndentStepPropertyTest {
      * standalone {@code '('} line (Rule 8: closing delimiter on its own line at the opener's
      * indentation column).
      */
-    @Property(tries = 80)
-    void rule8_parenthesizedLambdaClosing_paren_arrow_aligns_openParenLine(
-            @ForAll(IDENTIFIER_FORALL) String identifier,
-            @ForAll("indentSizes") int indentSize,
-            @ForAll("closingParenOnNewLine") boolean closingParenOnNewLine) {
-        String source = parenthesizedLambdaBiFunctionSource(identifier);
+    @ParameterizedTest(name = INDENT_AND_CLOSER)
+    @CsvSource({"4, true", "4, false", "8, true", "8, false"})
+    void rule8_parenthesizedLambdaClosing_paren_arrow_aligns_openParenLine(int indentSize, boolean closingParenOnNewLine) {
+        String source = parenthesizedLambdaBiFunctionSource(IDENTIFIER);
         Formatter formatter = formatter(72, WrapStyle.BALANCED, closingParenOnNewLine, indentSize, JavaLanguageLevel.of(21));
         String out = formatter.format(source);
         assertThat(formatter.format(out)).as("idempotency").isEqualTo(out);
@@ -90,12 +85,10 @@ class ContinuationIndentStepPropertyTest {
                 .isEqualTo(openIndent);
     }
 
-    @Property(tries = 80)
-    void rule3_nestedLambdaChainIndentIncrease_neverExceedsTwoIndentSteps(
-            @ForAll(IDENTIFIER_FORALL) String identifier,
-            @ForAll("indentSizes") int indentSize,
-            @ForAll("closingParenOnNewLine") boolean closingParenOnNewLine) {
-        String source = nestedLambdaChainSource(identifier);
+    @ParameterizedTest(name = INDENT_AND_CLOSER)
+    @CsvSource({"4, true", "4, false", "8, true", "8, false"})
+    void rule3_nestedLambdaChainIndentIncrease_neverExceedsTwoIndentSteps(int indentSize, boolean closingParenOnNewLine) {
+        String source = nestedLambdaChainSource(IDENTIFIER);
         Formatter formatter = formatter(90, WrapStyle.BALANCED, closingParenOnNewLine, indentSize, JavaLanguageLevel.of(25));
         String once = formatter.format(source);
         String twice = formatter.format(once);
@@ -170,25 +163,6 @@ class ContinuationIndentStepPropertyTest {
                 }
                 """
                 .formatted(identifier, identifier, identifier);
-    }
-
-    @Provide
-    Arbitrary<String> identifier() {
-        return Arbitraries.strings().withCharRange('a', 'z').ofMinLength(4).ofMaxLength(8);
-    }
-
-    /**
-     * Rule 3 ties continuation to {@code 2 * indentSize}; indent sizes outside {@code {4, 8}} are omitted until
-     * non-default indent sizes are exercised consistently in integration tests.
-     */
-    @Provide
-    Arbitrary<Integer> indentSizes() {
-        return Arbitraries.of(4, 8);
-    }
-
-    @Provide
-    Arbitrary<Boolean> closingParenOnNewLine() {
-        return Arbitraries.of(true, false);
     }
 
     private static Formatter formatter(

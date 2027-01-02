@@ -4,7 +4,7 @@ idempotency.
 
 Phase 0 — Baseline ✅
 
-1. ✅ Run ./gradlew :core:test --tests io.princeofspace.internal.ContinuationIndentStepPropertyTest — two failures confirmed (closing `) ->` indent 24 vs expected 20; line 16→17 jump 16 vs ≤8).
+1. ✅ Run ./gradlew :core:test --tests io.princeofspace.internal.ContinuationIndentStepTest — two failures confirmed (closing `) ->` indent 24 vs expected 20; line 16→17 jump 16 vs ≤8).
 2. ✅ Read PrincePrettyPrinterVisitor, ArgumentListFormatter, and lambda / parenthesized parameter helpers (continuationIndentSize, continuationLineStartColumn, printCont).
 3. ✅ Re-read docs/canonical-formatting-rules.md Rule 3 and Rule 7; mapped continuation indent for argument lists, parenthesized lambdas, and nested wrapped lists.
 
@@ -22,7 +22,7 @@ Phase 2 — Single-line indent jump ≤ 2 * indentSize (global property) ✅ —
 
 1. ✅ Re-ran broad property after Phase 1; `padToColumn0` empty-print fix removes the +16 jump.
 2. ✅ No further continuation double-application detected in the synthetic input.
-3. ✅ ContinuationIndentStepPropertyTest passes.
+3. ✅ ContinuationIndentStepTest passes.
 4. ✅ Full `./gradlew :core:test` green (296 tests, 2 skipped — RegenerateShowroomGoldens harness gated on env var).
 
 
@@ -55,8 +55,8 @@ Phase 7 — Documentation and PR hygiene
 
 1. Document continuation-line-start-column line-validity invariant inline (Phase 4 fix has Javadoc on the new field; canonical rules unchanged because the rule itself is normative-stable — the formatter behavior is now closer to the rule, not further from it).
 2. Run `./gradlew build` before pushing.
-3. Stage new tracked files (`docs/implementation-plan-max-indent.md`, `ContinuationIndentStepPropertyTest.java`, regenerated goldens) explicitly.
+3. Stage new tracked files (`docs/implementation-plan-max-indent.md`, `ContinuationIndentStepTest.java`, regenerated goldens) explicitly.
 
 ────────────────────────────────────────
 
-Note: ContinuationIndentStepPropertyTest is now green; goldens for all language levels and wrap configurations were regenerated to match the corrected behavior. No public configuration knobs added or changed; canonical rules document is untouched.
+Note: ContinuationIndentStepTest is now green; goldens for all language levels and wrap configurations were regenerated to match the corrected behavior. No public configuration knobs added or changed; canonical rules document is untouched.
