@@ -174,6 +174,8 @@ In **Settings → Environments**, create an environment named `release` with:
 Every run of the **Release** and **Relocation POM release** workflows, dry runs included,
 then waits until a reviewer opens it and approves it under **Review deployments**. Check the
 commit the page names before approving. GitHub fails a run left unapproved for 30 days.
+A dry run waiting for approval may hold up a later run of the same version, so cancel a run
+that nobody is going to approve.
 Repository administrators can still change these rules.
 
 ### How the release workflows keep build tools away from the key
@@ -430,6 +432,12 @@ A run of any other commit stops:
 
 In the second case, find the **Release** run on `main` that built the published files. If it can
 still be re-run, create the tag `vX.Y.Z` on its commit and use **Re-run failed jobs** on that run.
+The tag must be lightweight (the workflow refuses an annotated or signed tag), so create it with:
+
+```bash
+gh api repos/space-format/prince-of-space/git/refs -f ref=refs/tags/vX.Y.Z -f sha=<full commit SHA>
+```
+
 A new run cannot replace it: it builds the current `main`, refuses the latest tag's version, and
 a run from a tag cannot use the `release` environment. Without such a run, automatic recovery is
 not available; finish the tag and GitHub Release by hand, or release the next version.

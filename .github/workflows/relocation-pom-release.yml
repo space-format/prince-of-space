@@ -212,6 +212,7 @@ jobs:
           RELOCATION_VERSION: ${{ inputs.relocation_version }}
         run: |
           set -euo pipefail
+          SONATYPE_CENTRAL_TOKEN="$(printf '%s' "$SONATYPE_CENTRAL_TOKEN" | tr -d '\r\n')"
           if [[ -z "$SONATYPE_CENTRAL_TOKEN" ]]; then
             echo "::error::SONATYPE_CENTRAL_TOKEN is required for a publication run."
             exit 1
@@ -224,7 +225,7 @@ jobs:
           )"
           DEPLOYMENT_ID="$(printf '%s' "$RESPONSE" | tr -d '\r\n')"
           if [[ ! "$DEPLOYMENT_ID" =~ ^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$ ]]; then
-            echo "::error::Upload returned no deployment ID: $DEPLOYMENT_ID"
+            echo "::error::Upload returned no deployment ID."
             exit 1
           fi
           echo "Central deployment ID: $DEPLOYMENT_ID"
@@ -237,6 +238,7 @@ jobs:
           DEPLOYMENT_ID: ${{ steps.upload.outputs.deployment_id }}
         run: |
           set -euo pipefail
+          SONATYPE_CENTRAL_TOKEN="$(printf '%s' "$SONATYPE_CENTRAL_TOKEN" | tr -d '\r\n')"
           for attempt in $(seq 1 18); do
             sleep 10
             STATUS_JSON="$(curl --silent --show-error --fail --request POST --config - <<EOF
@@ -265,6 +267,7 @@ jobs:
           DEPLOYMENT_ID: ${{ steps.upload.outputs.deployment_id }}
         run: |
           set -euo pipefail
+          SONATYPE_CENTRAL_TOKEN="$(printf '%s' "$SONATYPE_CENTRAL_TOKEN" | tr -d '\r\n')"
           HTTP_STATUS="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --request POST --config - <<EOF
           header = "Authorization: Bearer $SONATYPE_CENTRAL_TOKEN"
           url = "https://central.sonatype.com/api/v1/publisher/deployment/$DEPLOYMENT_ID"
