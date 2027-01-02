@@ -392,9 +392,9 @@ Use it as the primary source of *why* design choices exist.
 ### TDR-043: Remove jqwik and use no other property testing library
 - **Date:** 2027-01-02
 - **Status:** Accepted
-- **Decision:** Remove `net.jqwik:jqwik` from the build. Five checks stay as ordinary parameterized JUnit tests that try every listed shape: `HeaderLineCommentTest` (48 header shapes), `ContinuationIndentStepTest` (indent sizes 4 and 8, closing parenthesis both ways) and `NestedCallIndentationTest` (128 combinations). The other jqwik checks are deleted, and no library replaces it.
+- **Decision:** Remove `net.jqwik:jqwik` from the build. Five checks stay as ordinary parameterized JUnit tests that try every listed shape: `HeaderLineCommentTest` (48 combinations), `ContinuationIndentStepTest` (indent sizes 4 and 8, closing parenthesis both ways) and `NestedCallIndentationTest` (128 combinations). The other jqwik checks are deleted, and no library replaces it.
 - **Rationale:**
-    - *jqwik.* From 1.10.0 its test runs print text that tells AI agents to disregard the results, and the project is in maintenance mode. Staying on 1.9.3 meant holding a dependency that could not be updated.
+    - *jqwik.* From 1.10.0 its test runs print text that tells AI agents to disregard the results, and jqwik is in maintenance mode. Staying on 1.9.3 meant holding a dependency that could not be updated.
     - *The kept checks.* The three in `ContinuationIndentStepTest` stay because no other test uses an indent size of 8. The header and nested call checks stay because their short lists of shapes can all be tried.
     - *The deleted checks.* Most varied only a made-up identifier, so each run tested the same layout. Random faults put into a copy of the formatter showed that other tests also notice what these checks notice.
     - *No replacement library.* The kept checks have short, fixed lists of shapes, so JUnit can try every one. Trying them all skips nothing and needs no seed to repeat a failure. A library would add a dependency without testing more shapes.

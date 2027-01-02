@@ -5,7 +5,12 @@ import io.princeofspace.model.FormatterConfig;
 import io.princeofspace.model.JavaLanguageLevel;
 import io.princeofspace.model.WrapStyle;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -67,11 +72,11 @@ class ContinuationIndentStepTest {
      * indentSize}) as the maximum <em>per line transition</em> unless a narrower Rule 7 chain step
      * ({@code indentSize}) applies — chain steps are smaller and therefore allowed.
      */
-    @ParameterizedTest(name = INDENT_AND_CLOSER)
-    @CsvSource({"4, true", "4, false", "8, true", "8, false"})
-    void rule3_singleLineIndentIncrease_neverExceedsTwoIndentSteps(int indentSize, boolean closingParenOnNewLine) {
+    @ParameterizedTest(name = INDENT_AND_CLOSER + " name={2}")
+    @MethodSource("lambdaShapes")
+    void rule3_singleLineIndentIncrease_neverExceedsTwoIndentSteps(int indentSize, boolean closingParenOnNewLine, String name) {
         Formatter formatter = formatter(72, WrapStyle.BALANCED, closingParenOnNewLine, indentSize, JavaLanguageLevel.of(21));
-        String once = formatter.format(PARENTHESIZED_LAMBDA_SOURCE);
+        String once = formatter.format(PARENTHESIZED_LAMBDA_SOURCE.replace("sample", name));
         String twice = formatter.format(once);
         assertThat(twice).as("idempotency").isEqualTo(once);
 
@@ -85,11 +90,11 @@ class ContinuationIndentStepTest {
      * standalone {@code '('} line (Rule 8: closing delimiter on its own line at the opener's
      * indentation column).
      */
-    @ParameterizedTest(name = INDENT_AND_CLOSER)
-    @CsvSource({"4, true", "4, false", "8, true", "8, false"})
-    void rule8_parenthesizedLambdaClosing_paren_arrow_aligns_openParenLine(int indentSize, boolean closingParenOnNewLine) {
+    @ParameterizedTest(name = INDENT_AND_CLOSER + " name={2}")
+    @MethodSource("lambdaShapes")
+    void rule8_parenthesizedLambdaClosing_paren_arrow_aligns_openParenLine(int indentSize, boolean closingParenOnNewLine, String name) {
         Formatter formatter = formatter(72, WrapStyle.BALANCED, closingParenOnNewLine, indentSize, JavaLanguageLevel.of(21));
-        String out = formatter.format(PARENTHESIZED_LAMBDA_SOURCE);
+        String out = formatter.format(PARENTHESIZED_LAMBDA_SOURCE.replace("sample", name));
         assertThat(formatter.format(out)).as("idempotency").isEqualTo(out);
 
         String[] lines = out.split("\\R", -1);
@@ -124,6 +129,19 @@ class ContinuationIndentStepTest {
         assertThat(twice).as("idempotency").isEqualTo(once);
 
         assertConsecutiveIndentIncreasesBounded(once, indentSize);
+    }
+
+    /** At indent size 4 the lambda body stays on the closing line with a 4-letter name and wraps with a longer one. */
+    static List<Arguments> lambdaShapes() {
+        List<Arguments> shapes = new ArrayList<>();
+        for (int indentSize : new int[] {4, 8}) {
+            for (boolean closingParenOnNewLine : new boolean[] {true, false}) {
+                for (String name : new String[] {"sample", "abcd"}) {
+                    shapes.add(Arguments.of(indentSize, closingParenOnNewLine, name));
+                }
+            }
+        }
+        return shapes;
     }
 
     private static void assertConsecutiveIndentIncreasesBounded(String formatted, int indentSize) {
