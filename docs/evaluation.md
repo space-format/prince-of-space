@@ -1,3 +1,7 @@
+---
+description: How Prince of Space is tested against large real-world Java codebases such as Guava and Spring.
+---
+
 # Real-World Evaluation
 
 Prince of Space is validated against two large, well-known Java codebases to catch formatting and idempotency regressions that synthetic tests miss.

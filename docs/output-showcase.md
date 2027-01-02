@@ -1,3 +1,7 @@
+---
+description: See the same Java code formatted with different Prince of Space settings.
+---
+
 # Output Showcase
 
 This page shows the same Java source formatted with different configuration options.

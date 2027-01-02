@@ -8,7 +8,7 @@ Gradle project `:intellij-plugin` packages a plugin that depends on `:core`.
 ./gradlew :intellij-plugin:runIde
 ```
 
-Uses the IntelliJ Platform Gradle plugin (Community baseline in `build.gradle.kts`). **Settings → Tools → Prince of Space** exposes every `FormatterConfig` knob (indent, line length, wrap style, trailing commas, etc.), optional **format on save**, and either **project language level** or a **fixed Java release** for JavaParser. **Code → Reformat with Prince of Space…** (and the editor context menu) uses the same settings.
+Uses the IntelliJ Platform Gradle plugin (Community baseline in `build.gradle.kts`). **Settings → Tools → Prince of Space** exposes every `FormatterConfig` knob (indent, line length, wrap style, trailing commas, etc.), **format on save** (on by default), and either **project language level** or a **fixed Java release** for JavaParser. **Code → Reformat with Prince of Space…** (and the editor context menu) uses the same settings.
 
 Manual formatting runs in a cancellable background task and leaves newer editor changes alone. If a formatter is already running in the same project, the status bar asks you to retry. Other projects can still format independently.
 

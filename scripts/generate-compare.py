@@ -277,7 +277,7 @@ function buildRow(text,ln,cls){
     const said=document.createElement('span'); said.className='sr'; said.textContent=word;
     tm.append(shown,said);
   }
-  const tc=document.createElement('td'); tc.className='code';
+  const tc=document.createElement('td'); tc.className='code'; tc.setAttribute('translate','no');
   if(text===null){
     tc.textContent=' ';
   } else if(cls!=='eq'){

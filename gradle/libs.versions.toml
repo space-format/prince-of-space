@@ -5,7 +5,7 @@ checkstyle = "14.6.0"
 commons-compress = "1.28.0"
 # Keep Error Prone and NullAway versions compatible; verify both when upgrading either.
 eclipse-jdt = "4.34"
-errorprone = "2.52.0"
+errorprone = "2.54.0"
 errorprone-plugin = "5.2.0"
 google-java-format = "2.0.0"
 # Spotless calls Style.valueOf(String), which Google Java Format 1.37.0 removed.
@@ -14,11 +14,10 @@ intellij-platform = "2.19.0"
 jackson = "2.21.7"
 javaparser = "3.29.0"
 jqwik = "1.9.3"
-jsoup = "1.23.2"
+jsoup = "1.24.1"
 jspecify = "1.0.1"
 junit = "6.1.3"
 maven-resolver = "1.9.22"
-mkdocs-build = "4.0.1"
 nullaway = "0.14.4"
 npm-prettier = "3.4.2"
 npm-prettier-plugin-java = "2.6.6"
@@ -27,10 +26,11 @@ picocli = "4.7.7"
 shadow = "9.6.1"
 slf4j = "2.0.20"
 spotbugs-annotations = "4.10.5"
-spotbugs-gradle = "6.5.13"
+spotbugs-gradle = "6.5.15"
 spotless = "8.10.4"
 spotless-lib = "4.5.0"
 test-logger = "4.0.0"
+use-python = "4.0.0"
 
 [libraries]
 # Keep entries alphabetically sorted by key.
@@ -63,8 +63,8 @@ spotless-lib-extra = { module = "com.diffplug.spotless:spotless-lib-extra", vers
 [plugins]
 errorprone = { id = "net.ltgt.errorprone", version.ref = "errorprone-plugin" }
 intellij-platform = { id = "org.jetbrains.intellij.platform", version.ref = "intellij-platform" }
-mkdocs-build = { id = "ru.vyarus.mkdocs-build", version.ref = "mkdocs-build" }
 shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }
 spotbugs = { id = "com.github.spotbugs", version.ref = "spotbugs-gradle" }
 spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
 test-logger = { id = "com.adarshr.test-logger", version.ref = "test-logger" }
+use-python = { id = "ru.vyarus.use-python", version.ref = "use-python" }

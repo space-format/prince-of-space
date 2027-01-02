@@ -1,0 +1,7 @@
+/* Focus rings that the theme hides in dark mode, and sideways-scrolling tables. */
+.md-header__option:has(.md-option:focus-visible) label:not([hidden]),
+.md-header__button:focus-visible,
+.md-typeset__scrollwrap:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}

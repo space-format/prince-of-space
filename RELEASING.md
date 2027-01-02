@@ -48,8 +48,8 @@ start a dry run:
 
 The dry run confirms all four new-group POMs and JARs are available and the corresponding
 old-group paths are absent, then stages and validates the four relocation POMs. It does
-not sign or publish them. The job uses the `release` environment for both run types, so a
-dry run also waits for a reviewer's approval; the checked input still keeps signing and
+not sign or publish them. Its publish job names the `release` environment for both run types,
+so a dry run also waits for a reviewer's approval; the checked input still keeps signing and
 publication steps disabled.
 
 Only one redirect run goes at a time, and a run waiting for approval holds up the next one,
@@ -57,7 +57,7 @@ so cancel a run that nobody is going to approve.
 
 A real run publishes, so it waits for its own approval: repeat the dispatch on `main` with
 the same version, clear **Dry run**, click **Run workflow**, and have a reviewer approve the
-[`release` environment](#5-create-the-release-github-actions-environment). The workflow signs and bundles only the
+[`release` environment](#5-create-the-release-github-actions-environment). The publish job then signs and bundles only the
 old-group POMs, submits them to Sonatype Central, and does not create a tag, GitHub
 Release, binaries, or a snapshot-version commit. `SONATYPE_CENTRAL_TOKEN` must belong
 to an account authorized for the old Maven group; keep that right until the end date.
@@ -158,7 +158,7 @@ The push token is a repository secret:
 
 | Secret name            | Value                                          |
 |------------------------|------------------------------------------------|
-| `GH_ACTIONS_PUSH_TOKEN` (recommended) | Fine-grained PAT with **Contents: Read and write** on this repo. Used for checkout, pushing the post-release chore commit that bumps `gradle.properties` / README / `CHANGELOG.md`, and for `gh release`. If unset, the default `GITHUB_TOKEN` is used and **branch protection may block the push** — add the PAT or allow Actions to bypass protection. |
+| `GH_ACTIONS_PUSH_TOKEN` (recommended) | Fine-grained PAT with **Contents: Read and write** on this repo. Used for the tag, pushing the post-release chore commit that bumps `gradle.properties` / README / `CHANGELOG.md`, and for `gh release`. If unset, the default `GITHUB_TOKEN` is used and **branch protection may block the push** — add the PAT or allow Actions to bypass protection. |
 
 Paste the token **without a trailing newline** (some editors add one). A stray newline can make `gh` fail against the GraphQL API with `invalid header field value for "Authorization"`; the release workflow strips CR/LF defensively.
 
@@ -174,7 +174,29 @@ In **Settings → Environments**, create an environment named `release` with:
 Every run of the **Release** and **Relocation POM release** workflows, dry runs included,
 then waits until a reviewer opens it and approves it under **Review deployments**. Check the
 commit the page names before approving. GitHub fails a run left unapproved for 30 days.
+A dry run waiting for approval may hold up a later run of the same version, so cancel a run
+that nobody is going to approve.
 Repository administrators can still change these rules.
+
+### How the release workflows keep build tools away from the key
+
+Both workflows split into a job that builds and a job that signs:
+
+- **Build** names no environment and gets no release credentials. Gradle, npm, the Nyx
+  container and every third-party action run here, before anyone approves. It hands the
+  finished, unsigned files on as a workflow artifact with their SHA-256 checksums.
+- **Sign and publish** names the `release` environment and waits for approval. It fetches
+  the files with the runner's own `gh`, checks the checksums and the exact list of files,
+  signs each Maven file with `gpg` (detached, armored) and uploads with `curl`. The
+  **Release** workflow then makes the tag and GitHub Release; **Relocation POM release**
+  makes neither.
+
+Never add a `uses:` step, Gradle, npm or a container to a job that names the `release`
+environment. Put such work in a job without release credentials, as the **Release**
+workflow's last job does for the changelog and README commit.
+
+The signing job does not prove that a build tool left the files alone; it keeps the tool
+from reading the key.
 
 ---
 
@@ -199,8 +221,8 @@ Before triggering the workflow, verify:
 
 The release workflow runs the **full eval matrix** (3 line lengths × 3 wrap styles
 per **Spring Framework** and **Guava**) as **parallel jobs** (one corpus × line length
-× wrap style per runner). The publish job declares `needs: external-eval`, so a failure in
-any matrix leg blocks the entire release — including dry runs.
+× wrap style per runner). The build job declares `needs: external-eval` and the publish job
+needs the build, so a failure in any matrix leg blocks the entire release — including dry runs.
 
 The eval hard-asserts:
 
@@ -256,36 +278,37 @@ when you need to ship without conventional commits or to correct a mistake.
 1. Go to **Actions → Release → Run workflow**
 2. Check **"Dry run"**
 3. Click **Run workflow**
-4. After the external eval jobs pass, a reviewer approves the
+4. After the external eval jobs and the build job pass, a reviewer approves the
    [`release` environment](#5-create-the-release-github-actions-environment) under **Review deployments**
 
 The workflow will infer the version, run the same **tests and builds** as a full release
 (including the CLI shadow JAR, IntelliJ plugin distribution, and VS Code `.vsix`), extract
 the **release notes** from `CHANGELOG.md` for the inferred version, and print them in the
-job log (collapsible **“Release notes …”** group). It will **not** upload to Sonatype, publish
-to Maven Central, push a git tag, create a GitHub Release, or push the post-release snapshot
-commit. Check the logs for the version, notes, and any packaging failures before running a
-full release.
+build job log (collapsible **“Release notes …”** group). The **Sign and publish** job then
+signs with the real key and lists the release assets, Maven files and signatures. It will
+**not** upload to Sonatype, publish to Maven Central, push a git tag, create a GitHub Release,
+or push the post-release snapshot commit. Check the logs for the version, notes, file lists
+and any packaging failures before running a full release.
 
 ### Full release
 
 1. Go to **Actions → Release → Run workflow**
 2. Leave **"Dry run"** unchecked
 3. Click **Run workflow**
-4. After the external eval jobs pass, a reviewer approves the
+4. After the external eval jobs and the build job pass, a reviewer approves the
    [`release` environment](#5-create-the-release-github-actions-environment) under **Review deployments**
 
 The workflow will:
 
 1. Infer the next version from git tags + conventional commits (see below)
 2. Run the full test suite
-3. Build and GPG-sign all artifacts (`core`, `spotless`, `core-bundled`, `cli`) into the local staging directory
+3. Build all artifacts (`core`, `spotless`, `core-bundled`, `cli`), unsigned, into the local staging directory
 4. Build downloadable assets: CLI shadow JAR, IntelliJ plugin ZIP, VS Code `.vsix` (VS Code `package.json` version is set in CI to match the release). **This runs before any Sonatype upload** so a failed IDE or VS Code build does not leave Maven Central already published without matching release assets.
-5. Bundle artifacts and upload to Sonatype Central Portal
+5. After approval, GPG-sign the Maven files, bundle them and upload to Sonatype Central Portal
 6. Poll until the bundle is **VALIDATED** (checksums, signatures, POM requirements)
 7. Publish the deployment (artifacts available on Maven Central within ~15 minutes)
 8. Push a `vX.Y.Z` git tag, create a GitHub Release using Nyx-generated release notes, and attach those three files
-9. Commit Nyx-generated `CHANGELOG.md` updates, bump `gradle.properties` `version=` to the next patch `-SNAPSHOT`, set **`readmeMavenCoordinatesGroup=`** to the configured project group and **`readmeMavenCoordinatesVersion=`** to the version just shipped to Central, run `syncReadmeVersions`, and push (best-effort; warns on branch protection)
+9. In a job without release credentials, commit Nyx-generated `CHANGELOG.md` updates, bump `gradle.properties` `version=` to the next patch `-SNAPSHOT`, set **`readmeMavenCoordinatesGroup=`** to the configured project group and **`readmeMavenCoordinatesVersion=`** to the version just shipped to Central, run `syncReadmeVersions`, and push (best-effort; warns on branch protection)
 
 **Then publish the old-group redirects.** Until the [redirect end date](#old-group-redirects),
 wait for the new artifacts to appear on Maven Central and run the separate
@@ -373,7 +396,7 @@ The IntelliJ plugin is published separately to the JetBrains Marketplace
 ### Inference fails or equals the last tag (`0.1.0` again, or “nothing new to release”)
 
 1. **Confirm the release tag exists on GitHub:** e.g. `v0.1.0` on the commit you meant to
-   ship. If the workflow failed **before** “Tag and push”, you may have published to
+   ship. If the workflow failed **before** “Tag release”, you may have published to
    Central without creating the tag — create it once:
    `git tag v0.1.0 <commit-sha> && git push origin v0.1.0`
 2. **Ensure CI sees tags:** the release workflow uses `actions/checkout` with
@@ -392,10 +415,45 @@ Check the deployment status at <https://central.sonatype.com/publishing/deployme
 Common causes: missing signatures, malformed POM, missing sources/javadoc. Fix the
 root cause, then re-run the workflow.
 
-If all errors are `already exists` for the same `groupId:artifactId:version`, a previous
-run likely published successfully and failed later in the workflow. The release workflow
-detects this duplicate-only case and continues (skipping re-publish) so tagging/GitHub
-Release can complete.
+### A release stopped after publishing started
+
+Just before it publishes to Maven Central, the Release workflow records its commit as
+`refs/release-commits/vX.Y.Z`. From then on only a run of that commit can finish that version.
+
+Use **Re-run failed jobs** on the run that stopped (GitHub allows this for 30 days): it signs
+and uploads the files its build job already handed over. Central reports every coordinate as
+`already exists`, so the run skips publishing and goes on to the tag and GitHub Release.
+
+A run of any other commit stops:
+
+- before signing, if the tag or the record names another commit;
+- at Central validation, if Central already has the version but neither names its commit (for
+  example, it was published by hand in the Portal).
+
+In the second case, find the **Release** run on `main` that built the published files. If it can
+still be re-run, create the tag `vX.Y.Z` on its commit and use **Re-run failed jobs** on that run.
+The tag must be lightweight (the workflow refuses an annotated or signed tag), so create it with:
+
+```bash
+gh api repos/space-format/prince-of-space/git/refs -f ref=refs/tags/vX.Y.Z -f sha=<full commit SHA>
+```
+
+A new run cannot replace it: it builds the current `main`, refuses the latest tag's version, and
+a run from a tag cannot use the `release` environment. Without such a run, automatic recovery is
+not available; finish the tag and GitHub Release by hand, or release the next version.
+
+A failed or timed-out publish request does not show that nothing was published: Central publishes
+in the background. Keep the record while the outcome is uncertain, including while the deployment
+is `PUBLISHING`. To release a newer commit as the same version, delete the record only when both
+are true:
+
+- in the Portal, that deployment can no longer publish (it is `FAILED`, or you dropped it while it
+  was `VALIDATED`) and the version is not published;
+- no run of that version is running, queued or waiting for approval.
+
+```bash
+gh api -X DELETE repos/space-format/prince-of-space/git/refs/release-commits/vX.Y.Z
+```
 
 The release workflow is retry-safe for post-publish steps: it skips tag creation/push if
 `vX.Y.Z` already exists, updates an existing GitHub Release by re-uploading assets

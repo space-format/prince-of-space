@@ -346,6 +346,33 @@ class MainTest {
     }
 
     @Test
+    void closingParenOnNewLine_plainFlagPutsParenOnItsOwnLine(@TempDir Path dir) throws Exception {
+        assertThat(formatWrappedCall(dir, "--closing-paren-on-new-line")).contains("\"second argument\"\n        );");
+    }
+
+    @Test
+    void closingParenOnNewLine_noFormKeepsParenInline(@TempDir Path dir) throws Exception {
+        assertThat(formatWrappedCall(dir, "--no-closing-paren-on-new-line")).contains("\"second argument\");");
+    }
+
+    @Test
+    void closingParenOnNewLine_falseValueKeepsParenInline(@TempDir Path dir) throws Exception {
+        assertThat(formatWrappedCall(dir, "--closing-paren-on-new-line=false")).contains("\"second argument\");");
+    }
+
+    private static String formatWrappedCall(Path dir, String closingParenOption) throws Exception {
+        Path f = dir.resolve(SAMPLE_JAVA);
+        Files.writeString(f, "class T { void m() { call(\"first argument\", \"second argument\"); } }");
+        String[] options = {"--line-length=40", closingParenOption, f.toString()};
+
+        assertThat(Main.applicationCommandLine().execute(options)).isZero();
+        String formatted = Files.readString(f);
+        assertThat(Main.applicationCommandLine().execute(options)).isZero();
+        assertThat(Files.readString(f)).isEqualTo(formatted);
+        return formatted;
+    }
+
+    @Test
     void failFastWithoutCheckExits2(@TempDir Path dir) throws Exception {
         Path f = dir.resolve(SAMPLE_JAVA);
         Files.writeString(f, "class T {}\n");

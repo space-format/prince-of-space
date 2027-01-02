@@ -2,7 +2,7 @@
 
 Date: 2027-01-02
 Corpus root (local): `/home/runner/work/prince-of-space/prince-of-space/spring-framework-bench`
-Git revision: `8baf0b9`
+Git revision: `fd5c962`
 Files formatted: **9278**
 JVM: **21.0.13.1+2-LTS**
 JVM formatter workers (Prince / Google / Palantir / Eclipse): **1**
@@ -13,11 +13,11 @@ Prince of Space uses `FormatterConfig.defaults()` (line length **120**, wrap **B
 
 | Formatter | Avg ms / file | Failures |
 |-----------|-----------------|----------|
-| Prince of Space (strict, fixed-point) | 6.30 | 0 |
-| Prince of Space (fast, single pass) | 2.50 | 0 |
-| Google Java Format (AOSP) | 3.94 | 0 |
-| Palantir Java Format (AOSP) | 2.76 | 0 |
-| Eclipse JDT (Spotless default) | 2.40 | 0 |
+| Prince of Space (strict, fixed-point) | 7.81 | 0 |
+| Prince of Space (fast, single pass) | 3.36 | 0 |
+| Google Java Format (AOSP) | 3.87 | 0 |
+| Palantir Java Format (AOSP) | 2.88 | 0 |
+| Eclipse JDT (Spotless default) | 2.45 | 0 |
 
 ## Tool versions
 

@@ -1,6 +1,6 @@
 name: Pages
 
-# Builds the MkDocs site (docs/) and publishes it to GitHub Pages.
+# Builds the Zensical site (docs/) and publishes it to GitHub Pages.
 # Also bundles build/compare.html into the site root so the iframe on
 # the Comparator page and direct links both work.
 #
@@ -25,6 +25,8 @@ on:
       - "build.gradle.kts"
       - "settings.gradle.kts"
       - "CHANGELOG.md"
+      - "README.md"
+      - "RELEASING.md"
   workflow_dispatch:
 
 permissions:

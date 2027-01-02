@@ -7,6 +7,7 @@ edit_uri: edit/main/docs/
 
 theme:
   name: material
+  variant: classic
   palette:
     - scheme: default
       primary: deep purple
@@ -33,6 +34,16 @@ theme:
 
 plugins:
   - search
+  - privacy:
+      assets_include:
+        - fonts.googleapis.com/*
+        - fonts.gstatic.com/*
+
+extra_css:
+  - stylesheets/access.css
+
+extra_javascript:
+  - javascripts/access.js
 
 markdown_extensions:
   - admonition
@@ -42,7 +53,7 @@ markdown_extensions:
   - pymdownx.details
   - pymdownx.superfences
   - pymdownx.highlight:
-      anchor_linenums: true
+      anchor_linenums: false
   - pymdownx.tabbed:
       alternate_style: true
   - tables
@@ -50,11 +61,19 @@ markdown_extensions:
       permalink: true
 
 docs_dir: docs
+site_dir: _site
+
+# Working notes: kept in the repository, left off the site, its sitemap and its search.
+exclude_docs: |
+  /implementation-plan-max-indent.md
+  /implementation-plan-stacked-closers.md
 
 nav:
   - Home: index.md
+  - Get started: get-started.md
   - User Guide:
     - Formatting Rules: formatting-rules.md
+    - Editor Setup: editor-setup.md
     - Canonical Formatting Rules: canonical-formatting-rules.md
     - Output Showcase: output-showcase.md
     - Interactive Comparator: comparator.md

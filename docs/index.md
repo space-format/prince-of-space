@@ -1,10 +1,16 @@
+---
+description: Start here for the Prince of Space Java formatter documentation, with guides for users and contributors.
+---
+
 # Documentation
 
 ## For users
 
 | Document | Contents |
 |----------|----------|
-| [Canonical Formatting Rules](canonical-formatting-rules.md) | Normative formatter contract used for implementation, bug fixes, and behavior changes |
+| [Get started](get-started.md) | Install the formatter and run it for the first time |
+| [Editor Setup](editor-setup.md) | Format on save in Neovim, Vim, Helix, Emacs and Sublime Text with the released CLI |
+| [Canonical Formatting Rules](canonical-formatting-rules.md) | The exact rules the formatter follows, for bug reports and changes to the formatter |
 | [Formatting Rules](formatting-rules.md) | All formatting rules, the 7 configuration options, and examples of how each option affects output |
 | [Output Showcase](output-showcase.md) | Side-by-side comparison of `balanced`, `wide`, and `narrow` wrap styles, and closing-paren placement |
 | [Interactive Comparator](comparator.md) | Pick a Java version and two configs to compare formatted output side-by-side |
@@ -14,12 +20,12 @@
 
 | Document | Contents |
 |----------|----------|
-| [Architecture](architecture.md) | Package layout, coding conventions, module structure, and test strategy |
+| [Architecture](architecture.md) | How the code is organised, how to write it and how it is tested |
 | [Contributing Guide](contributing.md) | Commit conventions, build requirements, and PR checks |
-| [Decision Register](technical-decision-register.md) | Canonical log of architectural and product decisions with rationale |
+| [Decision Register](technical-decision-register.md) | Design decisions and the reasons for them |
 | [Showroom Scenarios](showroom-scenarios.md) | How the showroom scenario folders, expected files and Java levels fit together |
-| [Evaluation](evaluation.md) | Real-world evaluation harness: how to run it, latest results against Guava and Spring |
-| [Benchmarks](benchmarks.md) | Smoke tests, `:formatter-benchmark` throughput harness, future JMH plans |
+| [Evaluation](evaluation.md) | Testing against the Guava and Spring codebases: how to run it and the latest results |
+| [Benchmarks](benchmarks.md) | How formatting speed is measured, and where to find the latest results |
 | [Changelog](changelog.md) | Release history |
 
 ## Background
