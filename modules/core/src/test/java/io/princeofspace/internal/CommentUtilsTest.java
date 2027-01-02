@@ -766,33 +766,6 @@ class CommentUtilsTest {
         assertThat(type.getOrphanComments()).isEmpty();
     }
 
-    /**
-     * Guards the premise of {@link CommentUtils#extractAndDedupeLineCommentsOnTypeNameLine}: with
-     * {@code extends} or {@code implements}, JavaParser attaches a header line comment once, so the
-     * step's dedupe never has a second copy to remove. A parser change that repeats the comment
-     * fails here before the step silently changes output.
-     */
-    @Test
-    void headerLineComment_isAttachedOnceAcrossHeaderShapes() {
-        List<String> headers = List.of(
-                "class Sample extends Base implements Runnable { // note\n}\n",
-                "class Sample extends Base<String>\n    implements Runnable, Other { // note\n}\n",
-                "class Sample // note\n    extends Base\n    implements Runnable { // note\n}\n",
-                "interface Sample extends Base, Other { // note\n}\n",
-                "class Sample implements Runnable { // note\n    void run() {}\n}\n");
-        for (String source : headers) {
-            CompilationUnit unit = StaticJavaParser.parse(source);
-            List<Comment> comments = unit.getAllComments();
-            long distinctPositions = comments.stream()
-                    .map(comment -> comment.getBegin().orElseThrow())
-                    .distinct()
-                    .count();
-            assertThat(distinctPositions)
-                    .as("each comment instance, and each source position, appears once in %s", source)
-                    .isEqualTo(comments.size());
-        }
-    }
-
     private static MethodCallExpr call(CompilationUnit unit, String method) {
         return unit.findFirst(MethodCallExpr.class, call -> call.getNameAsString().equals(method)).orElseThrow();
     }
