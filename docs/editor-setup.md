@@ -4,6 +4,8 @@ description: Format Java on save with Prince of Space in Neovim, Vim, Helix, Ema
 
 # Format on save in your editor
 
+If you use IntelliJ IDEA or VS Code, or want to format from your build, see [Get started](get-started.md).
+
 Neovim, Vim, Helix, Emacs and Sublime Text can format Java on save with the released Prince of Space command-line tool (CLI). You need Java 17 or newer on your `PATH`.
 
 The setup has three parts: [download the CLI](#1-download-the-cli), [add a launch script](#2-add-a-launch-script) and [configure your editor](#3-configure-your-editor).
