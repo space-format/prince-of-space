@@ -93,7 +93,8 @@ and libraries that fill about 4 GB of disk. If it reports a formatting problem, 
 Give the pull request a title such as `fix: keep comments at the end of an enum`. If you added a new scenario, the title
 usually starts with `feat:` instead ([which type to use](#conventional-commits)). Write `Fixes #123` with your issue's
 number in the description. If formatted code changes,
-[update the documents that describe it too](#rules-and-documentation-alignment). Open the pull request as
+[update the documents that describe it too](#rules-and-documentation-alignment). Most fixes need no decision record
+(ADR). If yours does, [leave it to a maintainer or let an AI tool draft it](#decision-records). Open the pull request as
 ready for review, because the automated reviewers skip drafts.
 
 Then:
@@ -300,9 +301,27 @@ When you change what the formatter **outputs** (not just refactors or performanc
 |------------------|----------------|
 | **Normative output contract** (what “correct” formatting is) | `docs/canonical-formatting-rules.md` — this file wins if other prose disagrees. Update **Rule 1–10** (or their sub-bullets) in the same PR as the code when behavior is intentional. |
 | **User-facing explanation or examples** (config knobs, “why it looks this way”) | `docs/formatting-rules.md` so users and the showroom story stay in sync with the engine. |
-| **Policy or a new/removed public knob, or a significant “why we did this”** | Append a record in `docs/technical-decision-register.md` (TDR). New public `FormatterConfig` options require a TDR per the canonical doc’s change control. |
+| **Policy or a new/removed public knob, or a significant “why we did this”** | Append a record in `docs/technical-decision-register.md` (TDR). New public `FormatterConfig` options require a TDR per the canonical doc’s change control. You can [leave the record to a maintainer](#decision-records). |
 | **Regression and showcase** | Unit/integration tests; refresh showroom goldens when a scenario under `examples/scenarios/` or the normative rules warrant it. |
 
 **Agents and maintainers:** implementation code in `io.princeofspace.internal` may reference canonical rules in comments (for example `R3: …` for Rule 3 in `docs/canonical-formatting-rules.md`) to tie behavior to the contract. If you add such references, they must stay accurate when the rules change.
 
 **Precedence:** `docs/canonical-formatting-rules.md` is the normative contract. `docs/formatting-rules.md` is the friendly guide; it must not contradict the canonical file.
+
+### Decision records
+
+The [decision register](technical-decision-register.md) holds this project's architecture decision records (ADRs),
+called TDRs here. A change needs a new one if it sets a policy, adds or removes an option, or makes a choice that
+someone may question later. A fix that follows an existing rule needs none.
+
+You can leave the record to a maintainer: say so in the pull request, and give your reasons for the decision there. To
+write it yourself, follow the last one in the register, or give an AI tool this prompt:
+
+```text
+Read docs/technical-decision-register.md, the "Decision records" section of
+docs/contributing.md, and the changes on this branch. If the changes need a record,
+add one at the end of the register, in the same form as the last one and with the next
+free number. Take the reasons from the issue, the pull request and me. If they do not
+say why, ask me. Do not make up a reason. If no record is needed, change nothing and
+tell me why.
+```

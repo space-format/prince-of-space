@@ -59,7 +59,7 @@
       ]
     },
     {
-      "rule": "Check consistency with the implemented formatter and canonical rules.\nIntentional normative changes need corresponding tests and applicable showroom\nupdates; policy or public-option changes need a decision-register entry.\nDo not treat historical implementation plans or superseded decisions as current\nrequirements. Review documentation for correctness, not stylistic rewrites.",
+      "rule": "Check consistency with the implemented formatter and canonical rules.\nIntentional normative changes need corresponding tests and applicable showroom\nupdates; policy or public-option changes need a decision-register entry, or a\nnote in the pull request that leaves the entry to a maintainer.\nDo not treat historical implementation plans or superseded decisions as current\nrequirements. Review documentation for correctness, not stylistic rewrites.",
       "id": "docs",
       "scope": [
         "docs/**"

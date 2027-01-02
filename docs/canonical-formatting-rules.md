@@ -154,4 +154,4 @@ Any PR that changes formatter output shape must include:
 1. tests demonstrating intended behavior,
 2. showroom goldens regenerated when applicable,
 3. updates to this document if the normative rule set changed,
-4. a TDR entry when policy (not just bug parity) changed.
+4. a TDR entry when policy (not just bug parity) changed, or a note that leaves the entry to a maintainer.
