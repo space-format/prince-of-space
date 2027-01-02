@@ -1,6 +1,5 @@
 package io.princeofspace.internal;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.princeofspace.Formatter;
 import io.princeofspace.model.FormatterConfig;
 import io.princeofspace.model.JavaLanguageLevel;
@@ -19,14 +18,47 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@code (} line but the closing {@code ) ->} line used an extra {@code indentSize} (showroom
  * scenario 44 around the {@code ) ->} line).
  */
-@SuppressFBWarnings(
-        value = "VA_FORMAT_STRING_USES_NEWLINE",
-        justification = "Java text blocks; SpotBugs text block false positive")
 class ContinuationIndentStepTest {
 
-    private static final String IDENTIFIER = "sample";
+    private static final String PARENTHESIZED_LAMBDA_SOURCE =
+            """
+            import java.util.Map;
+            import java.util.Optional;
+            import java.util.concurrent.CompletableFuture;
+            import java.util.function.BiFunction;
 
-    /** Indent size, then closing parenthesis on a new line or not. */
+            class C_sample {
+                void m() {
+                    BiFunction<
+                            Map.Entry<String, java.util.List<Optional<CompletableFuture<String>>>>,
+                            Map.Entry<String, java.util.List<Optional<CompletableFuture<String>>>>,
+                            Integer> cmp_sample =
+                            (
+                                            Map.Entry<String, java.util.List<Optional<CompletableFuture<String>>>> left_sample,
+                                            Map.Entry<String, java.util.List<Optional<CompletableFuture<String>>>> right_sample
+                                    ) -> left_sample.getKey().compareTo(right_sample.getKey());
+                }
+            }
+            """;
+
+    private static final String NESTED_LAMBDA_CHAIN_SOURCE =
+            """
+            import java.util.List;
+            import java.util.concurrent.ExecutorService;
+
+            class C_sample {
+                private List<String> items;
+                private ExecutorService executorService;
+
+                void m_sample() {
+                    items.forEach(outerLine -> executorService.submit(() -> items.stream().filter(inner -> inner != null && inner.compareTo(outerLine) != 0).forEach(innerLine -> {
+                        Runnable scoped = () -> System.out.println(innerLine + outerLine + "showroom-scenario63-nested-tail-extra-long-symbolic-handle-sample");
+                        scoped.run();
+                    })));
+                }
+            }
+            """;
+
     private static final String INDENT_AND_CLOSER = "indentSize={0} closingParenOnNewLine={1}";
 
     /**
@@ -38,9 +70,8 @@ class ContinuationIndentStepTest {
     @ParameterizedTest(name = INDENT_AND_CLOSER)
     @CsvSource({"4, true", "4, false", "8, true", "8, false"})
     void rule3_singleLineIndentIncrease_neverExceedsTwoIndentSteps(int indentSize, boolean closingParenOnNewLine) {
-        String source = parenthesizedLambdaBiFunctionSource(IDENTIFIER);
         Formatter formatter = formatter(72, WrapStyle.BALANCED, closingParenOnNewLine, indentSize, JavaLanguageLevel.of(21));
-        String once = formatter.format(source);
+        String once = formatter.format(PARENTHESIZED_LAMBDA_SOURCE);
         String twice = formatter.format(once);
         assertThat(twice).as("idempotency").isEqualTo(once);
 
@@ -57,9 +88,8 @@ class ContinuationIndentStepTest {
     @ParameterizedTest(name = INDENT_AND_CLOSER)
     @CsvSource({"4, true", "4, false", "8, true", "8, false"})
     void rule8_parenthesizedLambdaClosing_paren_arrow_aligns_openParenLine(int indentSize, boolean closingParenOnNewLine) {
-        String source = parenthesizedLambdaBiFunctionSource(IDENTIFIER);
         Formatter formatter = formatter(72, WrapStyle.BALANCED, closingParenOnNewLine, indentSize, JavaLanguageLevel.of(21));
-        String out = formatter.format(source);
+        String out = formatter.format(PARENTHESIZED_LAMBDA_SOURCE);
         assertThat(formatter.format(out)).as("idempotency").isEqualTo(out);
 
         String[] lines = out.split("\\R", -1);
@@ -88,9 +118,8 @@ class ContinuationIndentStepTest {
     @ParameterizedTest(name = INDENT_AND_CLOSER)
     @CsvSource({"4, true", "4, false", "8, true", "8, false"})
     void rule3_nestedLambdaChainIndentIncrease_neverExceedsTwoIndentSteps(int indentSize, boolean closingParenOnNewLine) {
-        String source = nestedLambdaChainSource(IDENTIFIER);
         Formatter formatter = formatter(90, WrapStyle.BALANCED, closingParenOnNewLine, indentSize, JavaLanguageLevel.of(25));
-        String once = formatter.format(source);
+        String once = formatter.format(NESTED_LAMBDA_CHAIN_SOURCE);
         String twice = formatter.format(once);
         assertThat(twice).as("idempotency").isEqualTo(once);
 
@@ -120,49 +149,6 @@ class ContinuationIndentStepTest {
             }
             prevNonBlank = i;
         }
-    }
-
-    private static String parenthesizedLambdaBiFunctionSource(String identifier) {
-        return """
-                import java.util.Map;
-                import java.util.Optional;
-                import java.util.concurrent.CompletableFuture;
-                import java.util.function.BiFunction;
-
-                class C_%s {
-                    void m() {
-                        BiFunction<
-                                Map.Entry<String, java.util.List<Optional<CompletableFuture<String>>>>,
-                                Map.Entry<String, java.util.List<Optional<CompletableFuture<String>>>>,
-                                Integer> cmp_%s =
-                                (
-                                                Map.Entry<String, java.util.List<Optional<CompletableFuture<String>>>> left_%s,
-                                                Map.Entry<String, java.util.List<Optional<CompletableFuture<String>>>> right_%s
-                                        ) -> left_%s.getKey().compareTo(right_%s.getKey());
-                    }
-                }
-                """
-                .formatted(identifier, identifier, identifier, identifier, identifier, identifier);
-    }
-
-    private static String nestedLambdaChainSource(String identifier) {
-        return """
-                import java.util.List;
-                import java.util.concurrent.ExecutorService;
-
-                class C_%s {
-                    private List<String> items;
-                    private ExecutorService executorService;
-
-                    void m_%s() {
-                        items.forEach(outerLine -> executorService.submit(() -> items.stream().filter(inner -> inner != null && inner.compareTo(outerLine) != 0).forEach(innerLine -> {
-                            Runnable scoped = () -> System.out.println(innerLine + outerLine + "showroom-scenario63-nested-tail-extra-long-symbolic-handle-%s");
-                            scoped.run();
-                        })));
-                    }
-                }
-                """
-                .formatted(identifier, identifier, identifier);
     }
 
     private static Formatter formatter(

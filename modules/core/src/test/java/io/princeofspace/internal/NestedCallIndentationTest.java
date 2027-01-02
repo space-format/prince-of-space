@@ -15,7 +15,6 @@ import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SuppressWarnings("PMD.TooManyMethods")
 @SuppressFBWarnings(
         value = "VA_FORMAT_STRING_USES_NEWLINE",
         justification = "Java text blocks + String.formatted; SpotBugs text block false positive")
@@ -27,12 +26,9 @@ class NestedCallIndentationTest {
     @MethodSource("generatedShapes")
     void wrappedStatements_keepContinuationIndentPositive_andCloserNotLeftOfOpeningStatement(
             int depth, int argCount, boolean ternary, boolean lineSeparated, boolean closingParenOnNewLine) {
-        GeneratedCase testCase = buildCase(depth, argCount, ternary, lineSeparated, closingParenOnNewLine);
-        Formatter formatter = formatter(testCase.closingParenOnNewLine);
-        String formatted = formatter.format(testCase.source);
-        assertThat(formatter.format(formatted))
-                .as("idempotency for %s", testCase.description)
-                .isEqualTo(formatted);
+        Formatter formatter = formatter(closingParenOnNewLine);
+        String formatted = formatter.format(buildCase(depth, argCount, ternary, lineSeparated));
+        assertThat(formatter.format(formatted)).as("idempotency").isEqualTo(formatted);
 
         int openingLineIndex = findLineIndexContaining(formatted, ROOT_CALL + "(");
         String[] lines = formatted.split("\\R", -1);
@@ -40,7 +36,7 @@ class NestedCallIndentationTest {
 
         int statementEnd = findStatementEndLine(lines, openingLineIndex);
         assertThat(statementEnd)
-                .as("statement for %s should end after opening line", testCase.description)
+                .as("statement should end after opening line")
                 .isGreaterThan(openingLineIndex);
 
         for (int i = openingLineIndex + 1; i <= statementEnd; i++) {
@@ -50,7 +46,7 @@ class NestedCallIndentationTest {
             }
             int indent = leadingSpaces(line);
             assertThat(indent)
-                    .as("line %d in %s should have positive indentation", i + 1, testCase.description)
+                    .as("line %d should have positive indentation", i + 1)
                     .isGreaterThan(0);
 
             String trimmed = line.trim();
@@ -60,7 +56,7 @@ class NestedCallIndentationTest {
                     || trimmed.equals(")));")
                     || trimmed.equals(")))));")) {
                 assertThat(indent)
-                        .as("closing delimiter line %d in %s must not be left of opening statement", i + 1, testCase.description)
+                        .as("closing delimiter line %d must not be left of opening statement", i + 1)
                         .isGreaterThanOrEqualTo(openingIndent);
             }
         }
@@ -83,22 +79,17 @@ class NestedCallIndentationTest {
         return shapes;
     }
 
-    private static GeneratedCase buildCase(
-            int depth, int argCount, boolean ternary, boolean lineSeparated, boolean closingParenOnNewLine) {
+    private static String buildCase(int depth, int argCount, boolean ternary, boolean lineSeparated) {
         String expression = ternary
                 ? buildTernaryNestedCall(depth, argCount, lineSeparated)
                 : buildNestedCall(depth, argCount, lineSeparated);
-        String source =
-                """
+        return """
                 class C {
                     Object m() {
                         return %s(%s);
                     }
                 }
                 """.formatted(ROOT_CALL, expression);
-        String description = "depth=%d args=%d ternary=%s lineSeparated=%s closeNewLine=%s"
-                .formatted(depth, argCount, ternary, lineSeparated, closingParenOnNewLine);
-        return new GeneratedCase(source, closingParenOnNewLine, description);
     }
 
     private static String buildNestedCall(int depth, int argCount, boolean lineSeparated) {
@@ -164,17 +155,5 @@ class NestedCallIndentationTest {
             }
         }
         throw new AssertionError("Missing statement terminator after opening line index " + openingLineIndex);
-    }
-
-    private static final class GeneratedCase {
-        final String source;
-        final boolean closingParenOnNewLine;
-        final String description;
-
-        GeneratedCase(String source, boolean closingParenOnNewLine, String description) {
-            this.source = source;
-            this.closingParenOnNewLine = closingParenOnNewLine;
-            this.description = description;
-        }
     }
 }
