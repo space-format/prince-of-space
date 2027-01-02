@@ -12,7 +12,7 @@ bug has no issue yet, [open one](https://github.com/space-format/prince-of-space
 
 ### 2. Get the code
 
-Follow steps 1 and 2 of the [fork and pull request workflow](#fork-and-pull-request-workflow).
+Clone your own fork. On Windows, [turn on symbolic links first](#fork-and-pull-request-workflow).
 
 ### 3. Show the bug before you fix it
 
@@ -111,28 +111,12 @@ Then:
 
 ## Fork and pull request workflow
 
-1. Fork [`space-format/prince-of-space`](https://github.com/space-format/prince-of-space) into your GitHub account.
-2. Replace `YOUR_GITHUB_HANDLE` with your handle, then clone your fork and add the organization repository as `upstream`:
+Work on a branch in your own fork of [`space-format/prince-of-space`](https://github.com/space-format/prince-of-space),
+and open the pull request against its `main` branch.
 
-    ```bash
-    git clone https://github.com/YOUR_GITHUB_HANDLE/prince-of-space.git
-    cd prince-of-space
-    git remote add upstream https://github.com/space-format/prince-of-space.git
-    git fetch upstream
-    git switch -c topic-branch upstream/main
-    ```
-
-    On Windows, first turn on Developer Mode, and clone with `git clone -c core.symlinks=true`: the showroom's expected
-    files include symbolic links, and its tests fail without them (see
-    [showroom scenarios](showroom-scenarios.md#expected-files)).
-
-3. Make and commit your changes on `topic-branch`, then push it to your fork (`origin`):
-
-    ```bash
-    git push --set-upstream origin topic-branch
-    ```
-
-4. Open a pull request from `YOUR_GITHUB_HANDLE:topic-branch` to `space-format/prince-of-space:main`.
+On Windows, first turn on Developer Mode, and clone with `git clone -c core.symlinks=true`: the showroom's expected
+files include symbolic links, and its tests fail without them (see
+[showroom scenarios](showroom-scenarios.md#expected-files)).
 
 ## Conventional Commits
 
