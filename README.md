@@ -143,7 +143,7 @@ Common flags:
 | `-r` | Recurse into directories |
 | `-v` | Verbose progress on stderr |
 
-To format on save in Neovim, Vim, Helix, Emacs or Sublime Text with the released CLI, see [Format on save in your editor](docs/editor-setup.md).
+To format on save in Neovim, Vim, Helix, Emacs or Sublime Text with the released CLI, see [Format on save in your editor](https://space-format.github.io/prince-of-space/editor-setup/).
 
 ### IntelliJ Plugin
 
