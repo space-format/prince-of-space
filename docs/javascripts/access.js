@@ -1,16 +1,6 @@
-// Names for header buttons, sideways-scrolling tables and code blocks that the theme leaves unnamed.
+// Names for sideways-scrolling tables and code-copy areas, and translate="no" on code.
 (function () {
   "use strict";
-
-  function nameHeaderButtons() {
-    var names = { drawer: "Navigation menu", "search-toggle": "Search" };
-    Object.keys(names).forEach(function (component) {
-      var button = document.querySelector('[data-md-component="' + component + '"]');
-      if (button && !button.getAttribute("aria-label") && !button.textContent.trim()) {
-        button.setAttribute("aria-label", names[component]);
-      }
-    });
-  }
 
   function tableName(wrap, index) {
     var node = wrap;
@@ -51,27 +41,22 @@
   }
 
   function setUpCode() {
-    document.querySelectorAll(".md-typeset pre, .md-typeset code, .md-typeset kbd, .md-typeset samp").forEach(function (el) {
+    document.querySelectorAll(".md-typeset pre, .md-typeset code").forEach(function (el) {
       el.setAttribute("translate", "no");
     });
     document.querySelectorAll(".md-typeset .md-code__nav").forEach(function (nav, index) {
-      var block = nav.closest(".highlight");
-      var code = block && block.querySelector("code");
-      var match = code && /language-([\w+-]+)/.exec(code.className);
-      nav.setAttribute("aria-label", "Code block " + (index + 1) + (match ? " (" + match[1] + ")" : ""));
+      nav.setAttribute("aria-label", "Code block " + (index + 1));
     });
   }
 
   function init() {
-    nameHeaderButtons();
     setUpTables();
     setUpCode();
   }
 
-  // The theme builds its header buttons in its own script, so name them once the page has loaded.
-  if (document.readyState === "complete") {
-    init();
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
   } else {
-    window.addEventListener("load", init);
+    init();
   }
 })();

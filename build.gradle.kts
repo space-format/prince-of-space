@@ -22,7 +22,7 @@ buildscript {
 
 plugins {
     alias(libs.plugins.errorprone) apply false
-    alias(libs.plugins.mkdocs.build)
+    alias(libs.plugins.use.python)
     alias(libs.plugins.spotless)
     alias(libs.plugins.test.logger)
 }
@@ -135,20 +135,7 @@ spotless {
     }
 }
 
-mkdocs {
-    strict = true
-    sourcesDir = "."
-    buildDir = "_site"
-    updateSiteUrl = false
-    publish {
-        docPath = ""
-        rootRedirect = false
-    }
-}
-
 python {
-    // The MkDocs plugin adds its own package versions, which would win over the requirements file.
-    modules.clear()
     requirements.file = "docs/requirements.txt"
 }
 
@@ -189,7 +176,7 @@ tasks.register("generateDocs") {
 tasks.register("assembleWithDocs") {
     group = "build"
     description =
-        "Runs all assemble tasks plus generateDocs (MkDocs + Python). Plain `./gradlew assemble` stays JVM-only."
+        "Runs all assemble tasks plus generateDocs (Zensical + Python). Plain `./gradlew assemble` stays JVM-only."
     dependsOn(tasks.assemble, tasks.named("generateDocs"))
 }
 

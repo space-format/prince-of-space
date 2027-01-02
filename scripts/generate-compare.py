@@ -251,7 +251,7 @@ function buildRow(text,ln,cls){
   if(cls!=='eq') tr.className=cls;
   if(text===null){tr.className='ph';}
   const tn=document.createElement('td'); tn.className='ln'; tn.textContent=text!==null?ln:'';
-  const tc=document.createElement('td'); tc.className='code';
+  const tc=document.createElement('td'); tc.className='code'; tc.setAttribute('translate','no');
   if(text===null){
     tc.textContent=' ';
   } else if(cls!=='eq'){
