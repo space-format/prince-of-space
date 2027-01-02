@@ -89,9 +89,10 @@ and libraries that fill about 4 GB of disk. If it reports a formatting problem, 
 
 Commit, push and open the pull request as in steps 3 and 4 of the
 [fork and pull request workflow](#fork-and-pull-request-workflow). Give it a title such as
-`fix: keep comments at the end of an enum` ([which type to use](#conventional-commits)), and write `Fixes #123` with your
-issue's number in the description. If formatted code changes, [update the documents that describe it
-too](#rules-and-documentation-alignment). Open it as ready for review, because the automated reviewers skip drafts.
+`fix: keep comments at the end of an enum`. If you added a new scenario, the title usually starts with `feat:` instead
+([which type to use](#conventional-commits)). Write `Fixes #123` with your issue's number in the description. If
+formatted code changes, [update the documents that describe it too](#rules-and-documentation-alignment). Open it as
+ready for review, because the automated reviewers skip drafts.
 
 Then:
 
