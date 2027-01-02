@@ -280,11 +280,11 @@ Prince of Space uses `FormatterConfig.defaults()` (line length **120**, wrap **B
 
 | Formatter | Avg ms / file | Failures |
 |-----------|-----------------|----------|
-| Prince of Space (strict, fixed-point) | 7.81 | 0 |
-| Prince of Space (fast, single pass) | 3.36 | 0 |
-| Google Java Format (AOSP) | 3.87 | 0 |
-| Palantir Java Format (AOSP) | 2.88 | 0 |
-| Eclipse JDT (Spotless default) | 2.45 | 0 |
+| Prince of Space (strict, fixed-point) | 4.88 | 0 |
+| Prince of Space (fast, single pass) | 1.93 | 0 |
+| Google Java Format (AOSP) | 3.01 | 0 |
+| Palantir Java Format (AOSP) | 2.19 | 0 |
+| Eclipse JDT (Spotless default) | 1.76 | 0 |
 
 Full detail and regeneration: `./gradlew :formatter-benchmark:run` with `PRINCE_BENCH_ROOT` pointing at a checkout. _Prettier throughput leg skipped in this run (`PRINCE_BENCH_SKIP_PRETTIER=true`)._ Eclipse JDT uses the same Spotless `eclipse()` stack as the comparison page ([`modules/external-compare`](modules/external-compare/build.gradle.kts)) (Equo P2 + Maven Central on first run).
 
