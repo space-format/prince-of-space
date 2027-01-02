@@ -58,6 +58,12 @@ The script gives your editor one command to run, `prince-of-space`, and one plac
 
 === "macOS and Linux"
 
+    Create the folder for the script:
+
+    ```bash
+    mkdir -p ~/.local/bin
+    ```
+
     Save this as `~/.local/bin/prince-of-space`:
 
     ```sh
@@ -71,7 +77,13 @@ The script gives your editor one command to run, `prince-of-space`, and one plac
     chmod +x ~/.local/bin/prince-of-space
     ```
 
-    `~/.local/bin` must be on the `PATH` your editor sees. An editor started from the desktop may not see it, in which case give the script's full path in the editor settings.
+    `~/.local/bin` must be on your `PATH`, and it is not there by default on macOS. To add it, put this line in `~/.zshrc`, or your shell's startup file, and open a new terminal:
+
+    ```bash
+    export PATH="$HOME/.local/bin:$PATH"
+    ```
+
+    `~/.local/bin` must also be on the `PATH` your editor sees. An editor started from the desktop may not see it, in which case give the script's full path in the editor settings.
 
 === "Windows"
 
@@ -90,6 +102,8 @@ Check it from a terminal:
 prince-of-space --help
 ```
 
+The script runs whichever `java` is on the `PATH`. An editor started from the desktop may find an older one than your terminal does. Formatting then fails and leaves your code as it was, which looks like a file that does not parse. In that case, replace `java` in the script with the full path of a Java 17 or newer `java`, in quotes. In a terminal where the check works, `command -v java` (macOS and Linux) or `where.exe java` (Windows) shows it.
+
 ### Options and Java level
 
 Add any of these flags to the launch script, just before `"$@"` (macOS and Linux) or `%*` (Windows). Every editor that runs the script then uses them. Give each flag in one place only: the CLI refuses a flag given twice.
@@ -103,6 +117,8 @@ Add any of these flags to the launch script, just before `"$@"` (macOS and Linux
 | Closing `)` on its own line | `--closing-paren-on-new-line=` | `true`, `false` | `true` |
 | Trailing commas | `--trailing-commas` | | off |
 | Java language level | `--java-version` | `8`, `11`, `17`, `21`, `25`, and so on | `17` |
+
+With `TABS`, the indent size counts tabs, so add `--indent-size 1` to get one tab per level. The default of `4` gives four.
 
 Write `WIDE`, `SPACES` and the other named values in capitals. Give the closing parenthesis flag its value: in 2.4.2, `--closing-paren-on-new-line` on its own turns the option off, and `--no-closing-paren-on-new-line` leaves it on.
 
@@ -154,6 +170,8 @@ let g:ale_fixers = {'java': ['prince-of-space']}
 autocmd FileType java let b:ale_fix_on_save = 1
 ```
 
+`:w` formats the file. `:wq`, `:x` and `ZZ` save it without formatting, because ALE does not fix a file as Vim quits (see `:help g:ale_fix_on_save`). Save with `:w` first, then quit.
+
 ALE must be loaded before these lines run. With a plugin manager, put them after it loads the plugins; with Vim's built-in packages, add `packloadall` above them. If you already set `g:ale_fixers`, add the `java` entry to it.
 
 !!! warning "Do not use `formatprg` for this"
@@ -180,8 +198,11 @@ Install [Apheleia](https://github.com/radian-software/apheleia), then add this t
 (push '(prince-of-space . ("prince-of-space" "--stdin")) apheleia-formatters)
 (setf (alist-get 'java-mode apheleia-mode-alist) 'prince-of-space)
 (setf (alist-get 'java-ts-mode apheleia-mode-alist) 'prince-of-space)
-(apheleia-global-mode +1)
+(add-hook 'java-mode-hook #'apheleia-mode)
+(add-hook 'java-ts-mode-hook #'apheleia-mode)
 ```
+
+The two hooks turn on format on save in Java buffers only. To turn it on for every language Apheleia knows, use `(apheleia-global-mode +1)` in their place.
 
 Apheleia formats after the save and then saves the file again, so the change appears a moment later.
 
