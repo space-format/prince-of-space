@@ -389,7 +389,7 @@ Use it as the primary source of *why* design choices exist.
 - **Consequences:** Some lines pass the line length. Comments that an earlier release already moved to their own line stay there, because nothing records where they were.
 - **Related docs:** `docs/canonical-formatting-rules.md` (Rule 10), `docs/formatting-rules.md`, the `notes.md` of showroom scenarios 92, 93 and 95
 
-### TDR-043: Remove jqwik and use no other property testing library
+### TDR-045: Remove jqwik and use no other property testing library
 - **Date:** 2027-01-02
 - **Status:** Accepted
 - **Decision:** Remove `net.jqwik:jqwik` from the build. Five checks stay as ordinary parameterized JUnit tests that try every listed shape: `HeaderLineCommentTest` (48 combinations), `ContinuationIndentStepTest` (indent sizes 4 and 8, closing parenthesis both ways) and `NestedCallIndentationTest` (128 combinations). The other jqwik checks are deleted, and no library replaces it.
