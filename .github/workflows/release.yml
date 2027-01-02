@@ -422,10 +422,6 @@ jobs:
             fi
             gpg --batch --quiet --verify "${file}.asc" "$file" >/dev/null 2>&1 \
               || { echo "::error::Signature of $file does not verify."; exit 1; }
-            # Central needs these checksums of the signature too, as Gradle's signing published them.
-            for algorithm in md5 sha1 sha256 sha512; do
-              "${algorithm}sum" "${file}.asc" | awk '{printf "%s", $1}' > "${file}.asc.${algorithm}"
-            done
           done < "$RUNNER_TEMP/files-to-sign"
 
           echo "::group::Release assets"
