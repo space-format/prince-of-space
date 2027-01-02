@@ -8,6 +8,28 @@ updates:
     open-pull-requests-limit: 10
     labels:
       - "dependencies"
+    ignore:
+      # These rules do not filter security-only updates.
+      # Kept at 4.5.0: 4.12.0 changes the default versions of other formatters
+      # (google-java-format, palantir-java-format, ktfmt, scalafmt) for builds
+      # that use an older Spotless and do not pin them.
+      - dependency-name: "com.diffplug.spotless:spotless-lib"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
+      - dependency-name: "com.diffplug.spotless:spotless-lib-extra"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
+      # Kept at 1.9.3: jqwik 1.10.2 prints a message to test runs that tells
+      # AI agents not to use the library and to disregard its test results.
+      # These rules do not filter security-only updates.
+      - dependency-name: "net.jqwik:jqwik"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
 
   - package-ecosystem: "github-actions"
     directory: "/"
