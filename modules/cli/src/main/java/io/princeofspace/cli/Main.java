@@ -113,6 +113,7 @@ public final class Main implements Callable<Integer> {
     @CommandLine.Option(
             names = "--closing-paren-on-new-line",
             negatable = true,
+            fallbackValue = "true", // without it picocli negates the field's default, inverting both flag forms
             description = "Place closing ')' on its own line when argument lists wrap (default: true).")
     private boolean closingParenOnNewLine = true;
 
