@@ -690,25 +690,32 @@ final class CommentUtils {
         previousCodeToken(keyword).ifPresent(left -> {
             Position start = left.getRange().orElseThrow().end;
             Position end = keyword.getRange().orElseThrow().begin;
-            // Beside the brace, only comments that end its line move to the keyword's side of the statement.
-            List<Comment> comments = takeCommentsBetween(statement, start, end,
-                    comment -> comment.getBegin().orElseThrow().line != start.line || endsItsLine(comment));
+            // The gap prints as one group, or stays wholly where the usual placement puts it.
+            if (!standsApartFromKeyword(left, keyword)) {
+                return;
+            }
+            List<Comment> comments = takeCommentsBetween(statement, start, end, comment -> true);
             if (!comments.isEmpty()) {
                 owner.setData(BEFORE_KEYWORD, new KeywordGap(end, comments));
             }
         });
     }
 
-    /** True when no code and no multi-line comment follows from {@code comment} to the end of its line. */
-    private static boolean endsItsLine(Comment comment) {
-        var token = comment.getTokenRange().map(TokenRange::getBegin);
-        while (token.isPresent() && !token.orElseThrow().getCategory().isEndOfLine()) {
-            JavaToken next = token.orElseThrow();
-            var range = next.getRange().orElseThrow();
-            if (!next.getCategory().isWhitespaceOrComment() || range.begin.line != range.end.line) {
+    /**
+     * True when no comment between {@code left} and {@code keyword} shares the keyword's line, and none starts
+     * on the line of {@code left} and runs past it.
+     */
+    @SuppressWarnings({IDENTITY_COMPARISON, PMD_IDENTITY_COMPARISON})
+    private static boolean standsApartFromKeyword(JavaToken left, JavaToken keyword) {
+        int leftLine = left.getRange().orElseThrow().end.line;
+        int keywordLine = keyword.getRange().orElseThrow().begin.line;
+        for (var token = left.getNextToken().orElseThrow(); token != keyword;
+                token = token.getNextToken().orElseThrow()) {
+            var range = token.getRange().orElseThrow();
+            if (token.getCategory().isComment() && (range.end.line == keywordLine
+                    || range.begin.line == leftLine && range.end.line != leftLine)) {
                 return false;
             }
-            token = next.getNextToken();
         }
         return true;
     }

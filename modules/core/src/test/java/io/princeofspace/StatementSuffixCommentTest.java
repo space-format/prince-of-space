@@ -809,6 +809,29 @@ class StatementSuffixCommentTest {
                 """);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"catch (E e)", "finally", "while (x);"})
+    void commentsInAGapThatDoesNotStandApartFromItsKeyword_areAllKeptInOrder(String keyword) {
+        String start = keyword.startsWith("while") ? "do {\n    a();\n" : "try {\n    a();\n";
+        String end = keyword.startsWith("while") ? "\n" : " {\n}\n";
+        for (String gap : new String[] {
+            "} /* first\n continued */\n// second\n", "}\n/* first */ /* second */ "
+        }) {
+            String formatted = new Formatter(CONFIG).format(inMethod(start + gap + keyword + end));
+            assertThat(formatted).containsOnlyOnce("first").containsOnlyOnce("second");
+            assertThat(formatted.indexOf("first")).isLessThan(formatted.indexOf("second"));
+            assertThat(new Formatter(CONFIG).format(formatted)).isEqualTo(formatted);
+        }
+    }
+
+    @Test
+    void commentSharingItsLineWithFinally_isNotMovedBeforeIt() {
+        String source = inMethod("try {\n    a();\n}\n/* note */ finally {\n    b();\n}\n");
+        String formatted = new Formatter(CONFIG).format(source);
+        assertThat(formatted).contains("} finally /* note */");
+        assertThat(new Formatter(CONFIG).format(formatted)).isEqualTo(formatted);
+    }
+
     private static void assertSingleCopy(int level, boolean trailingCommas, String input, String expected) {
         FormatterConfig config = FormatterConfig.builder()
                 .javaLanguageLevel(JavaLanguageLevel.of(level))
