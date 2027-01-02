@@ -3,10 +3,10 @@
   "displayName": "Prince of Space",
   "description": "Format Java with the Prince of Space formatter (CLI subprocess).",
   "version": "0.1.0",
-  "publisher": "agustafson",
+  "publisher": "space-format",
   "repository": {
     "type": "git",
-    "url": "https://github.com/agustafson/prince-of-space.git",
+    "url": "https://github.com/space-format/prince-of-space.git",
     "directory": "modules/vscode-extension"
   },
   "license": "Apache-2.0",
@@ -94,7 +94,7 @@
     "vscode:prepublish": "npm run compile"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.12",
     "@types/vscode": "^1.116.0",
     "typescript": "7.0.2"
   }

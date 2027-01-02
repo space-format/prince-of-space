@@ -1,12 +1,14 @@
 # Prince of Space
 
+> **Project move:** Prince of Space has moved to [space-format/prince-of-space](https://github.com/space-format/prince-of-space). The [documentation](https://space-format.github.io/prince-of-space/) has moved too. Maven coordinates changed to the `io.github.space-format.prince-of-space` group in 2.4.2; versions 2.0.0 through 2.4.1 remain available under `io.github.agustafson.princeofspace`, and 1.5.0 and earlier under `io.github.agustafson` (see [docs/older-releases.md](docs/older-releases.md)).
+
 <img src="docs/images/prince-of-space.jpg" alt="Prince of Space" align="right" width="140">
 
-[![Maven Central](https://img.shields.io/maven-central/v/io.github.agustafson.princeofspace/prince-of-space-core.svg?label=Maven%20Central)](https://central.sonatype.com/artifact/io.github.agustafson.princeofspace/prince-of-space-core)
-[![CI](https://github.com/agustafson/prince-of-space/actions/workflows/ci.yml/badge.svg)](https://github.com/agustafson/prince-of-space/actions/workflows/ci.yml)
+[![Maven Central](https://img.shields.io/maven-central/v/io.github.space-format.prince-of-space/prince-of-space-core.svg?label=Maven%20Central)](https://central.sonatype.com/artifact/io.github.space-format.prince-of-space/prince-of-space-core)
+[![CI](https://github.com/space-format/prince-of-space/actions/workflows/ci.yml/badge.svg)](https://github.com/space-format/prince-of-space/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-A simple, configurable Java code formatter which produces well-arranged code. ([`io.github.agustafson.princeofspace`](https://central.sonatype.com/namespace/io.github.agustafson.princeofspace)).
+A simple, configurable Java code formatter which produces well-arranged code. ([`io.github.space-format.prince-of-space`](https://central.sonatype.com/namespace/io.github.space-format.prince-of-space)).
 
 > *Named after the hilariously bad 1959 Japanese sci-fi film featured in [Mystery Science Theater 3000](https://www.imdb.com/title/tt0094517/) — specifically [Season 8, Episode 16](https://mst3k.fandom.com/wiki/MST3K_816_-_Prince_of_Space).
 
@@ -28,13 +30,29 @@ Prince of Space takes its philosophy from Prettier and ktlint: strong, readable 
 - **Java 8 through 25+** — parses any Java language level; runs on JDK 17+
 - **Multiple integrations** — library API, CLI, Spotless plugin, IntelliJ plugin, VS Code extension
 
+## Configuration
+
+Prince of Space is configured with seven options. See **[docs/formatting-rules.md](docs/formatting-rules.md)** for the full reference, worked examples, and the parts of formatting that are not configurable.
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `wrapStyle` | `balanced` | `wide`, `balanced`, or `narrow` wrapping |
+| `indentStyle` | `spaces` | `spaces` or `tabs` |
+| `indentSize` | `4` | Units per indent level (spaces or tabs) |
+| `lineLength` | `120` | Target line width; wrapping is triggered here |
+| `closingParenOnNewLine` | `true` | Closing `)` on its own line when args wrap |
+| `trailingCommas` | `false` | Trailing commas in multi-line enums/arrays |
+| `javaLanguageLevel` | `17` | Java syntax level accepted by the parser |
+
+Numeric and enum defaults match the public `FormatterConfig.DEFAULT_*` constants in source (single source of truth).
+
 ## Quick Start
 
 ### Library (Gradle)
 
 ```kotlin
 dependencies {
-    implementation("io.github.agustafson.princeofspace:prince-of-space-core:2.3.1")
+    implementation("io.github.space-format.prince-of-space:prince-of-space-core:2.4.2")
 }
 ```
 
@@ -50,28 +68,11 @@ String formatted = formatter.format(sourceCode);
 
 ```xml
 <dependency>
-    <groupId>io.github.agustafson.princeofspace</groupId>
+    <groupId>io.github.space-format.prince-of-space</groupId>
     <artifactId>prince-of-space-core</artifactId>
-    <version>2.3.1</version>
+    <version>2.4.2</version>
 </dependency>
 ```
-
-### CLI
-
-```bash
-./gradlew :cli:shadowJar
-java -jar modules/cli/build/libs/prince-of-space-cli-*.jar --help
-```
-
-Common flags:
-
-| Flag | Description |
-|------|-------------|
-| `--check` | Exit 1 if any file would change (no writes) |
-| `--stdin` | Read from stdin, write to stdout |
-| `--java-version N` | Java language level (8, 11, 17, 21, 25, etc.) |
-| `-r` | Recurse into directories |
-| `-v` | Verbose progress on stderr |
 
 ### Spotless (Gradle)
 
@@ -81,7 +82,7 @@ As of [Spotless Gradle plugin 8.9.0](https://github.com/diffplug/spotless/releas
 spotless {
     java {
         target("src/**/*.java")
-        princeOfSpace("2.3.1") {
+        princeOfSpace("2.4.2") {
             indentSize(4)
             lineLength(120)
             // wrapStyle("balanced"), closingParenOnNewLine(true), trailingCommas(false), javaLanguageLevel(17) also available
@@ -91,24 +92,6 @@ spotless {
 ```
 
 See the [Spotless Gradle plugin README](https://github.com/diffplug/spotless/tree/main/plugin-gradle#prince-of-space) for the full option list.
-
-#### Manual `PrinceOfSpaceStep` (pre-8.9.0 Spotless, or programmatic `FormatterConfig`)
-
-If you're pinned to a Spotless Gradle plugin version older than 8.9.0, or want to build a `FormatterConfig` object directly instead of going through the DSL, use this project's own Spotless module:
-
-```kotlin
-import io.princeofspace.model.FormatterConfig
-import io.princeofspace.spotless.PrinceOfSpaceStep
-
-spotless {
-    java {
-        target("src/**/*.java")
-        addStep(PrinceOfSpaceStep.create(FormatterConfig.defaults()))
-    }
-}
-```
-
-Put the Spotless module on the classpath where your build imports `PrinceOfSpaceStep` — for example `buildSrc` / `implementation`, or `buildscript { dependencies { classpath(...) } }` depending on your Gradle layout. Use `io.github.agustafson.princeofspace:prince-of-space-spotless:2.3.1` (pin to the version on Maven Central).
 
 ### Spotless (Maven)
 
@@ -122,7 +105,7 @@ As of [Spotless Maven plugin 3.9.0](https://github.com/diffplug/spotless/release
   <configuration>
     <java>
       <princeOfSpace>
-        <version>2.3.1</version>
+        <version>2.4.2</version>
       </princeOfSpace>
     </java>
   </configuration>
@@ -131,60 +114,34 @@ As of [Spotless Maven plugin 3.9.0](https://github.com/diffplug/spotless/release
 
 See the [Spotless Maven plugin README](https://github.com/diffplug/spotless/tree/main/plugin-maven#prince-of-space) for the full option list.
 
-#### `nativeCmd` workaround (pre-3.9.0 Spotless)
+The built-in Gradle and Maven steps of Spotless releases without [the fix](https://github.com/diffplug/spotless/pull/3253) resolve Prince of Space from `io.github.agustafson.princeofspace`. So that you can use new releases without upgrading Spotless, Prince of Space releases from 2.4.2 on also publish a Maven relocation (redirect) under that group until the redirects end. A redirect is published separately after each release, so it can arrive later than the release itself.
 
-If you're pinned to a `spotless-maven-plugin` version older than 3.9.0, use Spotless's [`nativeCmd`](https://github.com/diffplug/spotless/tree/main/plugin-maven#nativecmd) generic step to shell out to the `prince-of-space-cli` shaded jar's `--stdin` mode (reads one file's content on stdin, writes the formatted result to stdout — exactly what `nativeCmd` expects). Use `maven-dependency-plugin:copy` to fetch the jar from Central first:
+**Redirects end three months after Spotless releases the fix** in both its Gradle and Maven plugins. Prince of Space versions released after that get no redirect, so upgrade Spotless before then. Redirects already published keep working. Gradle follows a redirect without any warning, so your build will not tell you that it relies on one. See [Maven coordinates before 2.4.2](docs/older-releases.md#maven-coordinates-before-242).
 
-```xml
-<build>
-  <plugins>
-    <plugin>
-      <groupId>org.apache.maven.plugins</groupId>
-      <artifactId>maven-dependency-plugin</artifactId>
-      <executions>
-        <execution>
-          <id>copy-prince-of-space-cli</id>
-          <phase>generate-sources</phase>
-          <goals><goal>copy</goal></goals>
-          <configuration>
-            <artifactItems>
-              <artifactItem>
-                <groupId>io.github.agustafson.princeofspace</groupId>
-                <artifactId>prince-of-space-cli</artifactId>
-                <version>2.3.1</version>
-                <destFileName>prince-of-space-cli.jar</destFileName>
-              </artifactItem>
-            </artifactItems>
-            <outputDirectory>${project.build.directory}/prince-of-space</outputDirectory>
-          </configuration>
-        </execution>
-      </executions>
-    </plugin>
-    <plugin>
-      <groupId>com.diffplug.spotless</groupId>
-      <artifactId>spotless-maven-plugin</artifactId>
-      <version>2.43.0</version>
-      <configuration>
-        <java>
-          <nativeCmd>
-            <name>prince-of-space</name>
-            <!-- nativeCmd resolves pathToExe as a literal filesystem path, not via $PATH —
-                 ${java.home}/bin/java is the portable way to reference "the JVM running Maven". -->
-            <pathToExe>${java.home}/bin/java</pathToExe>
-            <arguments>
-              <argument>-jar</argument>
-              <argument>${project.build.directory}/prince-of-space/prince-of-space-cli.jar</argument>
-              <argument>--stdin</argument>
-            </arguments>
-          </nativeCmd>
-        </java>
-      </configuration>
-    </plugin>
-  </plugins>
-</build>
+> On an older Spotless plugin (Gradle before 8.9.0, Maven before 3.9.0) or the old VS Code extension ID? See [docs/older-releases.md](docs/older-releases.md).
+
+## Other integrations
+
+### CLI
+
+```bash
+./gradlew :cli:shadowJar
+java -jar modules/cli/build/libs/prince-of-space-cli-*.jar --help
 ```
 
-Run `mvn generate-sources spotless:apply` (or wire `spotless:check`/`spotless:apply` into your normal build phases). Pass any CLI flags (e.g. `--java-version 21`) as additional `<argument>` elements.
+Pass extensionless files starting with `#!` or `///` as explicit file paths. Directory inputs select `.java` files.
+The formatter preserves a `#!` header on the first line and formats the Java body.
+Marked files must contain Java source; invalid Java or non-UTF-8 content produces an error without changing the file.
+
+Common flags:
+
+| Flag | Description |
+|------|-------------|
+| `--check` | Exit 1 if any file would change (no writes) |
+| `--stdin` | Read from stdin, write to stdout |
+| `--java-version N` | Java language level (8, 11, 17, 21, 25, etc.) |
+| `-r` | Recurse into directories |
+| `-v` | Verbose progress on stderr |
 
 ### IntelliJ Plugin
 
@@ -197,98 +154,7 @@ Run `mvn generate-sources spotless:apply` (or wire `spotless:check`/`spotless:ap
 
 ### VS Code Extension
 
-The `modules/vscode-extension/` directory contains a TypeScript extension that registers a Java formatting provider. It delegates to the CLI shadow JAR, resolving `modules/cli/build/libs/prince-of-space-cli-*.jar` from the workspace unless `princeOfSpace.cliJar` is set.
-
-## Configuration
-
-| Option | Default | Description                                           |
-|--------|---------|-------------------------------------------------------|
-| `wrapStyle` | `balanced` | `wide`, `balanced`, or `narrow` wrapping              |
-| `indentStyle` | `spaces` | `spaces` or `tabs`                                    |
-| `indentSize` | `4` | Units per indent level (spaces or tabs)               |
-| `lineLength` | `120` | Target line width — wrapping is triggered here        |
-| `closingParenOnNewLine` | `true` | Closing `)` on its own line when args wrap            |
-| `trailingCommas` | `false` | Trailing commas in multi-line enums/arrays            |
-| `javaLanguageLevel` | `17` | Java syntax level accepted by the parser              |
-
-Numeric and enum defaults in this table match the public `FormatterConfig.DEFAULT_*` constants in source (single source of truth).
-
-Continuation indent is always `2 * indentSize` (8 spaces with the default) for delimited list continuations (parameters, arguments, binary expressions, ternaries, etc.). This follows the Oracle/IntelliJ convention and ensures parameters are always visually distinct from the method body. Programmatic access: `FormatterConfig#continuationIndentSize()`. Wrapped method chains use a single `indentSize` step instead — see [`docs/formatting-rules.md`](docs/formatting-rules.md) "Method Chaining" and TDR-015.
-
-### Wrap style
-
-`wrapStyle` controls how elements are distributed across lines once wrapping is triggered. It is the most consequential option — the same code looks very different across styles.
-
-**`balanced`** (default) — All-or-nothing: either everything fits on one line, or each element gets its own line. This is [Prettier's approach](https://prettier.io/docs/option-philosophy): it avoids the messy middle ground where some arguments are on one line and others on the next.
-
-```java
-// fits on one line — left alone
-doSomething(name, age, active);
-
-// does not fit — every element gets its own line
-doSomething(
-        name,
-        age,
-        active
-);
-```
-
-**`wide`** — Keep as much on one line as possible; only wrap what is needed to stay within the line length limits.
-
-```java
-doSomething(name, age,
-        active, extraParam);
-```
-
-**`narrow`** — If any wrapping is needed, put every element on its own line immediately.
-
-```java
-doSomething(
-        name,
-        age,
-        active
-);
-```
-
-The `javaLanguageLevel` (default: `17`) controls which Java syntax the parser accepts. Set via `FormatterConfig.builder().javaLanguageLevel(JavaLanguageLevel.of(21))` in the API, or `--java-version 21` on the CLI.
-
-## Examples
-
-The `examples/` directory is the best way to evaluate how options affect real output:
-
-- **`examples/inputs/java{8,17,21,25}/FormatterShowcase.java`** — a single unformatted source file covering 46+ scenarios: constructors, method chains, lambdas, binary operators, generics, switch expressions, records, sealed types, text blocks, and more.
-- **`examples/outputs/java{8,17,21,25}/`** — 6 formatted versions per Java level (24 total), one for each combination of `wrapStyle` and `closingParenOnNewLine`.
-- **`examples/external/outputs/`** — the same showcase passed through [Spotless](https://github.com/diffplug/spotless) with other popular Java formatters (Google Java Format AOSP, Eclipse JDT, Palantir Java Format AOSP, Prettier with prettier-plugin-java), one file per Java level per formatter — useful when comparing formatters.
-
-Open **[`examples/compare.html`](examples/compare.html)** in a browser (or the GitHub Pages copy for this repo) for an interactive side-by-side diff: choose a Java level, then pick any two outputs on the left and right — Prince of Space configurations **or** one of the Spotless-driven alternatives above — to see how they differ on identical input. For a narrated walkthrough focused on Prince of Space options, see **[docs/output-showcase.md](docs/output-showcase.md)**.
-
-## Performance (Spring Framework)
-
-On this corpus, **strict** (fixed-point) Prince of Space is slower than Eclipse JDT and somewhat slower than Google Java Format and Palantir; **fast** single-pass is in the same ballpark as those JVM formatters. The default engine prioritises idempotency (Rule 1) over raw throughput. In practice, Spotless typically formats only changed files, which keeps wall time small.
-
-<!-- sync:perf:start -->
-
-_Auto-generated from [`docs/perf-results/spring-framework.md`](docs/perf-results/spring-framework.md) — do not edit between markers; run `./gradlew refreshSpringBenchmarkReadme` or CI._
-
-Throughput on the [Spring Framework](https://github.com/spring-projects/spring-framework) corpus (**a8b48a6**, **9265** files, same path filters as the external eval harness). **Avg ms / file** is total JVM wall time for the run divided by file count. Each JVM formatter runs in one process with warmup; JVM: **21.0.13+9-LTS**
-
-Prince of Space uses `FormatterConfig.defaults()` (line length **120**, wrap **BALANCED**, Java language level **17**). Google Java Format and Palantir Java Format use **AOSP** style to align with `examples/external/outputs/` Spotless comparisons. Eclipse JDT uses Spotless `eclipse()` defaults (`examples/external/outputs/eclipse/`).
-
-## Results
-
-| Formatter | Avg ms / file | Failures |
-|-----------|-----------------|----------|
-| Prince of Space (strict, fixed-point) | 4.91 | 0 |
-| Prince of Space (fast, single pass) | 2.06 | 0 |
-| Google Java Format (AOSP) | 2.30 | 0 |
-| Palantir Java Format (AOSP) | 2.30 | 0 |
-| Eclipse JDT (Spotless default) | 1.87 | 0 |
-
-Full detail and regeneration: `./gradlew :formatter-benchmark:run` with `PRINCE_BENCH_ROOT` pointing at a checkout. _Prettier throughput leg skipped in this run (`PRINCE_BENCH_SKIP_PRETTIER=true`)._ Eclipse JDT uses the same Spotless `eclipse()` stack as [`examples/external/outputs/eclipse/`](examples/external/outputs/eclipse/) (Equo P2 + Maven Central on first run).
-
-_Report date: **2026-11-03**._
-
-<!-- sync:perf:end -->
+The `modules/vscode-extension/` directory contains a TypeScript extension that registers a Java formatting provider. It delegates to the CLI shadow JAR, resolving `modules/cli/build/libs/prince-of-space-cli-*.jar` from the workspace unless `princeOfSpace.cliJar` is set. See the [extension README](modules/vscode-extension/README.md) for setup and settings.
 
 ## API
 
@@ -322,14 +188,23 @@ if (result instanceof FormatResult.Success success) {
 
 ## Artifacts (Maven Central)
 
-Group ID: **`io.github.agustafson.princeofspace`**. Published versions appear on [Maven Central](https://central.sonatype.com/namespace/io.github.agustafson.princeofspace). Quick Start coordinates are synced from **`readmeMavenCoordinatesVersion`** in `gradle.properties` (last Central release — run `./gradlew syncReadmeVersions` after changing it). Development builds use `version=` in the same file (often `*-SNAPSHOT`) and do not appear in README snippets.
+Group ID: **`io.github.space-format.prince-of-space`**. Published versions appear on [Maven Central](https://central.sonatype.com/namespace/io.github.space-format.prince-of-space). Versions 2.0.0 through 2.4.1 are under the previous group, `io.github.agustafson.princeofspace`, and 1.5.0 and earlier under `io.github.agustafson`; see [docs/older-releases.md](docs/older-releases.md). Quick Start coordinates are synced from **`readmeMavenCoordinatesGroup`** and **`readmeMavenCoordinatesVersion`** in `gradle.properties` (the latest Central release; run `./gradlew syncReadmeVersions` after changing them). The two built-in Spotless examples follow **`readmeSpotlessBuiltInVersion`** instead, which releases do not change. Development builds use `group=` and `version=` in the same file and do not appear in README snippets.
 
 | Artifact | Coordinate | When to use |
 |----------|------------|-------------|
-| `prince-of-space-core` | `io.github.agustafson.princeofspace:prince-of-space-core:2.3.1` | Default — small footprint; JavaParser + SLF4J as normal transitives |
-| `prince-of-space-bundled` | `io.github.agustafson.princeofspace:prince-of-space-bundled:2.3.1` | Single fat JAR, dependencies relocated — no classpath clashes |
-| `prince-of-space-spotless` | `io.github.agustafson.princeofspace:prince-of-space-spotless:2.3.1` | Spotless `FormatterStep` (`PrinceOfSpaceStep`) for **Gradle only** — for Spotless Gradle plugin versions older than 8.9.0, or programmatic `FormatterConfig` composition; see "Spotless (Gradle)" above. Not usable from Maven POM configuration. |
-| `prince-of-space-cli` | `io.github.agustafson.princeofspace:prince-of-space-cli:2.3.1` | Self-contained CLI jar (`java -jar ... --stdin`); used by the `nativeCmd` fallback for Spotless Maven plugin versions older than 3.9.0 (see "Spotless (Maven)" above). Same artifact is also attached to [GitHub Releases](https://github.com/agustafson/prince-of-space/releases) |
+| `prince-of-space-core` | `io.github.space-format.prince-of-space:prince-of-space-core:2.4.2` | Default — small footprint; JavaParser + SLF4J as normal transitives |
+| `prince-of-space-bundled` | `io.github.space-format.prince-of-space:prince-of-space-bundled:2.4.2` | Single fat JAR, dependencies relocated — no classpath clashes |
+| `prince-of-space-spotless` | `io.github.space-format.prince-of-space:prince-of-space-spotless:2.4.2` | Spotless `FormatterStep` (`PrinceOfSpaceStep`) for **Gradle only** — for Spotless Gradle plugin versions older than 8.9.0, or programmatic `FormatterConfig` composition; see [docs/older-releases.md](docs/older-releases.md). Not usable from Maven POM configuration. |
+| `prince-of-space-cli` | `io.github.space-format.prince-of-space:prince-of-space-cli:2.4.2` | Self-contained CLI jar (`java -jar ... --stdin`); used by the `nativeCmd` fallback for Spotless Maven plugin versions older than 3.9.0 (see [docs/older-releases.md](docs/older-releases.md)). Same artifact is also attached to [GitHub Releases](https://github.com/space-format/prince-of-space/releases) |
+
+## Examples
+
+The `examples/` directory is the best way to evaluate how options affect real output:
+
+- **`examples/scenarios/java<level>/<number>-<name>/`** - one folder per scenario: constructors, method chains, lambdas, binary operators, generics, switch expressions, records, sealed types, text blocks, and more. A scenario is stored once, under the first Java release that has what it shows.
+- In each folder, **`input.java`** is the unformatted source and **`output/<config>.java`** the formatted output for each combination of `wrapStyle` and `closingParenOnNewLine`. Identical outputs are symbolic links, and `output/java<M>/` holds the few that differ at a later Java level. See [docs/showroom-scenarios.md](docs/showroom-scenarios.md).
+
+Open the **[published interactive comparator](https://space-format.github.io/prince-of-space/compare.html)** for a side-by-side diff: choose a Java level, then pick any two outputs on the left and right - Prince of Space configurations **or** Google Java Format AOSP, Eclipse JDT, Palantir Java Format AOSP or Prettier with prettier-plugin-java (run via [Spotless](https://github.com/diffplug/spotless)). To build the page locally, run `./gradlew generateCompareHtml` (needs Node with npm) and open `build/compare.html`. Neither the page nor the external formatter outputs are committed to git; the CI `Comparison page` job uploads the page on pull requests and the Pages workflow publishes it. For a narrated walkthrough focused on Prince of Space options, see **[docs/output-showcase.md](docs/output-showcase.md)**.
 
 ## Non-goals
 
@@ -337,9 +212,37 @@ Group ID: **`io.github.agustafson.princeofspace`**. Published versions appear on
 - First-party Maven/Gradle plugins — Spotless itself ships `princeOfSpace()` as a built-in step (Gradle plugin 8.9.0+, Maven plugin 3.9.0+; see "Spotless (Gradle)" / "Spotless (Maven)" above), so this project doesn't maintain a separate one
 - Type resolution (not needed for formatting)
 
+## Performance (Spring Framework)
+
+On this corpus, **strict** (fixed-point) Prince of Space is slower than Eclipse JDT and somewhat slower than Google Java Format and Palantir; **fast** single-pass is in the same ballpark as those JVM formatters. The default engine prioritises idempotency (Rule 1) over raw throughput. In practice, Spotless typically formats only changed files, which keeps wall time small.
+
+<!-- sync:perf:start -->
+
+_Auto-generated from [`docs/perf-results/spring-framework.md`](docs/perf-results/spring-framework.md) — do not edit between markers; run `./gradlew refreshSpringBenchmarkReadme` or CI._
+
+Throughput on the [Spring Framework](https://github.com/spring-projects/spring-framework) corpus (**8baf0b9**, **9278** files, same path filters as the external eval harness). **Avg ms / file** is total JVM wall time for the run divided by file count. Each JVM formatter runs in one process with warmup; JVM: **21.0.13.1+2-LTS**
+
+Prince of Space uses `FormatterConfig.defaults()` (line length **120**, wrap **BALANCED**, Java language level **17**). Google Java Format and Palantir Java Format use **AOSP** style to align with the comparison page's Spotless outputs. Eclipse JDT uses Spotless `eclipse()` defaults (`:external-compare`).
+
+## Results
+
+| Formatter | Avg ms / file | Failures |
+|-----------|-----------------|----------|
+| Prince of Space (strict, fixed-point) | 5.01 | 0 |
+| Prince of Space (fast, single pass) | 2.02 | 0 |
+| Google Java Format (AOSP) | 2.81 | 0 |
+| Palantir Java Format (AOSP) | 1.96 | 0 |
+| Eclipse JDT (Spotless default) | 1.70 | 0 |
+
+Full detail and regeneration: `./gradlew :formatter-benchmark:run` with `PRINCE_BENCH_ROOT` pointing at a checkout. _Prettier throughput leg skipped in this run (`PRINCE_BENCH_SKIP_PRETTIER=true`)._ Eclipse JDT uses the same Spotless `eclipse()` stack as the comparison page ([`modules/external-compare`](modules/external-compare/build.gradle.kts)) (Equo P2 + Maven Central on first run).
+
+_Report date: **2027-01-02**._
+
+<!-- sync:perf:end -->
+
 ## Building from source
 
-Requires JDK 21+. Published bytecode targets Java 17 via `--release 17`.
+Requires JDK 21+. Published bytecode targets Java 17 via `--release 17`. The checkout must support symbolic links: on Windows, turn on Developer Mode and clone with `git clone -c core.symlinks=true`.
 
 ```bash
 ./gradlew build                # full build: compile, test, Spotless, Checkstyle, SpotBugs

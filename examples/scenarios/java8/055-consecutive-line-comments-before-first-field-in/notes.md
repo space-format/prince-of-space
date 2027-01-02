@@ -1,0 +1,1 @@
+A nested `static` class with two consecutive `//` line comments immediately before the first field. It is a regression guard against inserting a blank line between those comments when formatting type members.

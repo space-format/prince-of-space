@@ -1,10 +1,10 @@
 # Interactive Comparator
 
-The interactive comparator lets you pick any two formatting configurations and see a side-by-side diff of the same source file formatted both ways.
+The interactive comparator lets you pick any two outputs and see a side-by-side diff of the same source formatted both ways. An output is one of six Prince of Space configurations or another Java formatter. The source is every [showroom scenario](showroom-scenarios.md) for the chosen Java version, each shown under its own heading.
 
 **<a href="../compare.html">Open the comparator →</a>**
 
-Choose a Java language level (8, 17, 21, or 25), select two configurations from the dropdowns, and the diff updates instantly. All 48 pre-rendered output files are bundled — no server required.
+Choose a Java language level (8, 17, 21, or 25), select two outputs from the dropdowns, and the diff updates instantly. Each heading counts the lines that differ; you can show only the scenarios that differ, or jump to one. Every output is part of the page, so it needs no server.
 
 The comparator is also embedded below:
 

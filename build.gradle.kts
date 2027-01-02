@@ -1,11 +1,24 @@
 import java.io.File
 import java.nio.charset.StandardCharsets
 
+import io.princeofspace.gradle.PublishedCoordinates
+import io.princeofspace.gradle.RelocationPomStager
 import io.princeofspace.gradle.SpringBenchmarkReadmeInsert
+import io.princeofspace.gradle.StagedPublicationGuard
 
 import net.ltgt.gradle.errorprone.CheckSeverity
 import org.gradle.api.tasks.testing.Test
 import net.ltgt.gradle.errorprone.errorprone
+
+buildscript {
+    dependencies {
+        constraints {
+            // Raises the version the MkDocs plugin brings in through Testcontainers.
+            // Remove once the MkDocs plugin resolves commons-compress 1.28.0 or newer by itself.
+            classpath(libs.commons.compress)
+        }
+    }
+}
 
 plugins {
     alias(libs.plugins.errorprone) apply false
@@ -54,6 +67,9 @@ subprojects {
         }
 
         configure<CheckstyleExtension> {
+            // Newer than Gradle's default, for newer versions of Checkstyle's own libraries.
+            // Remove once Gradle's default Checkstyle is 14.6.0 or newer.
+            toolVersion = libs.versions.checkstyle.get()
             configFile = rootProject.file("config/checkstyle/checkstyle.xml")
         }
 
@@ -80,7 +96,7 @@ subprojects {
             repositories {
                 maven {
                     name = "staging"
-                    url = uri(rootProject.layout.buildDirectory.dir("staging-deploy"))
+                    url = uri(rootProject.layout.buildDirectory.dir(PublishedCoordinates.STAGING_REPOSITORY_DIRECTORY))
                 }
             }
         }
@@ -131,31 +147,35 @@ mkdocs {
 }
 
 python {
+    // The MkDocs plugin adds its own package versions, which would win over the requirements file.
+    modules.clear()
     requirements.file = "docs/requirements.txt"
-    pip("mkdocs:1.6.1")
-    pip("mkdocs-material:9.5.50")
 }
 
 tasks.register("regenerateExternalCompareOutputs") {
     group = "documentation"
-    description = "Refresh examples/external/outputs via Spotless (GJF, Eclipse, Palantir, Prettier)."
-    dependsOn(tasks.named(":external-compare:regenerateExternalCompareOutputs"))
+    description =
+        "Build external compare outputs under modules/external-compare/build/external-outputs via Spotless (GJF, Eclipse, Palantir, Prettier)."
+    dependsOn(":external-compare:regenerateExternalCompareOutputs")
 }
 
 val generateCompareHtml by tasks.registering(Exec::class) {
     group = "documentation"
-    description = "Regenerate examples/compare.html from committed outputs."
-    inputs.file(layout.projectDirectory.file("scripts/generate-compare.py"))
-    inputs.dir(layout.projectDirectory.dir("examples/outputs"))
-    inputs.dir(layout.projectDirectory.dir("examples/external/outputs"))
-    outputs.file(layout.projectDirectory.file("examples/compare.html"))
-    commandLine("sh", "-lc", "set -eu; python3 scripts/generate-compare.py")
+    description = "Build build/compare.html from the showroom scenarios and external formatter outputs."
+    dependsOn(":core:splitShowroomViews")
+    val scriptFile = layout.projectDirectory.file("scripts/generate-compare.py")
+    val blocksDir = layout.buildDirectory.dir("showroom-blocks")
+    val outFile = layout.buildDirectory.file("compare.html")
+    inputs.file(scriptFile)
+    inputs.dir(blocksDir)
+    outputs.file(outFile)
+    commandLine("python3", "scripts/generate-compare.py")
 }
 
 val docsSite = tasks.register<Exec>("docsSite") {
     group = "documentation"
     description = "Build docs site with strict MkDocs checks into _site."
-    dependsOn("pipInstall", generateCompareHtml)
+    dependsOn("pipInstall")
     inputs.file(layout.projectDirectory.file("mkdocs.yml"))
     inputs.dir(layout.projectDirectory.dir("docs"))
     outputs.dir(layout.projectDirectory.dir("_site"))
@@ -176,42 +196,67 @@ tasks.register("assembleWithDocs") {
 tasks.register("syncReadmeVersions") {
     group = "documentation"
     description =
-        "Rewrite README Maven/Gradle coordinates to match readmeMavenCoordinatesVersion in gradle.properties (latest Central release copy-paste)."
+        "Rewrite README and docs/older-releases.md Maven/Gradle coordinates and Spotless example versions from gradle.properties."
     val readmeFile = File(rootProject.rootDir, "README.md")
+    val olderReleasesFile = File(rootProject.rootDir, "docs/older-releases.md")
     // Snapshot at configuration time so doLast does not capture Project (configuration cache).
+    val readmeCoordsGroup =
+        providers.gradleProperty("readmeMavenCoordinatesGroup").orElse("io.github.agustafson.princeofspace")
     val readmeCoordsVersion =
         providers.gradleProperty("readmeMavenCoordinatesVersion").orElse(version.toString())
+    // No fallback to the release version: built-in Spotless steps hardcode the old Maven group, so it must not leak here.
+    val readmeSpotlessBuiltInVersion = providers.gradleProperty("readmeSpotlessBuiltInVersion")
     onlyIf {
         val ci = System.getenv("CI") == "true"
         val allowInCi = System.getenv("RUN_README_SYNC") == "true"
         !ci || allowInCi
     }
     doLast {
+        val group = readmeCoordsGroup.get()
         val v = readmeCoordsVersion.get()
-        var text = readmeFile.readText(StandardCharsets.UTF_8)
-        val coord =
-            Regex("(io\\.github\\.agustafson\\.princeofspace:prince-of-space-[a-z-]+:)([^\\s`\"]+)")
-        text = coord.replace(text) { mr -> "${mr.groupValues[1]}$v" }
-        val mavenXmlCoord =
-            Regex(
-                "(<groupId>io\\.github\\.agustafson\\.princeofspace</groupId>\\s*<artifactId>prince-of-space-[a-z-]+</artifactId>\\s*<version>)([^<]+)(</version>)",
-                setOf(RegexOption.MULTILINE),
-            )
-        text = mavenXmlCoord.replace(text) { mr -> "${mr.groupValues[1]}$v${mr.groupValues[3]}" }
-        // Native Spotless DSL examples don't carry a groupId/artifactId, so they need their own patterns.
-        val princeOfSpaceGradleDsl = Regex("(princeOfSpace\\(\")([^\"]+)(\"\\))")
-        text = princeOfSpaceGradleDsl.replace(text) { mr -> "${mr.groupValues[1]}$v${mr.groupValues[3]}" }
-        val princeOfSpaceMavenDsl =
-            Regex(
-                "(<princeOfSpace>\\s*<version>)([^<]+)(</version>\\s*</princeOfSpace>)",
-                setOf(RegexOption.MULTILINE),
-            )
-        text = princeOfSpaceMavenDsl.replace(text) { mr -> "${mr.groupValues[1]}$v${mr.groupValues[3]}" }
-        // Link label is [`gradle.properties`] — there is no bare "gradle.properties](" substring.
-        val quickStart =
-            Regex("(\\]\\(gradle\\.properties\\):\\*\\* )`[^`]+`")
-        text = quickStart.replace(text) { mr -> "${mr.groupValues[1]}`$v`" }
-        readmeFile.writeText(text, StandardCharsets.UTF_8)
+        val builtInVersion = readmeSpotlessBuiltInVersion.get()
+        fun rewrite(text: String): String {
+            var result = text
+            // Keep the transfer notice intact; only published coordinates and their display labels follow this property.
+            val migratedGroups =
+                listOf("io.github.agustafson.princeofspace", "io.github.space-format.prince-of-space")
+            val groupPattern = "(?:${migratedGroups.joinToString("|") { Regex.escape(it) }})"
+            val coordinate = Regex("($groupPattern)(:prince-of-space-[a-z-]+:)([^\\s`\"]+)")
+            result = coordinate.replace(result) { mr -> "${group}${mr.groupValues[2]}$v" }
+            val mavenXmlCoord =
+                Regex(
+                    "(<groupId>)$groupPattern(</groupId>\\s*<artifactId>prince-of-space-[a-z-]+</artifactId>\\s*<version>)([^<]+)(</version>)",
+                    setOf(RegexOption.MULTILINE),
+                )
+            result = mavenXmlCoord.replace(result) { mr -> "${mr.groupValues[1]}$group${mr.groupValues[2]}$v${mr.groupValues[4]}" }
+            val groupUrl =
+                Regex(
+                    "(https://(?:img\\.shields\\.io/maven-central/v|central\\.sonatype\\.com/(?:artifact|namespace))/)$groupPattern(?=/|\\)|[?#\\s])",
+                )
+            result = groupUrl.replace(result) { mr -> "${mr.groupValues[1]}$group" }
+            val namespaceGroupLabel =
+                Regex("(\\[`)$groupPattern(`\\]\\(https://central\\.sonatype\\.com/namespace/)")
+            result = namespaceGroupLabel.replace(result) { mr -> "${mr.groupValues[1]}$group${mr.groupValues[2]}" }
+            val artifactGroupLabel = Regex("(Group ID: \\*\\*`)$groupPattern(`\\*\\*\\.)")
+            result = artifactGroupLabel.replace(result) { mr -> "${mr.groupValues[1]}$group${mr.groupValues[2]}" }
+            // Native Spotless DSL examples don't carry a groupId/artifactId, so they need their own patterns.
+            val princeOfSpaceGradleDsl = Regex("(princeOfSpace\\(\")([^\"]+)(\"\\))")
+            result = princeOfSpaceGradleDsl.replace(result) { mr -> "${mr.groupValues[1]}$builtInVersion${mr.groupValues[3]}" }
+            val princeOfSpaceMavenDsl =
+                Regex(
+                    "(<princeOfSpace>\\s*<version>)([^<]+)(</version>\\s*</princeOfSpace>)",
+                    setOf(RegexOption.MULTILINE),
+                )
+            result = princeOfSpaceMavenDsl.replace(result) { mr -> "${mr.groupValues[1]}$builtInVersion${mr.groupValues[3]}" }
+            // Link label is [`gradle.properties`] — there is no bare "gradle.properties](" substring.
+            val quickStart =
+                Regex("(\\]\\(gradle\\.properties\\):\\*\\* )`[^`]+`")
+            result = quickStart.replace(result) { mr -> "${mr.groupValues[1]}`$v`" }
+            return result
+        }
+        for (file in listOf(readmeFile, olderReleasesFile)) {
+            file.writeText(rewrite(file.readText(StandardCharsets.UTF_8)), StandardCharsets.UTF_8)
+        }
     }
 }
 
@@ -255,6 +300,55 @@ tasks.register("refreshSpringBenchmarkReadme") {
     group = "documentation"
     description =
         "Run :formatter-benchmark:run (needs PRINCE_BENCH_ROOT), then sync README perf block and coordinates."
+}
+
+tasks.register("verifyStagedPublications") {
+    val stagingDirectory = project.layout.buildDirectory.dir(PublishedCoordinates.STAGING_REPOSITORY_DIRECTORY)
+    val releaseVersion = project.version.toString()
+    group = "verification"
+    description = "Assert the normal staging directory contains the four new-group POMs for the project release version."
+    mustRunAfter(
+        ":core:publishAllPublicationsToStagingRepository",
+        ":core-bundled:publishAllPublicationsToStagingRepository",
+        ":spotless:publishAllPublicationsToStagingRepository",
+        ":cli:publishAllPublicationsToStagingRepository",
+    )
+    doLast {
+        val coordinates = StagedPublicationGuard.verifyNormal(stagingDirectory.get().asFile, releaseVersion)
+        logger.lifecycle("Verified one normal publication for each artifact:")
+        coordinates.forEach { logger.lifecycle(it) }
+    }
+}
+
+val stageRelocationPoms = tasks.register("stageRelocationPoms") {
+    val relocationVersion = project.providers.gradleProperty("relocationVersion")
+    val relocationStagingDir = project.layout.buildDirectory.dir(PublishedCoordinates.RELOCATION_STAGING_DIRECTORY)
+    val rootProjectDirectory = project.rootProject.projectDir
+    group = "publishing"
+    description = "Stage one POM-only old-group relocation for each artifact at the explicitly supplied relocationVersion."
+    inputs.property("relocationVersion", relocationVersion.orElse("not-supplied"))
+    outputs.dir(relocationStagingDir)
+    doLast {
+        val version = relocationVersion.orNull ?: throw GradleException("Pass -PrelocationVersion=<released-version> to stage relocation POMs.")
+        val poms = RelocationPomStager.stage(relocationStagingDir.get().asFile, version)
+        logger.lifecycle("Staged ${poms.size} relocation POMs for $version:")
+        poms.forEach { logger.lifecycle(it.relativeTo(rootProjectDirectory).path) }
+    }
+}
+
+tasks.register("verifyRelocationPoms") {
+    val relocationVersion = project.providers.gradleProperty("relocationVersion")
+    val relocationStagingDir = project.layout.buildDirectory.dir(PublishedCoordinates.RELOCATION_STAGING_DIRECTORY)
+    group = "verification"
+    description = "Assert the staged relocation set contains only old-group POMs redirecting to the same new-group release."
+    // Signing sidecars can be added between staging and validation without regenerating the POM set.
+    mustRunAfter(stageRelocationPoms)
+    doLast {
+        val version = relocationVersion.orNull ?: throw GradleException("Pass -PrelocationVersion=<released-version> to verify relocation POMs.")
+        val coordinates = StagedPublicationGuard.verifyRelocation(relocationStagingDir.get().asFile, version)
+        logger.lifecycle("Verified one POM-only relocation for each artifact:")
+        coordinates.forEach { logger.lifecycle(it) }
+    }
 }
 
 tasks.named("assemble") {

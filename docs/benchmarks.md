@@ -35,13 +35,13 @@ checkout; use a disposable clone or set `PRINCE_BENCH_SKIP_PRETTIER=true`.
 
 ## README automation
 
-- `./gradlew assemble` runs **`syncReadmeVersions`** locally so Gradle/Maven coordinates in `README.md`
-  track `gradle.properties` **`readmeMavenCoordinatesVersion`** (latest release on Central, not the dev `version` line).
+- `./gradlew assemble` runs **`syncReadmeVersions`** locally so Gradle/Maven coordinates in `README.md` and `docs/older-releases.md`
+  track `gradle.properties` **`readmeMavenCoordinatesGroup`** and **`readmeMavenCoordinatesVersion`** (the latest published GAV, not the development `group=` and `version=`).
 - GitHub Actions sets `CI=true`; **`syncReadmeVersions` / `syncReadmePerfSection` are skipped there unless**
-  **`RUN_README_SYNC=true`** (avoids three parallel matrix jobs rewriting `README.md`).
+  **`RUN_README_SYNC=true`** (avoids three parallel matrix jobs rewriting `README.md` / `docs/older-releases.md`).
 - **`.github/workflows/readme-benchmark.yml`** (push to `main` / `master`) clones Spring Framework,
   runs `:formatter-benchmark:run`, then **`syncReadmePerfSection`** + **`syncReadmeVersions`**, and commits
-  `README.md` + `docs/perf-results/spring-framework.md` with **`[skip ci]`** so the bot push does not loop CI.
+  `README.md`, `docs/perf-results/spring-framework.md`, and `docs/older-releases.md` with **`[skip ci]`** so the bot push does not loop CI.
 - **`.github/workflows/sync-readme-versions.yml`** runs the same coordinate sync when **`gradle.properties`**
   changes on `main` / `master`.
 - **`syncReadmePerfSection`** replaces the `<!-- sync:perf:start -->` … `<!-- sync:perf:end -->` block using the
@@ -50,5 +50,6 @@ checkout; use a disposable clone or set `PRINCE_BENCH_SKIP_PRETTIER=true`.
 ## Future work
 
 - Add a JMH subproject for steady-state throughput (lines/sec) and allocation profiles.
-- Revisit `est()` / subtree string width estimates in `PrincePrettyPrinterVisitor` if profiling shows
-  hot allocation from `toString()` on deep trees.
+- Width measurement prints each node's text with JavaParser's stock printer, without its sibling-comment sort
+  where there is no free-standing comment to find (`WidthMeasurer.sourceWidth`). Lists that hold a
+  free-standing comment still sort once per element and are what is left to profile.

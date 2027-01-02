@@ -10,14 +10,17 @@ This document is the canonical, normative rule set for Prince of Space formatter
 
 These rules define output shape for Java formatting in `modules/core`.
 
+- Preserve the contents of a `#!` header at the start of the source, followed by LF and the formatted Java body.
+  Parser diagnostic line numbers include the header line. See TDR-032.
+
 - Public configuration knobs are:
-  - `indentStyle`
-  - `indentSize`
-  - `lineLength`
-  - `wrapStyle`
-  - `closingParenOnNewLine`
-  - `trailingCommas`
-  - `javaLanguageLevel`
+    - `indentStyle`
+    - `indentSize`
+    - `lineLength`
+    - `wrapStyle`
+    - `closingParenOnNewLine`
+    - `trailingCommas`
+    - `javaLanguageLevel`
 - Continuation indent is derived as `2 * indentSize` and is not configurable.
 - Any new public knob requires a TDR entry and updates to this file.
 
@@ -66,6 +69,7 @@ These rules define output shape for Java formatting in `modules/core`.
 - If no safe break point exists, long lines may remain over limit.
 - Escape ISO control characters in character and string literals, and non-whitespace ISO controls in text blocks, including C1 controls (`U+0080`-`U+009F`). Measure their emitted source spellings when wrapping, and preserve text-block whitespace used for incidental indentation.
 - **Structure before strings (TDR-030):** a construct is wrapped at its own delimiters (argument lists, annotation element-value pairs, binary chains, ...) before any string literal in it is split into `+`-joined chunks. A literal is chunked only if it still overflows on its own line after that wrap.
+- **Chunking keeps the expression's value:** the chunks of a literal concatenate to the original string. Because `.` and a cast both bind tighter than `+`, a chunked literal that is the target of a member access (method call, method reference, field access, array access, or qualified `new`) or the operand of a cast is wrapped in parentheses so that construct applies to the whole concatenation; an unparenthesized `"…" + "…".formatted(args)` would apply to the last chunk only.
 - **Annotation values:** `@Name(a = 1, b = 2)` and `@Name(value)` that do not fit on one line wrap their element-value pairs (or the single member value) per Rule 5 (`wide` packs greedily, `balanced`/`narrow` use one per continuation line); the closing `)` follows Rule 8. A lone array-initializer or nested-annotation value keeps hugging the opening `(` and wraps through its own layout.
 
 ### Rule 5: WrapStyle must be construct-uniform
@@ -79,6 +83,8 @@ These rules define output shape for Java formatting in `modules/core`.
 - `narrow`: always one item/operator segment per continuation line once in wrapped form.
 
 **Enum constant lists (explicit exception):** `enum` constant declarations are never collapsed onto a shared line (`{ A, B, C }` on one line never appears; `wrapStyle` does **not** apply greedy packing across constants). Each constant occupies its own line after the enum’s `{` (comma-separated, then `;` when declarations follow). Empty enums remain `enum E { }` compatible with Rule 9 (no blank lines inside empty blocks beyond what the formatter already coalesces). See **TDR-023**.
+
+**Pattern lists with a line comment (explicit exception):** a record pattern or `case` pattern list that holds a line comment puts every pattern on its own line in `wide` too. See Rule 10.
 
 **Per-constant anonymous bodies:** when one or more enum constants carry an anonymous class body (`CONST { … }`), the trailing comma between constants and the `;` introducing later member declarations attach to the closing `}` of the constant body. Separators never occupy a standalone line; this keeps enum separator tokens in their syntactic separator role rather than making them read as separate declarations. This is a correction to the TDR-023 enum exception, not a new policy carve-out.
 
@@ -100,23 +106,45 @@ These rules define output shape for Java formatting in `modules/core`.
 For wrapped argument/parameter-like lists:
 
 - `closingParenOnNewLine=true`: closing delimiter is on its own line at the opener's indentation column.
-  - For nested wrapped calls with co-line openers (for example `outer(inner(`), closers may compact on one closer line (`));`, `)));`) instead of stacking one `)` per line.
-  - For line-separated nested openers, closers remain on separate lines aligned to their corresponding opener lines.
+    - For nested wrapped calls with co-line openers (for example `outer(inner(`), closers may compact on one closer line (`));`, `)));`) instead of stacking one `)` per line.
+    - For line-separated nested openers, closers remain on separate lines aligned to their corresponding opener lines.
 - `closingParenOnNewLine=false`: closing delimiter remains on the final content line.
 - **Trailing-lambda exception (TDR-021):** when the **last argument** of a wrapped call is a lambda — block- or expression-bodied — the leading arguments and the lambda header (`() -> {`, `(a, b) -> {`, `s ->`, `value ->`, etc.) stay on the call line, the lambda body wraps according to its own rules (block body via its block indent; expression body via the receiver chain or other inner wrap mechanic), and the closing `)` follows the lambda body inline (`});`, `))`, `.last())`, etc.) at the call's indent column **regardless of `closingParenOnNewLine`**. This matches palantir-java-format / Prettier / ktlint conventions and keeps the lambda visually coupled to the call. The opener line may slightly exceed `lineLength` as a soft tradeoff; the alternative (lambda header on its own line) reads worse. The exception does **not** apply when a *leading* argument is itself a block-bodied lambda or carries a leading line/block comment — those calls fall back to the standard per-arg wrapping path.
 - **Wrapped lambda parameter list (TDR-022):** when a parenthesized lambda's formal parameter list itself wraps (multi-parameter list that does not fit), the closing `) ->` always lands on its own line aligned to the opener `(` column — same shape as a wrapped declaration parameter list — **regardless of `closingParenOnNewLine`**. Formal parameters cannot trail off the end of a long line because the `->` arrow needs to read as a continuation marker; pinning the closer to the opener column matches the general Rule 8 placement and keeps the param-list shape consistent with constructor/method declarations.
 
 ### Rule 9: Blank lines
 
-- Collapse multiple blank lines to at most one.
-- No blank line immediately after an opening brace.
-- No blank line immediately before a closing brace.
+- Remove blank lines between a leading `#!` header and the Java body.
+- A blank line contains only whitespace. Apply these rules inside ordinary `/* ... */` comments too; lines containing `*` are not blank.
+- Preserve blank lines inside text blocks, including those beside literal braces.
+- Outside text blocks, collapse multiple blank lines to at most one.
+- Between two statements in a statement block, or directly under one colon-style `case` or `default` label, preserve one source blank line. A comment there counts like a statement: preserve one source blank line above it, below it, and between two comments. This includes comments before the first statement and after the last one. The comments that end a colon-style `switch` body count with its last label. Do not manufacture a blank line where the source has none. A trailing line comment that moves above its statement belongs to that statement, so a blank line before the statement goes above the comment (TDR-038).
+- Outside text blocks, remove blank lines immediately after an opening brace or before a closing brace. A brace that ends the text of a `//` comment is not an opening brace.
+- Remove blank lines between a colon-style label and the first statement or comment under it. A comment that comes first under a label still keeps the source blank line between it and the statement below it.
+- Remove blank lines between one label and the next: from the last statement, or from the label itself when it has none, to the next label. Comments there print with the next label, so blank lines beside them are removed too.
+- Remove blank lines between arrow rules, and beside comments between them or after the last one. A braced body follows the rules for statement blocks.
+- Between two consecutive fields, print one blank line if the source has one directly before the second field's leading comments, or before the field itself when it has none. Otherwise print none (TDR-038).
+- Between a field's leading comments, and between the last of them and the field, preserve one source blank line and do not manufacture one (TDR-038).
+- Separate all other adjacent members of a type body with exactly one blank line, whatever the source has.
 
 ### Rule 10: Comments and annotation safety
 
+- Translate Unicode escapes before tokenisation according to JLS 3.3, including backslash eligibility. Reject malformed eligible escapes, including those in comments.
+- Reject Unicode escapes outside literal content when historical JDK 8/11 comment scanning and modern JLS eligibility differ, including raw backslash runs after block-comment stars. Report the raw source offset as `FormatResult.ParseFailure`, regardless of `javaLanguageLevel`. Escapes inside character, string and text-block content remain eligible for formatting.
+- Reject Unicode-looking text after an isolated high surrogate and a backslash run, including inside literals. This includes raw backslashes before an escape and escaped backslashes before literal `u`. javac's surrogate lookahead can change escape eligibility after printing; report the raw source offset before parsing.
+- Encode every backslash in comment content before literal `u` or an inserted Unicode escape as a Unicode backslash escape. Preserve decoded content across historical and modern compiler scanners, including block-comment openings and internal stars.
 - Preserve comment semantics and placement intent.
+- Keep a switch label's `:` and same-line suffix comments ending in a line comment together when they fit. Move the entire group of comments above the label if it needs more room and the move preserves source order.
+- Emit each source comment once, in source order, on the first pass and after convergence. Preserve distinct comments with identical text. Comments inside argument lists stay at their argument boundary. A lone trailing line comment may lead its own statement or declaration when this does not cross other comments; mixed suffix groups retain their source order and association.
+- Comments after the last constant or member of a type body print inside that body, before its closing brace. In an enum this includes comments after the trailing comma or semicolon of the constant list.
+- A line comment after a parameter or record component may move, depending on the layout. In a wrapped list it goes on its own line above that item. Where the list fits one line, converged output moves it out of the list: before a method's return type or a constructor's name, after the last modifier (above the declaration when there is none), inside the type parameter brackets of a generic method, or after the `record` keyword. It is still emitted once. Two known faults are not rules: a moved comment can cross an earlier block comment in the same list, and a line comment after a type's opening brace can move before the type's name.
+- A record pattern or case pattern list with a line comment on any of its patterns, in a pattern's type, before its name or right after its opening parenthesis prints one pattern per line in every wrap style. Each comment goes on its own line above its pattern, in source order. A comment written inside a pattern that would cross a block comment there stays inside the pattern instead. A comment written after a pattern always goes above that pattern, so it can print before a comment inside or beside it, as with `var y /* m */, // c`. A nested list follows this rule on its own.
+- When a line comment follows the closing brace or `while (…);` that ends a multi-line statement, print it on its own line after that statement. This holds even when the statement's last part, such as a `catch` clause or an `else` block, starts on the same line as the comment. When the line also closes an enclosing statement or holds a later one, the comment belongs to that one instead. When the whole line is an unbraced body or labeled statement, such as `if (x) { a(); }` under a `for` without braces, the comment stays with that inner statement and prints above it. At the end of a colon-style `case` that another label follows, print the comment beside the statement: on its own line it would belong to the next label.
 - Keep single-line block comments beside values and identifiers between their original neighboring tokens. For example, `null /* serviceName */,` labels that value; moving the comment past the comma associates it with the next argument. The same intent applies before a semicolon or identifier.
+- Keep comments around `?`, `:` and the closing `)` of an `if` condition in their source token gap. Binary comments stay at the same operand boundary; wrapped layouts may print an operand's leading line comment before its operator. Nested receiver chains must not absorb those comments.
 - Preserve type-use annotation semantics and declaration annotation correctness.
+- Emit each annotation once and preserve repeated annotations. Source line breaks, indentation and
+  placement between method modifiers must preserve the annotated declaration or type.
 - Formatting must not change program meaning.
 
 ## Change Control

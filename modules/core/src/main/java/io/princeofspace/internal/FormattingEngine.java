@@ -2,25 +2,24 @@ package io.princeofspace.internal;
 
 import com.github.javaparser.JavaParser;
 import com.github.javaparser.ParseResult;
-import com.github.javaparser.ParseStart;
 import com.github.javaparser.ParserConfiguration;
 import com.github.javaparser.Problem;
-import com.github.javaparser.Providers;
-import com.github.javaparser.UnicodeEscapeProcessingProvider;
 import com.github.javaparser.ast.CompilationUnit;
+import com.github.javaparser.ast.body.Parameter;
 import com.github.javaparser.ast.comments.Comment;
 import com.github.javaparser.ast.expr.CharLiteralExpr;
+import com.github.javaparser.ast.expr.LambdaExpr;
 import com.github.javaparser.ast.expr.TextBlockLiteralExpr;
+import com.github.javaparser.ast.validator.ProblemReporter;
+import com.github.javaparser.ast.validator.language_level_validations.chunks.VarValidator;
 import io.princeofspace.BenchDiagnostics;
 import io.princeofspace.model.FormatResult;
 import io.princeofspace.model.FormatterConfig;
 
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
-import java.util.Collections;
-import java.util.IdentityHashMap;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 /**
  * JavaParser-aware implementation of the format pipeline.
@@ -43,10 +42,13 @@ import java.util.Set;
 public final class FormattingEngine {
 
     private static final Logger LOG = System.getLogger(FormattingEngine.class.getName());
+    private static final int LAMBDA_VAR_RELEASE = 11;
+    private static final String SUB = "\u001A";
 
     private final int maxConvergencePasses;
     private final boolean fastSinglePass;
-    private final JavaParser parser;
+    private final boolean supportsLambdaVar;
+    private final ParserConfiguration parserConfiguration;
     private final PrettyPrinter prettyPrinter;
 
     /**
@@ -81,9 +83,9 @@ public final class FormattingEngine {
     FormattingEngine(FormatterConfig config, int maxConvergencePasses, boolean fastSinglePass) {
         this.maxConvergencePasses = Math.max(0, maxConvergencePasses);
         this.fastSinglePass = fastSinglePass;
-        ParserConfiguration parserConfig = new ParserConfiguration()
+        this.supportsLambdaVar = config.javaLanguageLevel().level() >= LAMBDA_VAR_RELEASE;
+        this.parserConfiguration = new ParserConfiguration()
                 .setLanguageLevel(JavaParserLanguageLevels.toLanguageLevel(config.javaLanguageLevel()));
-        this.parser = new JavaParser(parserConfig);
         this.prettyPrinter = new PrettyPrinter(config);
     }
 
@@ -191,21 +193,44 @@ public final class FormattingEngine {
 
     private FormatResult singlePassFormat(String sourceCode) {
         long t0 = System.nanoTime();
+        String shebang = sourceCode.startsWith("#!") ? sourceCode.lines().findFirst().orElseThrow() : "";
+        // Mask the opaque header so parser positions and raw Unicode escape offsets still refer to the original source.
+        String javaSource = shebang.isEmpty() ? sourceCode
+                : " ".repeat(shebang.length()) + sourceCode.substring(shebang.length());
+
         // Decode before parsing: JavaParser's Unicode processor remaps node positions without comments.
-        ParseResult<CompilationUnit> result = sourceCode.contains("\\u")
-                ? parser.parse(ParseStart.COMPILATION_UNIT,
-                        new UnicodeEscapeProcessingProvider(Providers.provider(sourceCode)))
-                : parser.parse(sourceCode);
+        UnicodeEscapes.DecodedSource decoded;
+        try {
+            decoded = UnicodeEscapes.decode(javaSource);
+        } catch (UnicodeEscapes.InvalidEscapeException invalid) {
+            if (BenchDiagnostics.isEnabled()) {
+                BenchDiagnostics.recordSinglePassPhases(System.nanoTime() - t0, 0, 0);
+            }
+            return new FormatResult.ParseFailure(List.of(invalid.getMessage()));
+        }
+        // A JavaParser keeps the tokens of an unfinished Markdown comment and adds them to the next source it parses.
+        ParseResult<CompilationUnit> result =
+                new JavaParser(parserConfiguration).parse(endLastMarkdownComment(decoded.source()));
         long tAfterParse = System.nanoTime();
-        if (!result.isSuccessful()) {
+        if (!result.isSuccessful() && supportsLambdaVar) {
+            removeSpuriousLambdaVarProblems(result);
+        }
+        var ambiguity = result.getResult().flatMap(CompilationUnit::getTokenRange).flatMap(decoded::ambiguityProblem);
+        if (!result.isSuccessful() || ambiguity.isPresent()) {
             if (BenchDiagnostics.isEnabled()) {
                 BenchDiagnostics.recordSinglePassPhases(tAfterParse - t0, 0, 0);
             }
-            List<String> problems = result.getProblems().stream().map(Problem::toString).toList();
+            List<String> problems = new ArrayList<>(result.getProblems().stream().map(Problem::toString).toList());
+            ambiguity.ifPresent(problems::add);
             return new FormatResult.ParseFailure(problems);
         }
-        return result.getResult()
-                .map(cu -> printAfterTransform(cu, t0, tAfterParse))
+        FormatResult formatted = result.getResult()
+                .map(cu -> {
+                    result.getCommentsCollection().ifPresent(comments ->
+                            CommentUtils.restoreUnattachedComments(cu, comments.getComments()));
+                    CommentUtils.indexSourceCommentStarts(cu);
+                    return printAfterTransform(cu, t0, tAfterParse);
+                })
                 .orElseGet(
                         () -> {
                             if (BenchDiagnostics.isEnabled()) {
@@ -213,6 +238,49 @@ public final class FormattingEngine {
                             }
                             return new FormatResult.EmptyCompilationUnit();
                         });
+        if (!shebang.isEmpty() && formatted instanceof FormatResult.Success success) {
+            return new FormatResult.Success(
+                    shebang + FormatterConfig.DEFAULT_PRINTER_LINE_SEPARATOR + success.formattedSource());
+        }
+        return formatted;
+    }
+
+    /**
+     * Ends the source with two line endings when it may end in a Markdown comment. JavaParser 3.29.0 returns such a
+     * comment only once code, another comment or a second line ending follows it, and otherwise loses it. Not needed
+     * from the first release that has <a href="https://github.com/javaparser/javaparser/pull/5494">javaparser#5494</a>.
+     */
+    private static String endLastMarkdownComment(String source) {
+        if (!source.contains("///")) {
+            return source;
+        }
+        // JavaParser reads nothing after a SUB character, which JLS 3.5 ignores at the end of a source.
+        String stripped = source.stripTrailing();
+        String text = stripped.endsWith(SUB) ? stripped.substring(0, stripped.length() - SUB.length()) : source;
+        return text + "\n\n";
+    }
+
+    private static void removeSpuriousLambdaVarProblems(ParseResult<CompilationUnit> result) {
+        if (result.getResult().isEmpty()) {
+            return;
+        }
+        VarValidator validator = new VarValidator(true);
+        ProblemReporter spuriousProblemRemover = new ProblemReporter(expected -> result.getProblems().stream()
+                .filter(problem -> expected.getLocation().isPresent()
+                        && problem.getLocation().equals(expected.getLocation())
+                        && problem.getMessage().equals(expected.getMessage()))
+                .findFirst()
+                .ifPresent(result.getProblems()::remove));
+        for (LambdaExpr lambda : result.getResult().orElseThrow().findAll(LambdaExpr.class)) {
+            if (!lambda.getParameters().stream()
+                    .allMatch(parameter -> parameter.getType().isVarType() && !parameter.isVarArgs())) {
+                continue;
+            }
+            // JavaParser's VarValidator can mistake a lambda parameter for its enclosing field.
+            for (Parameter parameter : lambda.getParameters()) {
+                validator.accept(parameter.getType().asVarType(), spuriousProblemRemover);
+            }
+        }
     }
 
     private FormatResult printAfterTransform(CompilationUnit cu, long t0, long tAfterParse) {
@@ -247,12 +315,8 @@ public final class FormattingEngine {
         cu.findAll(TextBlockLiteralExpr.class)
                 .forEach(literal -> literal.setValue(
                         StringLiteralFormatter.escapeTextBlockContent(literal.getValue())));
-        Set<Comment> comments = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Comment comment : cu.getAllComments()) {
-            // JavaParser can attach the same comment instance to several nodes.
-            if (comments.add(comment)) {
-                comment.setContent(CommentUtils.escapeCommentContent(comment.getContent()));
-            }
+            comment.setContent(CommentUtils.escapeCommentContent(comment.getContent()));
         }
 
         @SuppressWarnings("ConstantConditions") // Void visitor arg is java.lang.Void; null is the only value

@@ -1,36 +1,86 @@
 name: Dependabot Auto Merge
 
+# Only the default branch decides eligibility. Never check out the PR or
+# consume collector artifacts here. See TDR-037.
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize]
+  workflow_run:
+    workflows: [Maintainer approval collector]
+    types: [completed]
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 jobs:
-  enable-auto-merge:
-    if: github.event.pull_request.user.login == 'dependabot[bot]'
+  verify:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      number: ${{ steps.check.outputs.number }}
     steps:
-      - name: Fetch Dependabot metadata
-        id: metadata
-        uses: dependabot/fetch-metadata@v3
-        with:
-          github-token: "${{ secrets.GITHUB_TOKEN }}"
-
-      - name: Approve eligible Dependabot PR
-        if: steps.metadata.outputs.update-type == 'version-update:semver-patch' || steps.metadata.outputs.package-ecosystem == 'github_actions'
-        run: gh pr review --approve "${{ github.event.pull_request.html_url }}"
+      - name: Verify the live PR and signed Dependabot update
+        id: check
         env:
-          # GITHUB_TOKEN can never approve a PR (GitHub blocks Actions-authenticated
-          # tokens from doing so, to stop a workflow rubber-stamping its own merge).
-          # Classic branch protection on main requires 1 approving review, so a real-user PAT is
-          # required here, not just for direct pushes.
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          number=$(jq -er '.workflow_run.pull_requests | select(length == 1) | .[0].number | numbers' "$GITHUB_EVENT_PATH")
+          repo="repos/$GITHUB_REPOSITORY"
+          pr=$(gh api "$repo/pulls/$number")
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$HEAD_SHA" --arg base "$BASE" '
+            .state == "open" and .draft == false and .user.login == "dependabot[bot]" and
+            .base.ref == $base and .head.repo.full_name == $repo and .head.sha == $sha and
+            .commits == 1 and (.head.ref | startswith("dependabot/"))
+          ' <<<"$pr" || exit 0
+
+          # Read only the signed commit, never the editable PR title or body.
+          commit=$(gh api "$repo/commits/$HEAD_SHA")
+          jq -e --arg sha "$HEAD_SHA" '
+            def actions_update:
+              (.files | length > 0 and length < 300) and
+              all(.files[]; .filename | startswith(".github/workflows/"));
+            def patch_update:
+              .commit.message | split("\n---\nupdated-dependencies:\n") |
+              length == 2 and (.[1] | split("\n...\n") |
+                length == 2 and (.[0] | split("- dependency-name:") |
+                  length > 1 and all(.[1:][];
+                    [split("\n")[] | select(startswith("  update-type:"))] ==
+                    ["  update-type: version-update:semver-patch"])));
+            .sha == $sha and .author.login == "dependabot[bot]" and
+            .commit.verification.verified == true and (.parents | length == 1) and
+            (actions_update or patch_update)
+          ' <<<"$commit" || exit 0
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+
+  enable-auto-merge:
+    needs: verify
+    if: needs.verify.outputs.number != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      PR: ${{ needs.verify.outputs.number }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Approve only the verified commit
+        env:
           GH_TOKEN: ${{ secrets.GH_ACTIONS_PUSH_TOKEN }}
+        run: |
+          set -euo pipefail
+          current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.head.sha')
+          test "$current" = "$HEAD_SHA"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" \
+            -f event=APPROVE -f commit_id="$HEAD_SHA" --silent
 
-      - name: Enable auto-merge for eligible updates
-        if: steps.metadata.outputs.update-type == 'version-update:semver-patch' || steps.metadata.outputs.package-ecosystem == 'github_actions'
-        run: gh pr merge --auto --squash "${{ github.event.pull_request.html_url }}"
+      - name: Enable auto-merge for the same head
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --auto --squash --match-head-commit "$HEAD_SHA"

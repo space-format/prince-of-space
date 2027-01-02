@@ -2,11 +2,13 @@ package io.princeofspace.internal;
 
 import com.github.javaparser.ast.Node;
 import com.github.javaparser.ast.NodeList;
+import com.github.javaparser.ast.body.AnnotationDeclaration;
 import com.github.javaparser.ast.body.BodyDeclaration;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 import com.github.javaparser.ast.body.ConstructorDeclaration;
 import com.github.javaparser.ast.body.EnumConstantDeclaration;
 import com.github.javaparser.ast.body.EnumDeclaration;
+import com.github.javaparser.ast.body.FieldDeclaration;
 import com.github.javaparser.ast.body.MethodDeclaration;
 import com.github.javaparser.ast.body.Parameter;
 import com.github.javaparser.ast.body.ReceiverParameter;
@@ -26,8 +28,8 @@ import java.util.Optional;
 import static com.github.javaparser.utils.Utils.isNullOrEmpty;
 
 /**
- * Formats type and member declarations (constructors, methods, records, classes/interfaces, enums)
- * with the same layout rules as {@link PrincePrettyPrinterVisitor}, using shared context and
+ * Formats type and member declarations (constructors, methods, records, classes/interfaces, enums,
+ * annotation types) with the same layout rules as {@link PrincePrettyPrinterVisitor}, using shared context and
  * clause/argument helpers.
  */
 @SuppressWarnings({"UnrecognisedJavadocTag", "VoidUsed"})
@@ -51,63 +53,9 @@ final class DeclarationFormatter {
     }
 
     /**
-     * Annotations that lexically precede modifiers on a method (e.g. {@code @Override} on its own
-     * line) are printed with {@code printMemberAnnotations}; this splits them from inline return-type
-     * annotations.
-     */
-    NodeList<AnnotationExpr> declarationAnnotations(MethodDeclaration n) {
-        if (n.getModifiers().isEmpty()) {
-            return new NodeList<>(n.getAnnotations());
-        }
-        int firstModifierColumn =
-                n.getModifiers().get(0).getRange().map(r -> r.begin.column).orElse(Integer.MAX_VALUE);
-        int firstModifierLine =
-                n.getModifiers().get(0).getRange().map(r -> r.begin.line).orElse(Integer.MAX_VALUE);
-        NodeList<AnnotationExpr> result = new NodeList<>();
-        for (AnnotationExpr annotation : n.getAnnotations()) {
-            int annotationColumn = annotation.getRange().map(r -> r.begin.column).orElse(Integer.MIN_VALUE);
-            int annotationLine = annotation.getRange().map(r -> r.begin.line).orElse(Integer.MIN_VALUE);
-            // Lexical column alone is not enough: after a first format pass, @Override may sit on the
-            // line above "public" at the *same* column as "public", so we also treat any annotation
-            // starting on a line strictly before the first modifier line as a declaration annotation.
-            boolean beforeOnEarlierLine = annotationLine < firstModifierLine;
-            boolean beforeOnSameLine =
-                    annotationLine == firstModifierLine && annotationColumn < firstModifierColumn;
-            if (beforeOnEarlierLine || beforeOnSameLine) {
-                result.add(annotation);
-            }
-        }
-        return result;
-    }
-
-    /**
-     * Return-type annotations that sit after the last modifier token (same line as modifiers or after)
-     * are printed immediately before the type name.
-     */
-    NodeList<AnnotationExpr> inlineReturnTypeAnnotations(MethodDeclaration n) {
-        if (n.getModifiers().isEmpty()) {
-            return new NodeList<>();
-        }
-        int lastModifierColumn =
-                n.getModifiers()
-                        .get(n.getModifiers().size() - 1)
-                        .getRange()
-                        .map(r -> r.end.column)
-                        .orElse(Integer.MAX_VALUE);
-        NodeList<AnnotationExpr> result = new NodeList<>();
-        for (AnnotationExpr annotation : n.getAnnotations()) {
-            int annotationColumn = annotation.getRange().map(r -> r.begin.column).orElse(Integer.MIN_VALUE);
-            if (annotationColumn > lastModifierColumn) {
-                result.add(annotation);
-            }
-        }
-        return result;
-    }
-
-    /**
      * Orphan comments that appear before the first member (or enum constant) belong inside the type
      * body. Leaving them for {@link LayoutContext#printOrphanCommentsEnding} places them before the
-     * closing brace, which re-parses differently when the source had {@code { // comment} on the
+     * closing brace, which re-parses differently when the source had a {@code // comment} after the brace on the
      * opening line.
      */
     void drainOrphanCommentsBeforeFirstBodyElement(
@@ -130,9 +78,12 @@ final class DeclarationFormatter {
                                 e.getRange().map(r -> r.begin.line).orElse(Integer.MAX_VALUE));
             }
         }
+        boolean firstIsField = !members.isEmpty() && members.get(0) instanceof FieldDeclaration;
+        // An enum without constants prints ';' before its first field, so comments below it must wait for that field.
+        boolean semicolonFirst = firstIsField && enumEntriesOrNull != null && enumEntriesOrNull.isEmpty();
         List<Comment> move = new ArrayList<>();
         for (Comment c : new ArrayList<>(typeDecl.getOrphanComments())) {
-            if (c.getRange().isEmpty()) {
+            if (c.getRange().isEmpty() || (semicolonFirst && CommentUtils.followsSemicolon(c))) {
                 continue;
             }
             if (c.getRange().get().begin.line < firstLine) {
@@ -142,9 +93,15 @@ final class DeclarationFormatter {
         move.sort(
                 Comparator.comparingInt((Comment c) -> c.getRange().orElseThrow().begin.line)
                         .thenComparingInt(c -> c.getRange().orElseThrow().begin.column));
-        for (Comment c : move) {
+        for (int i = 0; i < move.size(); i++) {
+            Comment c = move.get(i);
             c.remove();
             ctx.printComment(Optional.of(c), arg);
+            // R9: a comment above a field keeps the source blank line below it.
+            if (firstIsField && enumEntriesOrNull == null && CommentUtils.hasSourceBlankLineBetween(
+                    c, i + 1 < move.size() ? move.get(i + 1) : members.get(0))) {
+                ctx.println();
+            }
         }
     }
 
@@ -158,7 +115,7 @@ final class DeclarationFormatter {
      * receiver, wrapped parameter list when needed, optional newline before the closer, then {@code )}.
      */
     private void printFormalParametersAndClosingParen(
-            Optional<ReceiverParameter> receiverParameter, NodeList<Parameter> parameters, Void arg) {
+            Node declaration, Optional<ReceiverParameter> receiverParameter, NodeList<Parameter> parameters, Void arg) {
         receiverParameter.ifPresent(
                 rp -> {
                     ctx.accept(rp, arg);
@@ -173,6 +130,7 @@ final class DeclarationFormatter {
         if (fmt.closingParenOnNewLine() && paramsWrapped) {
             ctx.println();
         }
+        ctx.printBeforeClosingParenComments(declaration);
         ctx.print(")");
     }
 
@@ -188,7 +146,7 @@ final class DeclarationFormatter {
         }
         ctx.accept(n.getName(), arg);
         ctx.print("(");
-        printFormalParametersAndClosingParen(n.getReceiverParameter(), n.getParameters(), arg);
+        printFormalParametersAndClosingParen(n, n.getReceiverParameter(), n.getParameters(), arg);
         typeClauseFormatter.printThrowsClause(n.getThrownExceptions(), arg);
         ctx.print(" ");
         ctx.accept(n.getBody(), arg);
@@ -201,17 +159,25 @@ final class DeclarationFormatter {
     void formatMethod(MethodDeclaration n, Void arg) {
         ctx.printOrphanCommentsBeforeThisChildNode(n);
         ctx.printComment(n.getComment(), arg);
-        NodeList<AnnotationExpr> declAnnotations = declarationAnnotations(n);
-        NodeList<AnnotationExpr> inlineReturnAnnotations = inlineReturnTypeAnnotations(n);
-        ctx.printMemberAnnotations(declAnnotations, arg);
+        List<AnnotationExpr> inlineReturnAnnotations = new ArrayList<>();
+        // Select each annotation once without changing its AST parent through a temporary NodeList.
+        for (AnnotationExpr annotation : n.getAnnotations()) {
+            if (CommentUtils.isInlineMethodAnnotation(n, annotation)) {
+                inlineReturnAnnotations.add(annotation);
+            } else {
+                ctx.printMemberAnnotations(List.of(annotation), arg);
+            }
+        }
         ctx.printModifiers(n.getModifiers());
         argumentListFormatter.printTypeParameters(n.getTypeParameters(), arg);
         if (!isNullOrEmpty(n.getTypeParameters())) {
             ctx.print(" ");
         }
-        if (!inlineReturnAnnotations.isEmpty()) {
-            for (Iterator<AnnotationExpr> i = inlineReturnAnnotations.iterator(); i.hasNext(); ) {
-                ctx.accept(i.next(), arg);
+        for (AnnotationExpr annotation : inlineReturnAnnotations) {
+            ctx.accept(annotation, arg);
+            if (ctx.column() == 0) {
+                ctx.printCont();
+            } else {
                 ctx.print(" ");
             }
         }
@@ -219,7 +185,7 @@ final class DeclarationFormatter {
         ctx.print(" ");
         ctx.accept(n.getName(), arg);
         ctx.print("(");
-        printFormalParametersAndClosingParen(n.getReceiverParameter(), n.getParameters(), arg);
+        printFormalParametersAndClosingParen(n, n.getReceiverParameter(), n.getParameters(), arg);
         typeClauseFormatter.printThrowsClause(n.getThrownExceptions(), arg);
         if (!n.getBody().isPresent()) {
             ctx.print(";");
@@ -251,7 +217,7 @@ final class DeclarationFormatter {
         ctx.accept(n.getName(), arg);
         argumentListFormatter.printTypeParameters(n.getTypeParameters(), arg);
         ctx.print("(");
-        printFormalParametersAndClosingParen(Optional.empty(), n.getParameters(), arg);
+        printFormalParametersAndClosingParen(n, Optional.empty(), n.getParameters(), arg);
         boolean typeClauseWrapped = false;
         if (!n.getImplementedTypes().isEmpty()) {
             typeClauseWrapped = typeClauseFormatter.printImplementsClause(n.getImplementedTypes(), arg);
@@ -297,7 +263,6 @@ final class DeclarationFormatter {
             } else {
                 ctx.print("class ");
             }
-            CommentUtils.pruneDuplicatedHeaderLineCommentsOnTypeClauses(n);
             List<Comment> misplacedOpeningLineComments =
                     !n.getExtendedTypes().isEmpty() || !n.getImplementedTypes().isEmpty()
                             ? CommentUtils.extractAndDedupeLineCommentsOnTypeNameLine(n)
@@ -381,13 +346,40 @@ final class DeclarationFormatter {
         if (hasEntries) {
             printEnumConstants(n, arg);
         }
-        if (hasMembers) {
+        List<Comment> suffix = hasEntries
+                ? CommentUtils.takeCapturedSemicolonSuffix(n.getEntries().get(n.getEntries().size() - 1)) : List.of();
+        if (hasMembers || !suffix.isEmpty()) {
             ctx.print(";");
+            for (Comment comment : suffix) {
+                ctx.printInlineComment(comment);
+            }
             ctx.println();
-            ctx.printMembers(n.getMembers(), arg);
+            if (hasMembers) {
+                ctx.printMembers(n.getMembers(), arg);
+            }
         } else if (hasEntries) {
             ctx.println();
         }
+        ctx.printOrphanCommentsEnding(n);
+        ctx.unindent();
+        ctx.print("}");
+    }
+
+    /** Prints an {@code @interface} declaration. JavaParser's stock visitor drops the comments that end its body. */
+    void formatAnnotationDeclaration(AnnotationDeclaration n, Void arg) {
+        ctx.printOrphanCommentsBeforeThisChildNode(n);
+        ctx.printComment(n.getComment(), arg);
+        ctx.printMemberAnnotations(n.getAnnotations(), arg);
+        ctx.printModifiers(n.getModifiers());
+        ctx.print("@interface ");
+        ctx.accept(n.getName(), arg);
+        ctx.print(" {");
+        ctx.println();
+        ctx.indent();
+        if (!isNullOrEmpty(n.getMembers())) {
+            ctx.printMembers(n.getMembers(), arg);
+        }
+        ctx.printOrphanCommentsEnding(n);
         ctx.unindent();
         ctx.print("}");
     }

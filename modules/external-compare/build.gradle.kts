@@ -15,18 +15,18 @@ val npmPrettierPluginJavaVersion: String =
     extensions.getByType<VersionCatalogsExtension>().named("libs").findVersion("npm-prettier-plugin-java").get().requiredVersion
 
 val externalWorkDir = layout.buildDirectory.dir("external-compare-work")
-val javaLevels = listOf("java8", "java17", "java21", "java25")
+val showroomViews = rootProject.layout.buildDirectory.dir("showroom-views")
 val outputFormatters = listOf("google-java-format", "eclipse", "palantir-aosp", "prettier")
 
 val prepareExternalCompareWork by tasks.registering(Sync::class) {
-    description = "Stage FormatterShowcase inputs per Java level for each external Spotless formatter."
+    description = "Stage FormatterShowcase inputs per Java version for each external Spotless formatter."
     group = "documentation"
+    dependsOn(":core:composeShowroomViews")
     into(externalWorkDir)
     outputFormatters.forEach { fmt ->
-        javaLevels.forEach { level ->
-            from(rootProject.layout.projectDirectory.file("examples/inputs/$level/FormatterShowcase.java")) {
-                into("$fmt/$level")
-            }
+        from(showroomViews) {
+            include("*/FormatterShowcase.java")
+            into(fmt)
         }
     }
 }
@@ -85,36 +85,31 @@ afterEvaluate {
             dependsOn(prepareExternalCompareWork)
         }
     }
+    // Every run restages the raw showcase inputs, so the format checks here can only fail. `./gradlew spotlessCheck` at
+    // the root selects this task by name, so it must not lead to them; setEnforceCheck(false) only covers `check`.
+    tasks.named("spotlessCheck") {
+        setDependsOn(emptyList<Any>())
+    }
 }
 
-val copyExternalCompareOutputs by tasks.registering(Exec::class) {
-    description = "Copy formatted worktrees into examples/external/outputs for compare.html."
+val externalOutputsDir = layout.buildDirectory.dir("external-outputs")
+
+val copyExternalCompareOutputs by tasks.registering(Sync::class) {
+    description = "Collect formatted external compare outputs under build/external-outputs for compare.html."
     group = "documentation"
     dependsOn("spotlessApply")
-    val workRoot =
-        layout.buildDirectory.get().asFile.resolve("external-compare-work").absolutePath
-    val outRoot = rootProject.layout.projectDirectory.asFile.resolve("examples/external/outputs").absolutePath
-    environment("COMPARE_WORK", workRoot)
-    environment("COMPARE_OUT", outRoot)
-    commandLine(
-        "sh",
-        "-c",
-        """
-        set -euo pipefail
-        for fmt in google-java-format eclipse palantir-aosp prettier; do
-          for lev in java8 java17 java21 java25; do
-            install -d "${'$'}COMPARE_OUT/${'$'}fmt"
-            cp "${'$'}COMPARE_WORK/${'$'}fmt/${'$'}lev/FormatterShowcase.java" \
-              "${'$'}COMPARE_OUT/${'$'}fmt/${'$'}lev.java"
-          done
-        done
-        """.trimIndent(),
-    )
+    into(externalOutputsDir)
+    // <formatter>/java<N>/FormatterShowcase.java becomes <formatter>/java<N>.java.
+    from(externalWorkDir) {
+        include("*/*/FormatterShowcase.java")
+        eachFile { path = path.substringBeforeLast("/") + ".java" }
+    }
+    includeEmptyDirs = false
 }
 
 tasks.register("regenerateExternalCompareOutputs") {
     group = "documentation"
     description =
-        "Run Spotless (Google Java Format, Eclipse JDT, Palantir AOSP, Prettier) on showroom inputs and refresh examples/external/outputs."
+        "Run Spotless (Google Java Format, Eclipse JDT, Palantir AOSP, Prettier) on showroom inputs into build/external-outputs."
     dependsOn(copyExternalCompareOutputs)
 }

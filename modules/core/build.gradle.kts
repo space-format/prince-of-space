@@ -1,3 +1,6 @@
+import java.nio.file.Files
+import kotlin.io.path.invariantSeparatorsPathString
+
 plugins {
     `java-library`
     alias(libs.plugins.spotbugs)
@@ -30,11 +33,48 @@ tasks.withType<Javadoc>().configureEach {
     isFailOnError = false
 }
 
+val showroomScenarios = rootProject.layout.projectDirectory.dir("examples/scenarios")
+
 tasks.test {
     useJUnitPlatform {
         excludeTags("eval")
     }
     finalizedBy(tasks.jacocoTestReport)
+    // RegenerateShowroomGoldens rewrites expected files, so that run must execute rather than be reused.
+    val regenerate = providers.environmentVariable("REGENERATE_SHOWROOM").orElse("false").get().toBoolean()
+    inputs.property("regenerateShowroom", regenerate)
+    outputs.upToDateWhen { !regenerate }
+    outputs.doNotCacheIf("REGENERATE_SHOWROOM rewrites expected files") { regenerate }
+}
+
+/** Lists every symbolic link under a directory with its target. */
+abstract class SymbolicLinks : ValueSource<List<String>, SymbolicLinks.Parameters> {
+    interface Parameters : ValueSourceParameters {
+        val directory: DirectoryProperty
+    }
+
+    override fun obtain(): List<String> {
+        val root = parameters.directory.get().asFile.toPath()
+        return Files.walk(root).use { paths ->
+            paths.filter(Files::isSymbolicLink)
+                .map { link ->
+                    val target = Files.readSymbolicLink(link)
+                    "${root.relativize(link).invariantSeparatorsPathString} -> ${target.invariantSeparatorsPathString}"
+                }
+                .sorted()
+                .toList()
+        }
+    }
+}
+
+// Tests read the scenarios from disk, so editing one must rerun them.
+tasks.withType<Test>().configureEach {
+    inputs.dir(showroomScenarios).withPathSensitivity(PathSensitivity.RELATIVE)
+    // Gradle reads through links, so a link replaced by a copy of its target leaves the input above unchanged.
+    inputs.property(
+        "showroomLinks",
+        providers.of(SymbolicLinks::class) { parameters.directory.set(showroomScenarios) },
+    )
 }
 
 fun envProvider(name: String) = providers.environmentVariable(name).orElse("")
@@ -70,13 +110,52 @@ val evalTest by tasks.registering(Test::class) {
 tasks.register<Test>("showroomGoldenTest") {
     group = "verification"
     description =
-        "Assert Formatter output matches authoritative examples/outputs/**/FormatterShowcase goldens (java8/java17/java21/java25)"
+        "Assert Formatter output matches the expected files under examples/scenarios"
     testClassesDirs = sourceSets["test"].output.classesDirs
     classpath = sourceSets["test"].runtimeClasspath
     useJUnitPlatform {
         includeTags("showroom-golden")
     }
     dependsOn(tasks.testClasses)
+}
+
+tasks.register<JavaExec>("composeShowroomViews") {
+    group = "documentation"
+    description = "Join the per-scenario files into one per Java version of the comparison page and output, under build/showroom-views."
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("io.princeofspace.ComposeShowroomViews")
+    dependsOn(tasks.testClasses)
+    val views = rootProject.layout.buildDirectory.dir("showroom-views")
+    inputs.dir(showroomScenarios).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(views)
+    args(showroomScenarios.asFile.path, views.get().asFile.path)
+    // A removed level or scenario must not survive in an earlier build's views.
+    val files = objects.newInstance<ViewCleaner>().fileSystem
+    doFirst { files.delete { delete(views) } }
+}
+
+tasks.register<JavaExec>("splitShowroomViews") {
+    group = "documentation"
+    description = "Cut the whole files behind the comparison page into one block per scenario, under build/showroom-blocks."
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("io.princeofspace.SplitShowroomViews")
+    dependsOn("composeShowroomViews", ":external-compare:regenerateExternalCompareOutputs", tasks.testClasses)
+    val views = rootProject.layout.buildDirectory.dir("showroom-views")
+    val external = rootProject.layout.projectDirectory.dir("modules/external-compare/build/external-outputs")
+    val blocks = rootProject.layout.buildDirectory.dir("showroom-blocks")
+    inputs.dir(showroomScenarios).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(views).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(external).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(blocks)
+    args(showroomScenarios.asFile.path, views.get().asFile.path, external.asFile.path, blocks.get().asFile.path)
+    // As for the views: a removed scenario must not survive in an earlier build's blocks.
+    val files = objects.newInstance<ViewCleaner>().fileSystem
+    doFirst { files.delete { delete(blocks) } }
+}
+
+interface ViewCleaner {
+    @get:Inject
+    val fileSystem: FileSystemOperations
 }
 
 tasks.register<JavaExec>("writeGolden") {
@@ -95,6 +174,21 @@ tasks.register<JavaExec>("generateMatrixGoldens") {
     mainClass.set("io.princeofspace.GenerateMatrixGoldens")
     workingDir = projectDir
     dependsOn(tasks.compileJava, tasks.compileTestJava)
+}
+
+tasks.register<JavaExec>("widthMeasurementBenchmark") {
+    group = "verification"
+    description =
+        "Runs the local A/B harness for wide-node width measurement (timings and output digests); " +
+            "arguments come from -PwidthBenchmarkArgs, for example \"bench --out build/width-bench.txt\"."
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("io.princeofspace.WidthMeasurementBenchmark")
+    workingDir = rootProject.projectDir
+    maxHeapSize = "2g"
+    // A provider keeps the arguments compatible with the configuration cache.
+    val benchmarkArgs = providers.gradleProperty("widthBenchmarkArgs").orElse("")
+    argumentProviders.add { benchmarkArgs.get().split(Regex("\\s+")).filter { it.isNotBlank() } }
+    dependsOn(tasks.testClasses)
 }
 
 tasks.processTestResources {
@@ -140,7 +234,7 @@ publishing {
             pom {
                 name.set("prince-of-space-core")
                 description.set("Deterministic Java source formatter (core library)")
-                url.set("https://github.com/agustafson/prince-of-space")
+                url.set("https://github.com/space-format/prince-of-space")
                 licenses {
                     license {
                         name.set("The Apache License, Version 2.0")
@@ -154,9 +248,9 @@ publishing {
                     }
                 }
                 scm {
-                    connection.set("scm:git:git://github.com/agustafson/prince-of-space.git")
-                    developerConnection.set("scm:git:ssh://git@github.com:prince-of-space/prince-of-space.git")
-                    url.set("https://github.com/agustafson/prince-of-space")
+                    connection.set("scm:git:https://github.com/space-format/prince-of-space.git")
+                    developerConnection.set("scm:git:ssh://git@github.com/space-format/prince-of-space.git")
+                    url.set("https://github.com/space-format/prince-of-space")
                 }
             }
         }

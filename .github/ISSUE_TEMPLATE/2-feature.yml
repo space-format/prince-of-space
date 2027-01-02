@@ -1,0 +1,37 @@
+name: Feature request
+description: A formatting change, a new integration, or anything else you are missing.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Prince of Space keeps its options few on purpose. A better default for everyone is easier to accept than a new option.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The problem you run into today, and how often.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example
+      description: For a formatting change, show the code as it is formatted now and as you would like it.
+      value: |
+        Now:
+
+        ```java
+
+        ```
+
+        Wanted:
+
+        ```java
+
+        ```
+  - type: input
+    id: version
+    attributes:
+      label: Prince of Space version
+      placeholder: 2.4.2

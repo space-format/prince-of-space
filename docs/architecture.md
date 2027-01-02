@@ -51,7 +51,7 @@ Gradle projects live under `modules/` (logical names unchanged: `:core`, `:cli`,
 - `modules/core` (`:core`) — Formatting engine (deps: javaparser, slf4j-api)
 - `modules/core-bundled` (`:core-bundled`) — Shaded fat jar (no transitive deps)
 - `modules/spotless` (`:spotless`) — Spotless FormatterStep integration
-- `modules/cli` (`:cli`) — Command-line tool (picocli); `--java-version N` creates `JavaLanguageLevel.of(N)` which is translated to a JavaParser `LanguageLevel` inside `FormattingEngine` when parsing. The shaded jar is published to Maven Central as `prince-of-space-cli`, primarily so external (non-JVM-build-tool) integrations — e.g. Maven via Spotless's `nativeCmd` step — can fetch it with `maven-dependency-plugin:copy` and invoke `java -jar ... --stdin` (see README "Spotless (Maven)")
+- `modules/cli` (`:cli`) — Command-line tool (picocli); `--java-version N` creates `JavaLanguageLevel.of(N)` which is translated to a JavaParser `LanguageLevel` inside `FormattingEngine` when parsing. The shaded jar is published to Maven Central as `prince-of-space-cli`, primarily so external (non-JVM-build-tool) integrations — e.g. Maven via Spotless's `nativeCmd` step — can fetch it with `maven-dependency-plugin:copy` and invoke `java -jar ... --stdin` (see `docs/older-releases.md`)
 - `modules/formatter-benchmark` (`:formatter-benchmark`) — Optional corpus benchmark vs Google Java Format, Palantir Java Format, and Prettier (`./gradlew :formatter-benchmark:run`; see `docs/benchmarks.md`)
 - `modules/intellij-plugin` (`:intellij-plugin`) — IntelliJ Platform plugin: **Settings → Tools → Prince of Space** persists full `FormatterConfig` in `.idea/prince-of-space.xml` (see `modules/intellij-plugin/README.md`), optional format-on-save, and language level from the module or a fixed release; **Code → Reformat with Prince of Space…** uses the same configuration. Develop with `./gradlew :intellij-plugin:runIde`, package with `./gradlew :intellij-plugin:buildPlugin`
 - `modules/vscode-extension/` — VS Code extension (Node/TypeScript; **not** part of the Gradle multi-project graph — `./gradlew build` does not compile or test it). Build/package from `modules/vscode-extension/` with npm (see its README). Registers a **Java document formatting** provider and **Prince of Space: Format Document**; runs `java -jar` on the **CLI shadow JAR** (`:cli:shadowJar`), resolving `modules/cli/build/libs/prince-of-space-cli-*.jar` from the workspace unless `princeOfSpace.cliJar` is set
@@ -60,14 +60,16 @@ Gradle projects live under `modules/` (logical names unchanged: `:core`, `:cli`,
 
 | Artifact | When to use |
 |----------|-------------|
-| **`io.github.agustafson.princeofspace:prince-of-space-core`** (normal POM) | Default for Gradle/Maven apps: small footprint; you resolve JavaParser and SLF4J alongside the formatter (or rely on your existing versions where compatible). |
-| **`io.github.agustafson.princeofspace:prince-of-space-bundled`** (single JAR, classifier default) | Classloader-sensitive embeds, tools that must not pull transitives, or environments where pinning one fat JAR is simpler than managing dependency alignment. Third-party packages are relocated under `io.princeofspace.shaded.*` so they do not clash with host classpath versions. |
+| **`io.github.space-format.prince-of-space:prince-of-space-core`** (normal POM) | Default for Gradle/Maven apps: small footprint; you resolve JavaParser and SLF4J alongside the formatter (or rely on your existing versions where compatible). |
+| **`io.github.space-format.prince-of-space:prince-of-space-bundled`** (single JAR, classifier default) | Classloader-sensitive embeds, tools that must not pull transitives, or environments where pinning one fat JAR is simpler than managing dependency alignment. Third-party packages are relocated under `io.princeofspace.shaded.*` so they do not clash with host classpath versions. |
+
+New releases use `io.github.space-format.prince-of-space`; versions 2.0.0 through 2.4.1 remain under `io.github.agustafson.princeofspace`, and 1.5.0 and earlier under `io.github.agustafson`, without changes. Java packages remain `io.princeofspace.*`.
 
 **Gradle — `core`:**
 
 ```kotlin
 dependencies {
-    implementation("io.github.agustafson.princeofspace:prince-of-space-core:VERSION")
+    implementation("io.github.space-format.prince-of-space:prince-of-space-core:VERSION")
 }
 ```
 
@@ -77,7 +79,7 @@ dependencies {
 dependencies {
     implementation(files("libs/prince-of-space-bundled-VERSION.jar"))
     // or from a repository that publishes the shadow artifact:
-    // implementation("io.github.agustafson.princeofspace:prince-of-space-bundled:VERSION")
+    // implementation("io.github.space-format.prince-of-space:prince-of-space-bundled:VERSION")
 }
 ```
 
@@ -131,13 +133,13 @@ Parse → transform visitors → `PrettyPrinter` (custom visitor; comments and J
 
 ## Testing
 
-- Golden file tests: `examples/inputs/` → format → compare with `examples/outputs/` (all 24 showroom goldens asserted in CI via `./gradlew :core:test`); see `docs/showroom-scenarios.md` for how scenarios map to Java levels
-- Whenever formatting behavior changes, add/update a corresponding showroom scenario in `examples/inputs/`
-  and regenerate `examples/outputs/` to keep examples as a developer-facing regression artifact.
+- Golden file tests: each scenario folder's `input.java` → format → compare with `output/<config>.java`, or `output/java<M>/<config>.java` where a later level differs; identical outputs are symbolic links (every scenario asserted in CI via `./gradlew :core:test`); see `docs/showroom-scenarios.md`
+- Whenever formatting behavior changes, add/update a corresponding showroom scenario in `examples/scenarios/`
+  and regenerate its expected files to keep examples as a developer-facing regression artifact.
 - Wrapping regressions: `WrappingFormattingTest` (method chains, logical AND, `implements` wrapping)
 - Comment preservation: `CommentPreservationTest` (line, block, Javadoc, EOL, between statements, type-use)
 - Idempotency regression matrix: `IdempotencyRegressionMatrixTest` (fixed-seed `FormatterConfig` sweeps over fixed snippets + AST-built CU)
-- Examples corpus: `ExamplesCorpusFormatTest` (outputs idempotent; inputs single-pass)
-- 4 Java levels (java8, java17, java21, java25) × 6 config combinations = 24 golden files
+- Examples corpus: `ExamplesCorpusFormatTest` (expected outputs and inputs idempotent)
+- Showroom: every scenario × every supported Java level from its lowest × 6 config combinations
 - 200+ total tests in `core` (unit/integration + showroom goldens + corpus checks; optional tests may be skipped)
 - Idempotency must be enforced by dedicated test coverage (for example fuzz/corpus/golden suites): `format(format(x)) == format(x)`

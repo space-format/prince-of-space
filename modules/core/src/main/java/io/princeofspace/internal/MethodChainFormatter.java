@@ -83,7 +83,7 @@ final class MethodChainFormatter {
         Expression base = baseOpt.get();
         boolean wrap = mustWrapChain(base, calls)
                 || shouldWrapLambdaHeavyChain(base, calls)
-                || CommentUtils.chainHasLineOrBlockComments(base, calls);
+                || CommentUtils.chainHasLineOrBlockComments(calls);
         if (!wrap) {
             ctx.printOrphanCommentsBeforeThisChildNode(n);
             printChainInline(base, calls, arg);
@@ -147,7 +147,7 @@ final class MethodChainFormatter {
     void printChainInline(Expression base, List<MethodCallExpr> calls, Void arg) {
         ctx.accept(base, arg);
         for (MethodCallExpr mc : calls) {
-            ctx.print(".");
+            ctx.printChainDot(mc);
             ctx.printTypeArgs(mc, arg);
             ctx.printMethodName(mc.getName());
             ctx.printArguments(mc.getArguments(), arg);
@@ -164,6 +164,7 @@ final class MethodChainFormatter {
         boolean inlineSingleCall =
                 calls.size() == SINGLE_ITEM_COUNT
                         && isSimpleBase(base)
+                        && !CommentUtils.hasReceiverDotComments(calls.get(0))
                         && !CommentUtils.hasLineOrBlockComment(calls.get(0))
                         && !CommentUtils.hasLineOrBlockComment(calls.get(0).getName())
                         && calls.get(0).getOrphanComments().isEmpty();
@@ -171,16 +172,6 @@ final class MethodChainFormatter {
         if (!inlineSingleCall) {
             MethodCallExpr chainRoot = calls.get(calls.size() - 1);
             for (MethodCallExpr call : calls) {
-                for (Expression argument : call.getArguments()) {
-                    if (call.getArguments().size() > SINGLE_ITEM_COUNT
-                            || CommentUtils.hasTrailingLineOrBlockComment(argument)) {
-                        argument.getComment().ifPresent(comment -> {
-                            // Keep argument comments inside the list, without mirrored scope/name owners.
-                            CommentUtils.removeMirroredCommentOwners(chainRoot, comment);
-                            argument.setComment(comment);
-                        });
-                    }
-                }
                 Optional<Comment> hoistedComment = CommentUtils.hoistableArgumentComment(call);
                 if (hoistedComment.isPresent()) {
                     Comment comment = hoistedComment.orElseThrow();
@@ -196,8 +187,6 @@ final class MethodChainFormatter {
             }
         }
         Optional<Comment> hoistedBaseComment = CommentUtils.hoistableWrappedChainBaseComment(base);
-        hoistedBaseComment.ifPresent(
-                comment -> CommentUtils.removeMirroredCommentOwners(calls.get(calls.size() - 1), comment));
         if (hoistedBaseComment.isPresent()) {
             printExpressionWithoutOwnComment(base, arg);
         } else {
@@ -206,14 +195,16 @@ final class MethodChainFormatter {
 
         if (inlineSingleCall) {
             MethodCallExpr only = calls.get(0);
-            ctx.print(".");
+            ctx.printChainDot(only);
             ctx.printTypeArgs(only, arg);
-            ctx.accept(only.getName(), arg);
+            ctx.printMethodName(only.getName());
             ctx.printArguments(only.getArguments(), arg);
             return;
         }
 
-        ctx.println();
+        if (!ctx.printReceiverTrailingComments(calls.get(0))) {
+            ctx.println();
+        }
         ctx.printChainIndent();
         int contCol = ctx.column();
         ctx.indentWithAlignToSafe(contCol);
@@ -227,7 +218,6 @@ final class MethodChainFormatter {
             }
             Optional<Comment> hoistedComment = hoistedArgumentComments.get(i);
             ctx.printOrphanCommentsBeforeThisChildNode(mc);
-            ctx.printOrphanCommentsBeforeThisChildNode(mc);
             ctx.printOrphanCommentsBeforeThisChildNode(mc.getName());
             if (CommentUtils.hasLineOrBlockComment(mc)) {
                 ctx.printComment(mc.getComment(), arg);
@@ -236,7 +226,7 @@ final class MethodChainFormatter {
             } else if (hoistedComment.isPresent()) {
                 ctx.printComment(hoistedComment, arg);
             }
-            ctx.print(".");
+            ctx.printChainDot(mc);
             ctx.printTypeArgs(mc, arg);
             ctx.printMethodName(mc.getName());
             if (CommentUtils.hasBlockLambdaArgument(mc.getArguments())) {

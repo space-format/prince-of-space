@@ -1,0 +1,37 @@
+name: Maintainer approval collector
+
+# Pull request and review events run the PR's workflow in the merge context.
+# Runs triggered by Dependabot can read only Dependabot secrets. This collector
+# requests no permissions and references no secrets. Maintainer approval reads
+# the PR number artifact. Dependabot auto-merge uses GitHub's run data only.
+# Both publishers run on the default branch (TDR-035 and TDR-037).
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+
+permissions: {}
+
+jobs:
+  collect:
+    name: maintainer-approval-collector
+    runs-on: ubuntu-latest
+    steps:
+      - name: Record the pull request number
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          case "$PR_NUMBER" in
+            ''|*[!0-9]*) echo "No pull request number on this event" >&2; exit 1 ;;
+          esac
+          printf '%s' "$PR_NUMBER" > pr-number
+
+      - name: Upload the record for the trusted publisher
+        uses: actions/upload-artifact@v7
+        with:
+          name: pr-number
+          path: pr-number
+          retention-days: 1

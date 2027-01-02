@@ -1,8 +1,7 @@
 # Output Showcase
 
 This page shows the same Java source formatted with different configuration options.
-All examples use the `java17` input from [`examples/inputs/java17/FormatterShowcase.java`](https://github.com/agustafson/prince-of-space/blob/main/examples/inputs/java17/FormatterShowcase.java).
-The full set of 24 golden outputs lives in the [`examples/outputs/`](https://github.com/agustafson/prince-of-space/tree/main/examples/outputs) directory.
+The examples come from the showroom scenarios in [`examples/scenarios/`](https://github.com/space-format/prince-of-space/tree/main/examples/scenarios), one folder per scenario with its source and the output for each configuration.
 
 ---
 
@@ -90,17 +89,17 @@ public static <T extends Comparable<T>> List<T> filterAndSort(List<T> input, Pre
 **Input**
 
 ```java
-return legacyField != null && !legacyField.isBlank() && items != null && !items.isEmpty() && items.stream().allMatch(item -> item != null && !item.isBlank()) && complexGenericField != null && complexGenericField.size() > 0;
+return legacyField != null && !legacyField.isEmpty() && items != null && !items.isEmpty() && items.stream().allMatch(item -> item != null && !item.isEmpty()) && complexGenericField != null && complexGenericField.size() > 0;
 ```
 
 **`balanced`** / **`narrow`** — each operand on its own line:
 
 ```java
 return legacyField != null
-        && !legacyField.isBlank()
+        && !legacyField.isEmpty()
         && items != null
         && !items.isEmpty()
-        && items.stream().allMatch(item -> item != null && !item.isBlank())
+        && items.stream().allMatch(item -> item != null && !item.isEmpty())
         && complexGenericField != null
         && complexGenericField.size() > 0;
 ```
@@ -108,8 +107,8 @@ return legacyField != null
 **`wide`** — packs operands until the line is full:
 
 ```java
-return legacyField != null && !legacyField.isBlank() && items != null && !items.isEmpty()
-        && items.stream().allMatch(item -> item != null && !item.isBlank()) && complexGenericField != null
+return legacyField != null && !legacyField.isEmpty() && items != null && !items.isEmpty()
+        && items.stream().allMatch(item -> item != null && !item.isEmpty()) && complexGenericField != null
         && complexGenericField.size() > 0;
 ```
 
@@ -171,27 +170,11 @@ public FormatterShowcase(
 
 ## Interactive comparison
 
-Open **`examples/compare.html`** in a browser for a live diff viewer: pick a Java version, choose two configurations from the dropdowns, and the two outputs are shown side-by-side with changed lines highlighted. Scroll is synchronized between the two panes.
+Open the **[published comparator](https://space-format.github.io/prince-of-space/compare.html)** (or run `./gradlew generateCompareHtml` and open `build/compare.html`) in a browser for a live diff viewer: pick a Java version, choose two configurations or formatters from the dropdowns, and every scenario is shown side by side under its own heading, with changed lines highlighted and counted. You can show only the scenarios that differ or jump to one. Scroll is synchronized between the two panes.
 
-## Viewing all 24 outputs
+## Viewing every output
 
-The `examples/outputs/` directory contains one file per configuration:
-
-```
-examples/outputs/
-  java8/
-  java17/
-    balanced-closingparen-true.java
-    balanced-closingparen-false.java
-    narrow-closingparen-true.java
-    narrow-closingparen-false.java
-    wide-closingparen-true.java
-    wide-closingparen-false.java
-  java21/
-  java25/
-```
-
-Each file is the full `FormatterShowcase.java` formatted with that combination of options (the two vary-able options are `wrapStyle` and `closingParenOnNewLine`; `indentStyle`, `indentSize`, `lineLength`, and `trailingCommas` are held at their defaults).
+Each scenario folder under `examples/scenarios/java<level>/` holds `input.java` and an `output/` folder with one `<config>.java` file for each combination of `wrapStyle` and `closingParenOnNewLine`. Identical outputs are symbolic links to the first of them, and `output/java<M>/` holds the files that differ at a later Java level, where there are any. On GitHub's website a linked output shows only the name of the file it links to: open that file, or the comparator above, for the text. `indentStyle`, `indentSize`, `lineLength`, and `trailingCommas` are held at their defaults. To read every scenario in one configuration together, use the comparator above. [Showroom scenarios](showroom-scenarios.md) describes the folder.
 
 To regenerate after changing formatting behaviour:
 
@@ -200,4 +183,4 @@ REGENERATE_SHOWROOM=true ./gradlew :core:test --tests RegenerateShowroomGoldens
 ./gradlew generateCompareHtml
 ```
 
-The second command re-embeds the updated outputs into `examples/compare.html`.
+The second command runs the external formatters into `modules/external-compare/build/external-outputs/` and builds `build/compare.html` (not committed to git).

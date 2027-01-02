@@ -9,6 +9,18 @@ This document lists the key formatting decision points for the Prince of Space f
 
 Inline block comments carry placement intent: `null /* serviceName */,` likely explains what the value refers to. Keep the comment before the comma, beside that value. Likewise, preserve a value comment before `;` or a comment before an identifier such as `String /* domain */ serviceName`. Moving a comment outside its neighboring tokens can change what it appears to describe, even when the Java program still compiles. See [Rule 10](canonical-formatting-rules.md#rule-10-comments-and-annotation-safety).
 
+Comment groups retain their order and each comment appears once, including repeated identical comments. Comments inside a call stay beside their argument. A lone trailing line comment may move above its own statement or declaration; mixed suffix groups stay together after the semicolon. A line comment after a parameter or record component can move, still appearing once: above that item on its own line, or, when the list fits one line, out of the list (for example `private static // why` followed by `Object create(...)`, or `record // why` followed by the record's name). In a record pattern or a list of `case` patterns, a line comment stays above its own pattern and the patterns print one per line.
+
+A comment after the last constant or member of a class, interface, record, enum or annotation type stays inside that body, before its closing brace. In an enum this also holds when the comment follows the last constant's trailing comma or semicolon.
+
+A line comment beside the end of a multi-line block statement, such as `} catch (IOException e) { log(e); } // ignored` or `} while (retry); // try again`, goes on its own line after the whole statement. When that last line is a complete statement of its own, such as `if (x) { a(); } // note` under a `for` without braces, the comment stays with it and goes above it. Before the next `case` or `default` label of a colon-style `switch`, it stays on the statement's last line instead, so that it does not read as a note about that label.
+
+A line comment after a switch label's `:`, such as `case 200: // OK`, stays on the label's line when it fits. A longer comment goes above the label when that preserves the comment order.
+
+Java launcher scripts can start with a `#!` header. The formatter preserves its contents, then emits LF and the
+formatted Java body. Blank lines between the header and the body are removed. JBang `///usr/bin/env` launchers,
+directives such as `//DEPS`, and Markdown Javadoc contents are preserved. See TDR-032.
+
 ---
 
 ## Part 1: Configuration Options (The Knobs)
@@ -30,7 +42,7 @@ With **`spaces`**, `indentSize` is how many space characters make up one indent 
 
 ### 2. Line Length
 
-A single target line width. The formatter tries to keep lines at or below this length by wrapping when necessary. Some constructs cannot be wrapped — such as very long string literals, generated data files, or deeply nested expressions with no safe break point — and will exceed `lineLength` when no wrap point exists. Comment content and text-block values are preserved.
+A single target line width. The formatter tries to keep lines at or below this length by wrapping when necessary. Some constructs cannot be wrapped — such as very long string literals, generated data files, or deeply nested expressions with no safe break point — and will exceed `lineLength` when no wrap point exists.
 
 This is similar to how Prettier treats `printWidth` as a guide rather than a hard wall.
 
@@ -86,7 +98,7 @@ When wrapping is triggered, how do we distribute elements across lines?
 
 The `balanced` strategy (Prettier's approach) avoids the messy middle ground where some args are on one line and others on the next. Either it all fits, or each gets its own line.
 
-**Uniform “list-like” shape:** the same `wrapStyle` semantics apply everywhere the formatter breaks a delimited list (method/constructor arguments, `implements` / `extends` / `permits` lists, array initializers, `for` loop headers, `try`-with-resources, multi-`case` labels, generic type parameters/arguments, and so on)—**except [enum constants](#enum-constants)**, which are always one-per-line regardless of wrap style.** In short for those lists: **`wide`** greedily packs elements until a line is full, then continues; **`balanced`** and **`narrow`** use the fit-or-tall pattern—if the whole list does not fit on the remainder of the line, each element is placed on its own continuation line (with `narrow` sometimes using deeper continuation indent where the engine already does so for other constructs).
+**Uniform “list-like” shape:** the same `wrapStyle` semantics apply everywhere the formatter breaks a delimited list (method/constructor arguments, `implements` / `extends` / `permits` lists, array initializers, `for` loop headers, `try`-with-resources, multi-`case` labels, generic type parameters/arguments, and so on)—**with two exceptions**: [enum constants](#enum-constants) are always one-per-line, and a record pattern or `case` pattern list with a line comment puts each pattern on its own line ([Rule 10](canonical-formatting-rules.md#rule-10-comments-and-annotation-safety)), whatever the wrap style. In short for those lists: **`wide`** greedily packs elements until a line is full, then continues; **`balanced`** and **`narrow`** use the fit-or-tall pattern—if the whole list does not fit on the remainder of the line, each element is placed on its own continuation line (with `narrow` sometimes using deeper continuation indent where the engine already does so for other constructs).
 
 ---
 
@@ -126,10 +138,10 @@ doSomething(
 
 This applies consistently to both method parameter declarations and method call arguments.
 
-**Showroom cross-product (`wrapStyle` × `closingParenOnNewLine`).** Regenerated goldens under
-`examples/outputs/<javaLevel>/` use filenames `<wide|balanced|narrow>-closingparen-<true|false>.java` from a
-single `FormatterShowcase` input. That gives a full matrix of those two knobs at each supported level in
-`FormatterShowcaseGoldenTest`. **`trailingCommas` is not part of that filename matrix**; it is covered by
+**Showroom cross-product (`wrapStyle` × `closingParenOnNewLine`).** Each scenario's `output/` folder under
+`examples/scenarios/` has one file per configuration, named `<wide|balanced|narrow>-closingparen-<true|false>.java`.
+`FormatterScenarioTest` checks that full matrix of the two knobs at every supported Java level from the scenario's own.
+**`trailingCommas` is not part of that matrix**; it is covered by
 dedicated tests and by multi-line enum/array scenarios when the construct applies.
 
 Nested wrapped-call behavior follows opener placement:
@@ -226,6 +238,22 @@ JavaParser will accept, such as records, sealed types, switch expressions, text 
 language features supported by the bundled parser version. It does not introduce extra style knobs;
 it only controls the accepted source-language surface.
 
+Unicode escapes follow modern [JLS 3.3](https://docs.oracle.com/javase/specs/jls/se17/html/jls-3.html#jls-3.3).
+Some rare combinations of escaped and raw backslashes, and raw runs after block-comment stars,
+have different meanings on JDK 8/11 and JDK 17+. Prince rejects differing escape eligibility outside literal content and
+reports the raw source offset. This conservative check also rejects harmless ambiguous comment
+text. Literal content remains supported. Selecting language level 8 does not select the historical
+JDK 8 scanner.
+
+Prince also rejects Unicode-looking text after an isolated high surrogate and a backslash run,
+including inside literals and when escaped backslashes precede literal `u`. javac's surrogate
+lookahead can change comment boundaries and literal values after printing. The failure reports
+the raw source offset before parsing.
+
+When printing comment content, Prince encodes complete backslash runs before literal `u` or
+an inserted Unicode escape. This preserves literal comment text when historical block-comment
+scanners read the character after an opening or internal star.
+
 **Config:** `javaLanguageLevel: JavaLanguageLevel.of(<release>)` in the API, or `--java-version <release>` in the CLI
 **Default:** `JavaLanguageLevel.of(17)`
 
@@ -264,6 +292,8 @@ var result = list
     .map(x -> x.getName())
     .collect(Collectors.toList());
 ```
+
+A line comment immediately after a chain receiver stays on the receiver's line and forces the following chain segments onto continuation lines, for example `Person //` followed by `.builder()`.
 
 **Why a single `indentSize` step?** A wrapped method chain is already visually self-delimiting: every segment begins with a leading `.`, so a reader can pick out the chain at a glance even without extra indentation. Using one indent step instead of two keeps deeply nested chains (streams of streams, builder chains inside other chains) from drifting far to the right.
 
@@ -407,11 +437,16 @@ if (condition) {
 
 ### Blank Lines
 
-- One blank line between methods
-- One blank line between field groups and methods
-- No more than one consecutive blank line anywhere (collapse multiples)
-- No blank line after opening brace or before closing brace
-- Preserve single blank lines within method bodies (developer intent)
+- One blank line around every member that is not a field, such as methods, constructors and nested types
+- Between fields, one blank line only where the source has one directly before the field's comments, or before the field when it has none
+- Between a field's comments, and between those comments and the field, one blank line only where the source has one
+- A blank line contains only whitespace; lines containing `*` in ordinary `/* ... */` comments are not blank
+- Outside text blocks, collapse consecutive blank lines to at most one, including inside ordinary block comments
+- Outside text blocks, remove blank lines after an opening brace or before a closing brace
+- Remove blank lines between a `case` or `default` label and the first statement or comment under it, and between the end of one label's statements and the next label, including beside comments there
+- Remove blank lines between arrow rules, and beside comments between them or after the last one
+- Preserve single blank lines between statements, in blocks such as method, constructor and lambda bodies and under colon-style `case` labels, including before, between and after the comments there (developer intent)
+- Keep blank lines inside text blocks, including those beside literal braces
 
 ---
 
@@ -426,13 +461,23 @@ public String toString() {
 // Parameter annotations: inline (preserved as-is)
 public void process(@Nonnull String name, @Valid Request request) {
 
-// Type-use annotations (e.g., JSpecify @Nullable): position preserved
-// We do NOT move these. If a developer writes:
+// Type-use annotations (e.g., JSpecify @Nullable): preserve the annotated type
 public @Nullable String result() { ... }
-// it stays exactly there. We respect type-use annotation placement.
+
+// Method annotations on a following line stay inline with the return type
+public
+@Nullable String anotherResult() { ... }
+// Formats as: public @Nullable String anotherResult() { ... }
 ```
 
-Type-use annotations (like JSpecify's `@Nullable`) are placed directly adjacent to the type they annotate. The formatter preserves this position and does not reorder annotations relative to modifiers. This is critical for JSpecify/nullness correctness where `@Nullable` must be next to the type, not before modifiers.
+Each annotation prints once, including repeatable annotations. Method annotations before the first
+modifier print on separate lines. Annotations after that modifier print inline before the return
+type, including annotations written between modifiers or on a following line. The formatter compares
+complete source positions so indentation and line breaks preserve annotation presence and meaning.
+
+Annotations on parameters, type parameters, bounds, type arguments and array dimensions retain their
+annotated declaration or type. Java 11 and later also support annotated `var` lambda parameters in
+field initializers, including array initializers.
 
 ---
 

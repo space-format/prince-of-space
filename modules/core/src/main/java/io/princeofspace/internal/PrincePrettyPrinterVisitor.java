@@ -1,8 +1,12 @@
 package io.princeofspace.internal;
 
+import com.github.javaparser.JavaToken;
+import com.github.javaparser.Position;
 import com.github.javaparser.ast.CompilationUnit;
+import com.github.javaparser.ast.Modifier;
 import com.github.javaparser.ast.Node;
 import com.github.javaparser.ast.NodeList;
+import com.github.javaparser.ast.body.AnnotationDeclaration;
 import com.github.javaparser.ast.body.BodyDeclaration;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 import com.github.javaparser.ast.body.ConstructorDeclaration;
@@ -13,8 +17,11 @@ import com.github.javaparser.ast.body.Parameter;
 import com.github.javaparser.ast.body.VariableDeclarator;
 import com.github.javaparser.ast.comments.BlockComment;
 import com.github.javaparser.ast.comments.Comment;
+import com.github.javaparser.ast.comments.LineComment;
+import com.github.javaparser.ast.comments.MarkdownComment;
 import com.github.javaparser.ast.expr.AnnotationExpr;
 import com.github.javaparser.ast.expr.ArrayInitializerExpr;
+import com.github.javaparser.ast.expr.AssignExpr;
 import com.github.javaparser.ast.expr.BinaryExpr;
 import com.github.javaparser.ast.expr.ConditionalExpr;
 import com.github.javaparser.ast.expr.EnclosedExpr;
@@ -23,18 +30,23 @@ import com.github.javaparser.ast.expr.LambdaExpr;
 import com.github.javaparser.ast.expr.MemberValuePair;
 import com.github.javaparser.ast.expr.MethodCallExpr;
 import com.github.javaparser.ast.expr.NormalAnnotationExpr;
+import com.github.javaparser.ast.expr.ObjectCreationExpr;
 import com.github.javaparser.ast.expr.SimpleName;
 import com.github.javaparser.ast.expr.SingleMemberAnnotationExpr;
 import com.github.javaparser.ast.expr.StringLiteralExpr;
 import com.github.javaparser.ast.expr.SwitchExpr;
 import com.github.javaparser.ast.expr.TextBlockLiteralExpr;
+import com.github.javaparser.ast.expr.TypePatternExpr;
+import com.github.javaparser.ast.nodeTypes.NodeWithArguments;
 import com.github.javaparser.ast.nodeTypes.NodeWithVariables;
 import com.github.javaparser.ast.stmt.AssertStmt;
 import com.github.javaparser.ast.stmt.BlockStmt;
 import com.github.javaparser.ast.stmt.CatchClause;
+import com.github.javaparser.ast.stmt.ExplicitConstructorInvocationStmt;
 import com.github.javaparser.ast.stmt.ExpressionStmt;
 import com.github.javaparser.ast.stmt.ForEachStmt;
 import com.github.javaparser.ast.stmt.ForStmt;
+import com.github.javaparser.ast.stmt.IfStmt;
 import com.github.javaparser.ast.stmt.ReturnStmt;
 import com.github.javaparser.ast.stmt.Statement;
 import com.github.javaparser.ast.stmt.SwitchEntry;
@@ -55,6 +67,7 @@ import io.princeofspace.model.WrapStyle;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
@@ -160,7 +173,39 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
 
     @Override
     public void visit(CompilationUnit n, Void arg) {
-        inlineBlockComments.collect(n);
+        CommentUtils.beginSourceUnitScope(n);
+        try {
+            CommentUtils.collectStatementSemicolonComments(n);
+            CommentUtils.normaliseStatementSuffixCommentOwners(n);
+            CommentUtils.normaliseInitializerPrefixCommentOwners(n);
+            CommentUtils.normaliseAnonymousBodyCommentOwners(n);
+            CommentUtils.normaliseCallCommentOwners(n);
+            CommentUtils.normaliseEmptyFormalParameterComments(n);
+            CommentUtils.normaliseAnnotationCommentOwners(n);
+            CommentUtils.normaliseSwitchEntryComments(n);
+            CommentUtils.normaliseEnclosedExpressionSuffixComments(n);
+            CommentUtils.normaliseOperatorAndIfCommentOwners(n);
+            inlineBlockComments.collect(n);
+            // Last, so the steps above claim by position what they can: they cannot see comments sharing a host.
+            CommentUtils.normalisePatternListComments(n);
+            CommentUtils.rehomeUnprintedComments(n);
+            super.visit(n, arg);
+        } finally {
+            CommentUtils.endSourceUnitScope();
+        }
+    }
+
+    @Override
+    protected void printComment(Optional<Comment> comment, Void arg) {
+        comment.ifPresent(carrier ->
+                CommentUtils.commentsSharingHost(carrier).forEach(each -> super.printComment(Optional.of(each), arg)));
+    }
+
+    // JavaParser's printer drops a type pattern's comment, and 3.29.0 gives record-pattern component
+    // comments to the pattern. Printing it here keeps it after the comments of earlier components.
+    @Override
+    public void visit(TypePatternExpr n, Void arg) {
+        printComment(n.getComment(), arg);
         super.visit(n, arg);
     }
 
@@ -173,34 +218,225 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
 
     @Override
     public void visit(ExpressionStmt n, Void arg) {
-        printOrphanCommentsBeforeThisChildNode(n);
-        printComment(n.getComment(), arg);
+        List<Comment> trailing = prepareSemicolonSuffix(n, arg);
         ctx.accept(n.getExpression(), arg);
+        printStatementEndingComments(n);
         printer.print(";");
+        printTrailingComments(trailing);
     }
 
     @Override
     public void visit(ReturnStmt n, Void arg) {
-        printOrphanCommentsBeforeThisChildNode(n);
-        printComment(n.getComment(), arg);
+        List<Comment> trailing = prepareSemicolonSuffix(n, arg);
         printer.print("return");
         n.getExpression().ifPresent(expression -> {
             printer.print(" ");
             ctx.accept(expression, arg);
         });
+        printStatementEndingComments(n);
         printer.print(";");
+        printTrailingComments(trailing);
     }
 
     @Override
     public void visit(ThrowStmt n, Void arg) {
-        printOrphanCommentsBeforeThisChildNode(n);
-        printComment(n.getComment(), arg);
+        List<Comment> trailing = prepareSemicolonSuffix(n, arg);
         printer.print("throw ");
         ctx.accept(n.getExpression(), arg);
+        printStatementEndingComments(n);
         printer.print(";");
+        printTrailingComments(trailing);
+    }
+
+    @Override
+    public void visit(ExplicitConstructorInvocationStmt n, Void arg) {
+        List<Comment> trailing = prepareSemicolonSuffix(n, arg);
+        super.visit(n, arg);
+        printTrailingComments(trailing);
+    }
+
+    private List<Comment> prepareSemicolonSuffix(Node node, Void arg) {
+        List<Comment> trailing = CommentUtils.takeTrailingComments(node);
+        printOrphanCommentsBeforeThisChildNode(node);
+        printComment(node.getComment(), arg);
+        node.removeComment();
+        if (trailing.isEmpty()) {
+            // Without a trailing suffix every branch below yields an empty list, so the
+            // statement-wide token-range scan in hasCommentInside cannot change the result.
+            return List.of();
+        }
+        if (!CommentUtils.printsSemicolonSuffixBeforeStatement(node, trailing)) {
+            return trailing;
+        }
+        for (Comment comment : trailing) {
+            printComment(Optional.of(comment), arg);
+        }
+        return List.of();
+    }
+
+    private void printStatementEndingComments(Node statement) {
+        if (!statement.getOrphanComments().isEmpty()) {
+            printer.println();
+            printOrphanCommentsEnding(statement);
+        }
+        printCapturedStatementEndingComments(statement);
+    }
+
+    private void printCapturedStatementEndingComments(Node node) {
+        List<Comment> ending = CommentUtils.takeStatementEndingComments(node);
+        if (!ending.isEmpty()) {
+            Position leftEnd = CommentUtils.previousCodeToken(ending.get(0).getTokenRange().orElseThrow().getBegin())
+                    .orElseThrow().getRange().orElseThrow().end;
+            printOperatorComments(ending, leftEnd);
+        }
+    }
+
+    @Override
+    public void visit(FieldDeclaration n, Void arg) {
+        List<Comment> trailing = CommentUtils.takeTrailingComments(n);
+        boolean leading = trailing.size() == 1 && trailing.get(0) instanceof LineComment
+                && !CommentUtils.hasCommentInside(n) && n.getComment().isEmpty();
+        printOrphanCommentsBeforeThisChildNode(n);
+        printComment(n.getComment(), arg);
+        n.removeComment();
+        if (leading) {
+            for (Comment comment : trailing) {
+                printComment(Optional.of(comment), arg);
+            }
+        }
+        super.visit(n, arg);
+        if (!leading) {
+            printTrailingComments(trailing);
+        }
+    }
+
+    private void printTrailingComments(List<Comment> comments) {
+        if (getOption(ConfigOption.PRINT_COMMENTS).isEmpty()) {
+            return;
+        }
+        for (Comment comment : comments) {
+            printer.print(" ");
+            printer.print(comment.getHeader());
+            printer.print(comment instanceof LineComment
+                    ? comment.getContent().stripTrailing() : comment.getContent());
+            printer.print(comment.getFooter());
+        }
+    }
+
+    void doPrintInlineComment(Comment comment) {
+        printTrailingComments(List.of(comment));
+    }
+
+    boolean printBeforeClosingParenComments(Node owner) {
+        List<Comment> comments = CommentUtils.takeBeforeClosingParenComments(owner);
+        if (comments.isEmpty()) {
+            return false;
+        }
+        Comment first = comments.get(0);
+        JavaToken left = CommentUtils.previousCodeToken(first.getTokenRange().orElseThrow().getBegin())
+                .orElseThrow();
+        String separator = left.getText().equals("(") && first instanceof BlockComment ? "" : " ";
+        return printOperatorComments(comments, left.getRange().orElseThrow().end, false, separator);
+    }
+
+    /** Prints a source gap after its left token, retaining line-comment attachment. */
+    boolean printOperatorComments(List<Comment> comments, Position leftEnd) {
+        return printOperatorComments(comments, leftEnd, true, " ");
+    }
+
+    boolean printOperatorComments(
+            List<Comment> comments, Position leftEnd, boolean continueExpression, String firstSeparator) {
+        if (comments.isEmpty() || getOption(ConfigOption.PRINT_COMMENTS).isEmpty()) {
+            return false;
+        }
+        boolean endedLine = false;
+        String separator = firstSeparator;
+        for (Comment comment : comments) {
+            boolean ownLine = comment.getBegin().orElseThrow().line > leftEnd.line;
+            if (ownLine || endedLine) {
+                if (!endedLine) {
+                    printer.println();
+                }
+                ctx.printCont();
+                separator = "";
+            }
+            if (comment instanceof MarkdownComment) {
+                printer.print(separator);
+                printComment(Optional.of(comment), null);
+                endedLine = true;
+            } else {
+                printer.print(separator + comment.getHeader());
+                printer.print(comment instanceof LineComment
+                        ? comment.getContent().stripTrailing() : comment.getContent());
+                printer.print(comment.getFooter());
+                endedLine = comment instanceof LineComment;
+                if (endedLine) {
+                    printer.println();
+                }
+            }
+            leftEnd = comment.getEnd().orElseThrow();
+            separator = " ";
+        }
+        if (endedLine && continueExpression) {
+            ctx.printCont();
+        }
+        return endedLine;
+    }
+
+    @Override
+    public void visit(MemberValuePair n, Void arg) {
+        printOrphanCommentsBeforeThisChildNode(n);
+        printComment(n.getComment(), arg);
+        n.getName().accept(this, arg);
+        printer.print(" = ");
+        ctx.accept(n.getValue(), arg);
     }
 
     // ── bridge methods for LayoutContext ───────────────────────────────────────
+    void printExpressionBoundaryComments(Node node, Void arg) {
+        printExpressionBoundaryComments(CommentUtils.takeExpressionBoundaryComments(node), arg);
+    }
+
+    private void printExpressionBoundaryComments(List<Comment> comments, Void arg) {
+        if (comments.isEmpty()) {
+            return;
+        }
+        boolean atContinuation = continuationLineStartLine == printer.getCursor().line
+                && continuationLineStartColumn == printer.getCursor().column;
+        if (printer.getCursor().column > 0 && !atContinuation) {
+            printer.println();
+        }
+        for (Comment comment : comments) {
+            if (!atContinuation) {
+                ctx.printCont();
+            }
+            printComment(Optional.of(comment), arg);
+            atContinuation = false;
+        }
+        ctx.printCont();
+    }
+
+    @Override
+    public void visit(AssignExpr n, Void arg) {
+        List<Comment> boundary = CommentUtils.takeExpressionBoundaryComments(n.getValue());
+        printOrphanCommentsBeforeThisChildNode(n);
+        printComment(n.getComment(), arg);
+        ctx.accept(n.getTarget(), arg);
+        boolean spaced = getOption(ConfigOption.SPACE_AROUND_OPERATORS).isPresent();
+        if (spaced) {
+            printer.print(" ");
+        }
+        printer.print(n.getOperator().asString());
+        if (boundary.isEmpty()) {
+            if (spaced) {
+                printer.print(" ");
+            }
+        } else {
+            printExpressionBoundaryComments(boundary, arg);
+        }
+        ctx.accept(n.getValue(), arg);
+    }
+
     // DefaultPrettyPrinterVisitor keeps useful helpers (modifiers, type args, arguments) as protected;
     // delegates in other packages cannot call them, so we re-expose a minimal surface here.
 
@@ -250,8 +486,68 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         printModifiers((NodeList<com.github.javaparser.ast.Modifier>) modifiers);
     }
 
-    void doPrintMemberAnnotations(NodeList<AnnotationExpr> annotations, Void arg) {
-        printMemberAnnotations(annotations, arg);
+    void doPrintMemberAnnotations(Collection<AnnotationExpr> annotations, Void arg) {
+        for (AnnotationExpr annotation : annotations) {
+            ctx.accept(annotation, arg);
+            if (ctx.column() > 0) {
+                printer.println();
+            }
+        }
+    }
+
+    @Override
+    protected void printMemberAnnotations(NodeList<AnnotationExpr> annotations, Void arg) {
+        doPrintMemberAnnotations(annotations, arg);
+    }
+
+    @Override
+    protected void printAnnotations(NodeList<AnnotationExpr> annotations, boolean prefixWithSpace, Void arg) {
+        if (annotations.isEmpty()) {
+            return;
+        }
+        if (prefixWithSpace) {
+            printer.print(" ");
+        }
+        for (AnnotationExpr annotation : annotations) {
+            ctx.accept(annotation, arg);
+            if (ctx.column() == 0) {
+                ctx.printCont();
+            } else {
+                printer.print(" ");
+            }
+        }
+    }
+
+    void printAnnotationSuffixComments(AnnotationExpr annotation, Void arg) {
+        for (Comment comment : CommentUtils.takeAnnotationSuffixComments(annotation)) {
+            boolean inline = !comment.isJavadocComment()
+                    && comment.getRange().isPresent() && annotation.getEnd().isPresent()
+                    && comment.getRange().orElseThrow().begin.line == annotation.getEnd().orElseThrow().line
+                    && comment.getRange().orElseThrow().begin.line == comment.getRange().orElseThrow().end.line
+                    && ctx.column() > 0;
+            if (inline) {
+                doPrintInlineComment(comment);
+                if (comment instanceof LineComment) {
+                    printer.println();
+                }
+            } else {
+                if (ctx.column() > 0) {
+                    printer.println();
+                }
+                printComment(Optional.of(comment), arg);
+            }
+        }
+    }
+
+    @Override
+    protected void printModifiers(NodeList<Modifier> modifiers) {
+        if (!modifiers.isEmpty()) {
+            for (Comment comment : CommentUtils.takeCommentsBeforeModifier(modifiers.get(0))) {
+                printComment(Optional.of(comment), null);
+            }
+            printOrphanCommentsBeforeThisChildNode(modifiers.get(0));
+        }
+        super.printModifiers(modifiers);
     }
 
     void doPrintAnnotations(NodeList<AnnotationExpr> annotations, boolean lineBreaks, Void arg) {
@@ -312,11 +608,17 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                 commentsAtEnd++;
             }
         }
-        for (int i = 0; i < commentsAtEnd; i++) {
-            Node c = everything.get(everything.size() - commentsAtEnd + i);
+        boolean keepsBlankLines = holdsStatementList(node);
+        for (int i = everything.size() - commentsAtEnd; i < everything.size(); i++) {
+            Node c = everything.get(i);
+            // R9: a blank line below a case label goes, like one below an opening brace.
+            if (keepsBlankLines && i > 0 && !(everything.get(i - 1) instanceof Expression)
+                    && CommentUtils.hasSourceBlankLineBetween(everything.get(i - 1), c)) {
+                printer.println();
+            }
             c.accept(this, null);
             if (c instanceof Comment comment && comment.isOrphan()) {
-                comment.remove();
+                CommentUtils.removeOrphanCommentByIdentity(node, comment);
             }
         }
     }
@@ -329,7 +631,18 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
      */
     void defaultVisit(Node node, Void arg) {
         if (node instanceof BinaryExpr n) {
-            super.visit(n, arg);
+            printOrphanCommentsBeforeThisChildNode(n);
+            printComment(n.getComment(), arg);
+            ctx.accept(n.getLeft(), arg);
+            boolean spaced = getOption(ConfigOption.SPACE_AROUND_OPERATORS).isPresent();
+            if (spaced) {
+                printer.print(" ");
+            }
+            printer.print(n.getOperator().asString());
+            if (spaced) {
+                printer.print(" ");
+            }
+            ctx.accept(n.getRight(), arg);
         } else if (node instanceof MethodCallExpr n) {
             super.visit(n, arg);
         } else {
@@ -400,7 +713,10 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         boolean keepContinuationAfterOrphanComment =
                 isAnnotationArrayValueContext(parent)
                         || isTryResourceContext(parent, node);
-        for (Comment c : toPrint) {
+        boolean keepsBlankLines = node instanceof FieldDeclaration
+                || (node instanceof Statement && holdsStatementList(parent));
+        for (int i = 0; i < toPrint.size(); i++) {
+            Comment c = toPrint.get(i);
             if (keepContinuationAfterOrphanComment && c instanceof BlockComment blockComment) {
                 printNormalizedAnnotationArrayBlockComment(blockComment);
             } else {
@@ -409,10 +725,15 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
             if (keepContinuationAfterOrphanComment) {
                 ctx.printCont();
             }
-            if (c.isOrphan()) {
-                c.remove();
+            // R9: only detached comments need this; JavaParser attaches none that a blank line follows.
+            if (keepsBlankLines
+                    && CommentUtils.hasSourceBlankLineBetween(c, i + 1 < toPrint.size() ? toPrint.get(i + 1) : node)) {
+                printer.println();
             }
         }
+        // Each removal rebuilds the parent's list, so one per comment is quadratic in a long group.
+        CommentUtils.removeOrphanCommentsByIdentity(
+                parent, toPrint.stream().filter(Comment::isOrphan).toList());
     }
 
     private static boolean isAnnotationArrayValueContext(Node parent) {
@@ -452,14 +773,21 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         printer.print(" */");
     }
 
+    /** Returns whether R9 keeps blank lines between the direct children: in a block or under a colon-style label. */
+    private static boolean holdsStatementList(Node node) {
+        return node instanceof BlockStmt
+                || (node instanceof SwitchEntry entry && entry.getType() == SwitchEntry.Type.STATEMENT_GROUP);
+    }
+
     @Override
     protected void printMembers(NodeList<BodyDeclaration<?>> members, Void arg) {
         @Nullable BodyDeclaration<?> prev = null;
         for (BodyDeclaration<?> member : members) {
             if (prev != null) {
                 printer.println();
-                // R9: keep one visual separator between member declarations, but keep field groups compact.
-                if (!(prev instanceof FieldDeclaration && member instanceof FieldDeclaration)) {
+                // R9: exactly one blank line around non-field members; between fields, only a source blank line.
+                if (!(prev instanceof FieldDeclaration && member instanceof FieldDeclaration)
+                        || CommentUtils.hasSourceBlankLineBefore(member, prev)) {
                     printer.println();
                 }
             }
@@ -467,6 +795,13 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
             prev = member;
         }
         printer.println();
+        members.getParentNode().filter(ObjectCreationExpr.class::isInstance)
+                .map(ObjectCreationExpr.class::cast)
+                .ifPresent(creation -> {
+                    for (Comment comment : CommentUtils.takeAnonymousBodyEndingComments(creation)) {
+                        printComment(Optional.of(comment), arg);
+                    }
+                });
     }
 
     @Override
@@ -476,38 +811,94 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         printer.println("{");
         if (n.getStatements() != null) {
             printer.indent();
-            // Precompute once per block visit: each statement-pair check below would otherwise
-            // re-walk the entire block subtree to collect comments (O(N²) per block).
-            List<Comment> containedComments = null;
-            @Nullable Statement prev = null;
-            for (Statement s : n.getStatements()) {
-                // R9 + R10: preserve intentional blank lines, but do not manufacture spacing around
-                // comments that are already emitted before the next statement.
-                if (prev != null && prev.getRange().isPresent() && s.getRange().isPresent()) {
-                    int prevEnd = prev.getRange().get().end.line;
-                    int curStart = s.getRange().get().begin.line;
-                    if (curStart > prevEnd + 1) {
-                        if (containedComments == null) {
-                            containedComments = n.getAllContainedComments();
-                        }
-                        boolean hasInterveningComment =
-                                CommentUtils.hasCommentBetweenStatements(containedComments, prev, s);
-                        boolean currentStatementPrintsCommentBeforeCode =
-                                CommentUtils.hasLineOrBlockCommentPrintedBeforeNode(s);
-                        if (!hasInterveningComment
-                                && !currentStatementPrintsCommentBeforeCode) {
-                            printer.println();
-                        }
-                    }
-                }
-                s.accept(this, arg);
-                printer.println();
-                prev = s;
-            }
+            printStatements(n.getStatements(), arg);
         }
         printOrphanCommentsEnding(n);
         printer.unindent();
         printer.print("}");
+    }
+
+    /** Prints a statement list one per line, keeping one source blank line between neighbours (R9). */
+    private void printStatements(NodeList<Statement> statements, Void arg) {
+        @Nullable Statement prev = null;
+        for (Statement s : statements) {
+            if (prev != null && CommentUtils.hasSourceBlankLineBefore(s, prev)) {
+                printer.println();
+            }
+            s.accept(this, arg);
+            printTrailingComments(CommentUtils.takeCaseEndingSuffix(s));
+            // A comment printed after the statement has ended the line; another break would add a blank line.
+            if (printer.getCursor().column > 0) {
+                printer.println();
+            }
+            prev = s;
+        }
+    }
+
+    @Override
+    public void visit(IfStmt n, Void arg) {
+        List<Comment> suffix = CommentUtils.takeOperatorSuffix(n);
+        var branchComments = CommentUtils.takeElseBranchComments(n);
+        if (suffix.isEmpty() && !CommentUtils.hasBeforeClosingParenComments(n) && branchComments.isEmpty()) {
+            super.visit(n, arg);
+            return;
+        }
+        printOrphanCommentsBeforeThisChildNode(n);
+        printComment(n.getComment(), arg);
+        printer.print("if (");
+        ctx.accept(n.getCondition(), arg);
+        printBeforeClosingParenComments(n);
+        printer.print(")");
+        Position closer = CommentUtils.nextCodeToken(n.getCondition().getTokenRange().orElseThrow().getEnd())
+                .flatMap(JavaToken::getRange).map(range -> range.end).orElseThrow();
+        if (!printOperatorComments(suffix, closer, false, " ")) {
+            printer.print(" ");
+        }
+        n.getThenStmt().accept(this, arg);
+        n.getElseStmt().ifPresent(statement -> {
+            if (branchComments.isPresent()) {
+                printElseHeader(n.getThenStmt().getEnd().orElseThrow(), branchComments.orElseThrow(), arg);
+            } else {
+                printer.print(" else ");
+            }
+            statement.accept(this, arg);
+        });
+    }
+
+    private void printElseHeader(Position thenEnd, CommentUtils.ElseBranchComments comments, Void arg) {
+        List<Comment> before = comments.before;
+        int trailing = 0;
+        while (trailing < before.size() && before.get(trailing).getBegin().orElseThrow().line == thenEnd.line) {
+            trailing++;
+        }
+        boolean endedLine = printOperatorComments(before.subList(0, trailing), thenEnd, false, " ");
+        if (trailing < before.size()) {
+            if (!endedLine) {
+                printer.println();
+            }
+            before.subList(trailing, before.size()).forEach(comment -> printComment(Optional.of(comment), arg));
+            endedLine = true;
+        }
+
+        Position keyword = comments.keyword;
+        List<Comment> after = comments.after;
+        // Move line-breaking labels before the keyword so the branch starts with "else if" or "else {".
+        boolean moveAfter = after.stream().anyMatch(comment -> comment instanceof LineComment
+                || comment instanceof MarkdownComment || comment.getEnd().orElseThrow().line != keyword.line);
+        boolean keywordStartsNewLine = !before.isEmpty()
+                && before.get(before.size() - 1).getEnd().orElseThrow().line < keyword.line;
+        if (!endedLine && (moveAfter || keywordStartsNewLine)) {
+            printer.println();
+            endedLine = true;
+        }
+        if (moveAfter) {
+            after.forEach(comment -> printComment(Optional.of(comment), arg));
+        }
+        printer.print(endedLine ? "else" : " else");
+        if (!moveAfter) {
+            printOperatorComments(after, keyword, false, " ");
+        }
+        printer.print(" ");
     }
 
     @Override
@@ -793,17 +1184,21 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         printer.print("@");
         n.getName().accept(this, arg);
         printer.print("(");
-        if (CommentUtils.hasLeadingLineOrBlockComment(n.getMemberValue())) {
+        boolean leadingComment = CommentUtils.hasLeadingLineOrBlockComment(n.getMemberValue());
+        if (leadingComment) {
             printer.println();
             ctx.printCont();
-            n.getMemberValue().accept(this, arg);
-            printer.println();
-            ctx.printCont();
-        } else if (annotationValuesNeedWrap(NodeList.nodeList(n.getMemberValue()))) {
-            printWrappedAnnotationValues(NodeList.nodeList(n.getMemberValue()), arg);
+        } else if (annotationValuesNeedWrap(List.of(n.getMemberValue()))) {
+            printWrappedAnnotationValues(n, List.of(n.getMemberValue()), arg);
             return;
-        } else {
-            n.getMemberValue().accept(this, arg);
+        }
+        ctx.accept(n.getMemberValue(), arg);
+        boolean endedLine = printBeforeClosingParenComments(n);
+        if (leadingComment) {
+            if (!endedLine) {
+                printer.println();
+            }
+            ctx.printCont();
         }
         printer.print(")");
     }
@@ -820,46 +1215,36 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
             return;
         }
         printer.print("(");
-        boolean hasCommentedPair = false;
-        for (MemberValuePair p : pairs) {
-            if (CommentUtils.hasLineOrBlockComment(p)) {
-                hasCommentedPair = true;
-                break;
-            }
-        }
-        if (!hasCommentedPair) {
-            // R4: wrap the pair list before any literal is chunked; string splitting only applies to
-            // pairs that still overflow once they sit on their own continuation line.
-            if (annotationValuesNeedWrap(pairs)) {
-                printWrappedAnnotationValues(pairs, arg);
-                return;
-            }
-            for (Iterator<MemberValuePair> i = pairs.iterator(); i.hasNext(); ) {
-                i.next().accept(this, arg);
-                if (i.hasNext()) {
-                    printer.print(", ");
-                }
-            }
-            printer.print(")");
+        boolean hasCommentedPair = pairs.stream().anyMatch(CommentUtils::hasLineOrBlockComment);
+        // Wrap the pair list before splitting any string literals that still overflow.
+        if (!hasCommentedPair && annotationValuesNeedWrap(pairs)) {
+            printWrappedAnnotationValues(n, pairs, arg);
             return;
         }
         for (Iterator<MemberValuePair> i = pairs.iterator(); i.hasNext(); ) {
-            printer.println();
-            ctx.printCont();
+            if (hasCommentedPair) {
+                printer.println();
+                ctx.printCont();
+            }
             i.next().accept(this, arg);
             if (i.hasNext()) {
-                printer.print(",");
+                printer.print(hasCommentedPair ? "," : ", ");
             }
         }
-        printer.println();
-        ctx.printCont();
+        boolean endedLine = printBeforeClosingParenComments(n);
+        if (hasCommentedPair) {
+            if (!endedLine) {
+                printer.println();
+            }
+            ctx.printCont();
+        }
         printer.print(")");
     }
 
     // R4: an annotation's value list is wrapped at its own delimiters before any string literal inside it
     // is split into '+'-joined chunks. A lone array-initializer or nested-annotation value keeps hugging
     // the opening parenthesis, as it does for its own wrapped layout.
-    private boolean annotationValuesNeedWrap(NodeList<? extends Node> values) {
+    private boolean annotationValuesNeedWrap(List<? extends Node> values) {
         if (values.size() == SINGLE_ITEM_COUNT && hugsAnnotationParen(values.get(0))) {
             return false;
         }
@@ -878,7 +1263,8 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
 
     // R5: wide packs values greedily; balanced/narrow put one value per continuation line. R8: ')' placement
     // follows closingParenOnNewLine like other wrapped delimited lists.
-    private void printWrappedAnnotationValues(NodeList<? extends Node> values, Void arg) {
+    private void printWrappedAnnotationValues(AnnotationExpr annotation, List<? extends Node> values, Void arg) {
+        boolean endedLine;
         boolean wide = fmt.wrapStyle() == WrapStyle.WIDE;
         try (LayoutContext.SilentCloseable ignored = ctx.wrappedDelimitedListScope(true)) {
             startWrappedAnnotationValueLine();
@@ -904,10 +1290,11 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                         startWrappedAnnotationValueLine();
                     }
                 }
-                value.accept(this, arg);
+                ctx.accept(value, arg);
             }
+            endedLine = printBeforeClosingParenComments(annotation);
         }
-        if (fmt.closingParenOnNewLine()) {
+        if (fmt.closingParenOnNewLine() && !endedLine) {
             printer.println();
         }
         printer.print(")");
@@ -938,32 +1325,44 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
     // (same left-edge visibility as binary chains). R3 uses printCont for then/else continuations.
     @Override
     public void visit(ConditionalExpr n, Void arg) {
+        CommentUtils.ConditionalComments comments = CommentUtils.takeConditionalComments(n);
         printOrphanCommentsBeforeThisChildNode(n);
         printComment(n.getComment(), arg);
         int flat =
-                ctx.column()
+                ctx.columnAfterIndent()
                         + WidthMeasurer.flatWidth(n.getCondition(), fmt)
                         + TERNARY_OPERATOR_WIDTH
                         + WidthMeasurer.flatWidth(n.getThenExpr(), fmt)
                         + TERNARY_OPERATOR_WIDTH
                         + WidthMeasurer.flatWidth(n.getElseExpr(), fmt);
-        if (flat <= fmt.lineLength()) {
-            n.getCondition().accept(this, arg);
+        if (comments.isEmpty() && flat <= fmt.lineLength()) {
+            ctx.accept(n.getCondition(), arg);
             printer.print(" ? ");
-            n.getThenExpr().accept(this, arg);
+            ctx.accept(n.getThenExpr(), arg);
             printer.print(" : ");
-            n.getElseExpr().accept(this, arg);
+            ctx.accept(n.getElseExpr(), arg);
             return;
         }
-        n.getCondition().accept(this, arg);
-        printer.println();
-        ctx.printCont();
-        printer.print("? ");
-        n.getThenExpr().accept(this, arg);
-        printer.println();
-        ctx.printCont();
-        printer.print(": ");
-        n.getElseExpr().accept(this, arg);
+        ctx.accept(n.getCondition(), arg);
+        printConditionalOperator("?", comments.beforeQuestion, n.getCondition(), comments.afterQuestion, n.getThenExpr(), arg);
+        printConditionalOperator(":", comments.beforeColon, n.getThenExpr(), comments.afterColon, n.getElseExpr(), arg);
+    }
+
+    private void printConditionalOperator(String operator, List<Comment> before, Expression left,
+            List<Comment> after, Expression right, Void arg) {
+        if (!printOperatorComments(before, left.getEnd().orElseThrow())) {
+            printer.println();
+            ctx.printCont();
+        }
+        printer.print(operator);
+        Position operatorEnd = right.getTokenRange()
+                .flatMap(range -> CommentUtils.previousCodeToken(range.getBegin()))
+                .flatMap(JavaToken::getRange)
+                .map(range -> range.end).orElseThrow();
+        if (!printOperatorComments(after, operatorEnd)) {
+            printer.print(" ");
+        }
+        ctx.accept(right, arg);
     }
 
     @Override
@@ -984,23 +1383,18 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         boolean trailingLambda = false;
         boolean applyWrappedListIndent = false;
         boolean endingCommentEndedLine = false;
-        Optional<Comment> trailingArgumentComment = Optional.empty();
         @Nullable MethodCallExpr methodCall =
                 args.getParentNode()
                         .filter(MethodCallExpr.class::isInstance)
                         .map(MethodCallExpr.class::cast)
                         .orElse(null);
+        @Nullable Node argumentOwner = args.getParentNode().filter(NodeWithArguments.class::isInstance).orElse(null);
         try {
             if (methodCall != null) {
                 inlineBlockComments.printEmptyArguments(methodCall, printer);
             }
             if (!isNullOrEmpty(args)) {
-                Expression lastArgument = args.get(args.size() - 1);
-                if (methodCall != null && CommentUtils.hasTrailingLineOrBlockComment(lastArgument)) {
-                    trailingArgumentComment = lastArgument.getComment();
-                    CommentUtils.removeMirroredCommentOwners(methodCall, trailingArgumentComment.orElseThrow());
-                }
-                wrapped = argumentListFormatter.argsNeedWrap(args);
+                wrapped = argumentListFormatter.argsNeedWrap(args) || argumentListFormatter.hasLineCommentedPattern(args);
                 trailingLambda = wrapped && argumentListFormatter.shouldUseTrailingLambdaLayout(args);
                 if (trailingLambda) {
                     // TDR-021: trailing-lambda keeps the lambda header on the call line. The lambda
@@ -1032,15 +1426,14 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                 if (!isNullOrEmpty(args) && !trailingLambda) {
                     argumentListFormatter.printCommaSeparatedExprs(args, arg);
                 }
-                if (trailingArgumentComment.isPresent()
-                        || (methodCall != null && !methodCall.getOrphanComments().isEmpty())) {
+                List<Comment> ending = argumentOwner == null ? List.of() : CommentUtils.takeEndingArgumentComments(argumentOwner);
+                if (!ending.isEmpty()) {
                     if (printer.getCursor().column > 0) {
                         printer.println();
                     }
                     int lineBeforeComments = printer.getCursor().line;
-                    printComment(trailingArgumentComment, arg);
-                    if (methodCall != null) {
-                        printOrphanCommentsEnding(methodCall);
+                    for (Comment comment : ending) {
+                        printComment(Optional.of(comment), arg);
                     }
                     endingCommentEndedLine = printer.getCursor().line > lineBeforeComments;
                 }
@@ -1130,6 +1523,11 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
     }
 
     @Override
+    public void visit(AnnotationDeclaration n, Void arg) {
+        declarationFormatter.formatAnnotationDeclaration(n, arg);
+    }
+
+    @Override
     public void visit(com.github.javaparser.ast.expr.ArrayInitializerExpr n, Void arg) {
         arrayInitializerFormatter.format(n, arg);
     }
@@ -1155,6 +1553,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
             }
             ctx.accept(init, arg);
         }
+        printCapturedStatementEndingComments(n);
     }
 
     private void printExtraArrayDimensionsAfterDeclaratorName(VariableDeclarator n, Void arg) {
@@ -1183,15 +1582,14 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
     }
 
     private boolean initializerBreaksAfterEquals(Expression init) {
-        if (CommentUtils.hasLeadingLineOrBlockComment(init)) {
+        if (CommentUtils.hasLeadingLineOrBlockComment(init) || CommentUtils.initializerPrefixBreaksLine(init)) {
             return true;
         }
-        boolean inlineWouldOverflow =
-                ctx.column() + 1 + WidthMeasurer.flatWidth(init, fmt) > fmt.lineLength();
+        int initWidth = WidthMeasurer.flatWidth(init, fmt);
+        boolean inlineWouldOverflow = ctx.column() + 1 + initWidth > fmt.lineLength();
         int continuationRhsBudget =
                 Math.max(1, fmt.lineLength() - (fmt.continuationIndentSize() + fmt.indentSize()));
-        boolean rhsFitsSingleContinuationLine =
-                WidthMeasurer.flatWidth(init, fmt) <= continuationRhsBudget;
+        boolean rhsFitsSingleContinuationLine = initWidth <= continuationRhsBudget;
         int tailWidth = stringLiteralFormatter.tailWidthAfterEqualsForInitializerBreakHeuristic(init);
         boolean longStringLikeInitializer =
                 stringLiteralFormatter.initializerNeedsForcedBreakBeforeChunking(init);
@@ -1203,8 +1601,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
     }
 
     // R2: block lambda uses K&R '{'. R1: empty block with comments must print braces+comments so
-    // re-parse does not re-attach comment nodes outside the block. R9: optional blank line between
-    // statements in block body mirrors method body rules.
+    // re-parse does not re-attach comment nodes outside the block.
     @Override
     public void visit(LambdaExpr n, Void arg) {
         printOrphanCommentsBeforeThisChildNode(n);
@@ -1234,31 +1631,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
             printer.print("{");
             printer.println();
             printer.indent();
-            List<Comment> blockContainedComments = null;
-            @Nullable Statement prev = null;
-            for (Statement s : block.getStatements()) {
-                // Mirror {@link #visit(BlockStmt)} blank-line rules (R9/R10): ignore gaps explained by comments.
-                if (prev != null && prev.getRange().isPresent() && s.getRange().isPresent()) {
-                    int prevEnd = prev.getRange().get().end.line;
-                    int curStart = s.getRange().get().begin.line;
-                    if (curStart > prevEnd + 1) {
-                        if (blockContainedComments == null) {
-                            blockContainedComments = block.getAllContainedComments();
-                        }
-                        boolean hasInterveningComment =
-                                CommentUtils.hasCommentBetweenStatements(blockContainedComments, prev, s);
-                        boolean currentStatementPrintsCommentBeforeCode =
-                                CommentUtils.hasLineOrBlockCommentPrintedBeforeNode(s);
-                        if (!hasInterveningComment
-                                && !currentStatementPrintsCommentBeforeCode) {
-                            printer.println();
-                        }
-                    }
-                }
-                s.accept(this, arg);
-                printer.println();
-                prev = s;
-            }
+            printStatements(block.getStatements(), arg);
             printOrphanCommentsEnding(block);
             printer.unindent();
             printer.print("}");
@@ -1306,7 +1679,7 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         }
     }
 
-    // Text blocks: R4 is soft — content is preserved verbatim; we do not reflow string interior.
+    // R4: print normalised AST text-block content without reflowing its interior.
     @Override
     public void visit(TextBlockLiteralExpr n, Void arg) {
         printOrphanCommentsBeforeThisChildNode(n);
@@ -1372,12 +1745,12 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         int flat = ctx.column() + SWITCH_GUARD_KEYWORD_WIDTH + WidthMeasurer.flatWidth(guard, fmt);
         if (flat <= fmt.lineLength()) {
             printer.print(" when ");
-            guard.accept(this, arg);
+            ctx.accept(guard, arg);
         } else {
             printer.println();
             ctx.printCont();
             printer.print("when ");
-            guard.accept(this, arg);
+            ctx.accept(guard, arg);
         }
     }
 
@@ -1392,20 +1765,39 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
         printComment(entry.getComment(), arg);
         boolean colonStyle = entry.getType() == SwitchEntry.Type.STATEMENT_GROUP;
         NodeList<Expression> labels = entry.getLabels();
+        var caseSuffix = CommentUtils.takeCaseLabelSuffix(entry);
+        List<Comment> suffix = caseSuffix.map(captured -> captured.comments).orElseGet(List::of);
+        if (caseSuffix.isPresent() && !caseSuffix.orElseThrow().followsLabelComment) {
+            printer.print(""); // Materialise the indent before measuring the label.
+            if (ctx.wouldExceedLineLength(caseLabelWidth(entry) + trailingCommentsWidth(suffix))) {
+                for (Comment comment : suffix) {
+                    printComment(Optional.of(comment), arg);
+                }
+                suffix = List.of();
+            }
+        }
         if (isNullOrEmpty(labels)) {
             printer.print("default");
+            inlineBlockComments.printAfterDefaultKeyword(entry, printer);
         } else {
             printer.print("case ");
-            argumentListFormatter.printCommaSeparatedExprs(labels, arg);
+            try (LayoutContext.SilentCloseable ignored =
+                    ctx.wrappedDelimitedListScope(argumentListFormatter.hasLineCommentedPattern(labels))) {
+                argumentListFormatter.printCommaSeparatedExprs(labels, arg);
+            }
             if (entry.isDefault()) {
                 printer.print(", default");
             }
         }
         entry.getGuard().ifPresent(guard -> printSwitchWhenGuard(guard, arg));
         printer.print(colonStyle ? ":" : " ->");
+        printTrailingComments(suffix);
         NodeList<Statement> stmts = entry.getStatements();
         if (stmts == null || stmts.isEmpty()) {
             printer.println();
+            printer.indent();
+            printOrphanCommentsEnding(entry);
+            printer.unindent();
             return;
         }
         boolean inlineArrow = !colonStyle
@@ -1415,15 +1807,43 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
             printer.print(" ");
             stmts.get(0).accept(this, arg);
             printer.println();
+            printer.indent();
+            printOrphanCommentsEnding(entry);
+            printer.unindent();
             return;
         }
         printer.println();
         printer.indent();
-        for (Statement s : stmts) {
-            s.accept(this, arg);
-            printer.println();
-        }
+        printStatements(stmts, arg);
+        printOrphanCommentsEnding(entry);
         printer.unindent();
+    }
+
+    private static int trailingCommentsWidth(List<Comment> comments) {
+        int width = 0;
+        for (Comment comment : comments) {
+            String content = comment instanceof LineComment ? comment.getContent().stripTrailing() : comment.getContent();
+            width += 1 + comment.getHeader().length() + content.length() + comment.getFooter().length();
+        }
+        return width;
+    }
+
+    private int caseLabelWidth(SwitchEntry entry) {
+        NodeList<Expression> labels = entry.getLabels();
+        if (labels.isEmpty()) {
+            return "default:".length();
+        }
+        int width = "case :".length() + 2 * (labels.size() - 1);
+        for (Expression label : labels) {
+            width += WidthMeasurer.flatWidth(label, fmt);
+        }
+        if (entry.isDefault()) {
+            width += ", default".length();
+        }
+        if (entry.getGuard().isPresent()) {
+            width += SWITCH_GUARD_KEYWORD_WIDTH + WidthMeasurer.flatWidth(entry.getGuard().orElseThrow(), fmt);
+        }
+        return width;
     }
 
 }

@@ -10,6 +10,7 @@ import net.jqwik.api.Arbitrary;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
+import net.jqwik.api.constraints.IntRange;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -326,6 +327,39 @@ class CanonicalRulesPropertyTest {
         String out = formatter(80, WrapStyle.BALANCED, true, 4).format(source);
         assertThat(count(source, "//")).isEqualTo(count(out, "//"));
         assertThat(count(source, "/*")).isEqualTo(count(out, "/*"));
+    }
+
+    // Rule 10: a header line comment prints once, on the first pass and at convergence, for any header shape
+    @Property(tries = 120)
+    void rule10_header_line_comment_prints_once_for_varied_headers(
+            @ForAll(IDENTIFIER_FORALL) String identifier,
+            @ForAll @IntRange(min = 0, max = 3) int clauses,
+            @ForAll WrapStyle wrapStyle,
+            @ForAll boolean multiline,
+            @ForAll boolean commentAfterName) {
+        String marker = "hdr_" + identifier;
+        String clauseText = switch (clauses) {
+            case 0 -> "";
+            case 1 -> "extends Base_" + identifier;
+            case 2 -> "implements Runnable";
+            default -> "extends Base_" + identifier + " implements Runnable, Other";
+        };
+        String head = "class H_" + identifier;
+        // A line comment after the name must end its line, so that header always wraps the clauses.
+        String source = commentAfterName
+                ? head + " // " + marker + "\n    " + clauseText + " {\n}\n"
+                : head + (clauseText.isEmpty() ? "" : (multiline ? "\n    " : " ") + clauseText)
+                        + " { // " + marker + "\n}\n";
+        FormatterConfig config = FormatterConfig.builder()
+                .lineLength(40)
+                .wrapStyle(wrapStyle)
+                .javaLanguageLevel(JavaLanguageLevel.of(17))
+                .build();
+        String firstPass = new Formatter(config, true).format(source);
+        String converged = new Formatter(config).format(source);
+        assertThat(count(firstPass, marker)).as("first pass of %s", source).isEqualTo(1);
+        assertThat(count(converged, marker)).as("converged output of %s", source).isEqualTo(1);
+        assertThat(new Formatter(config).format(converged)).as("idempotent for %s", source).isEqualTo(converged);
     }
 
     @Property(tries = 60)
