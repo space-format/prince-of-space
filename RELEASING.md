@@ -413,14 +413,30 @@ Check the deployment status at <https://central.sonatype.com/publishing/deployme
 Common causes: missing signatures, malformed POM, missing sources/javadoc. Fix the
 root cause, then re-run the workflow.
 
-If all errors are `already exists` for the same `groupId:artifactId:version`, a previous
-run likely published successfully and failed later in the workflow. The release workflow
-detects this duplicate-only case and continues (skipping re-publish) so tagging/GitHub
-Release can complete.
+### A release stopped after publishing started
 
-Use **Re-run failed jobs** to retry: it signs and uploads the files the build job already
-handed over. The publish job stops before signing if `vX.Y.Z` already points at another commit,
-for example when a run waited for approval while the same version was released.
+Just before it publishes to Maven Central, the Release workflow records its commit as
+`refs/release-commits/vX.Y.Z`. From then on only a run of that commit can finish that version.
+
+Use **Re-run failed jobs** on the run that stopped (GitHub allows this for 30 days): it signs
+and uploads the files its build job already handed over. Central reports every coordinate as
+`already exists`, so the run skips publishing and goes on to the tag and GitHub Release.
+
+A run of any other commit stops:
+
+- before signing, if the tag or the record names another commit;
+- at Central validation, if Central already has the version but neither names its commit (for
+  example, it was published by hand in the Portal).
+
+In the second case, confirm which commit built the published files, create the tag `vX.Y.Z`
+on it, and run that commit again.
+
+If publishing failed and the Portal shows that nothing was published, and you want to release
+a newer commit as the same version, delete the record first:
+
+```bash
+gh api -X DELETE repos/space-format/prince-of-space/git/refs/release-commits/vX.Y.Z
+```
 
 The release workflow is retry-safe for post-publish steps: it skips tag creation/push if
 `vX.Y.Z` already exists, updates an existing GitHub Release by re-uploading assets
