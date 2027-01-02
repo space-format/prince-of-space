@@ -166,7 +166,8 @@ val docsSite = tasks.register<Exec>("docsSite") {
     inputs.file(layout.projectDirectory.file("mkdocs.yml"))
     inputs.dir(layout.projectDirectory.dir("docs"))
     outputs.dir(layout.projectDirectory.dir("_site"))
-    // After the strict build: the site index exists, every nav page exists, and no built page loads Google fonts.
+    // Zensical's strict build passes with a navigation page that does not exist, an unknown plugin name or a lost
+    // site_dir, so the checks after it catch each of those.
     commandLine(
         "sh",
         "-lc",
@@ -178,7 +179,7 @@ val docsSite = tasks.register<Exec>("docsSite") {
         grep -oE '[^ ]+[.]md' mkdocs.yml | while read page; do
             test -f "docs/${'$'}page" || { echo "nav page is missing: docs/${'$'}page" >&2; exit 1; }
         done
-        if grep -rqE '(https?:)?//fonts[.](googleapis|gstatic)[.]com' _site --include='*.html'; then
+        if grep -rqE '//fonts[.](googleapis|gstatic)[.]com' _site --include='*.html'; then
             echo "a built page loads Google fonts: the privacy plugin is not applied" >&2
             exit 1
         fi
