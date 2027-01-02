@@ -303,7 +303,7 @@ The workflow will:
 1. Infer the next version from git tags + conventional commits (see below)
 2. Run the full test suite
 3. Build all artifacts (`core`, `spotless`, `core-bundled`, `cli`), unsigned, into the local staging directory
-4. Build downloadable assets: CLI shadow JAR, IntelliJ plugin ZIP, VS Code `.vsix` (VS Code `package.json` version is set in CI to match the release). **This runs before any Sonatype upload** so a failed IDE or VS Code build does not leave Maven Central already published without matching release assets.
+4. Build downloadable assets: CLI shadow JAR, IntelliJ plugin ZIP, VS Code `.vsix` (VS Code `package.json` version is set in CI to match the release). The `.vsix` includes the CLI JAR built by this run, so its users do not download the JAR; the standalone JAR stays a release asset for command-line use and for overriding the included one. **This runs before any Sonatype upload** so a failed IDE or VS Code build does not leave Maven Central already published without matching release assets.
 5. After approval, GPG-sign the Maven files, bundle them and upload to Sonatype Central Portal
 6. Poll until the bundle is **VALIDATED** (checksums, signatures, POM requirements)
 7. Publish the deployment (artifacts available on Maven Central within ~15 minutes)

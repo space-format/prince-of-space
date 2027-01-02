@@ -79,6 +79,16 @@ jobs:
           cache: npm
           cache-dependency-path: modules/vscode-extension/package-lock.json
 
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Build the CLI JAR that the package includes
+        run: ./gradlew :cli:vscodeExtensionJar --no-daemon
+
       - name: Compile, test, and validate package
         working-directory: modules/vscode-extension
         run: |

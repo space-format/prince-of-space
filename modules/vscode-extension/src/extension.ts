@@ -1,8 +1,28 @@
+import * as path from "path";
 import * as vscode from "vscode";
-import { disposeFormatterDaemons, formatJavaSource, resolveCliJar } from "./formatter";
+import { disposeFormatterDaemons, formatJavaSource } from "./formatter";
 import { FormatterOptions, validateFormatterOptions } from "./cliArgs";
 
+/** The JAR to run: `princeOfSpace.cliJar` when set, otherwise the one packed into the extension. */
+async function resolveCliJar(override: string | undefined, bundledJar: string): Promise<string> {
+  const explicit = override?.trim();
+  const jar = explicit
+    ? path.resolve(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? "", explicit)
+    : bundledJar;
+  try {
+    await vscode.workspace.fs.stat(vscode.Uri.file(jar));
+    return jar;
+  } catch {
+    throw new Error(
+      explicit
+        ? `princeOfSpace.cliJar points to a file that does not exist: ${jar}`
+        : `the formatter JAR is missing from the extension (${jar}); reinstall the extension.`,
+    );
+  }
+}
+
 async function formatJavaDocument(
+  bundledJar: string,
   document: vscode.TextDocument,
   token: vscode.CancellationToken,
 ): Promise<vscode.TextEdit[] | undefined> {
@@ -10,14 +30,7 @@ async function formatJavaDocument(
     return [];
   }
   const cfg = vscode.workspace.getConfiguration("princeOfSpace");
-  const jar = await resolveCliJar(cfg.get<string>("cliJar"), token);
-  if (!jar) {
-    void vscode.window.showErrorMessage(
-      "Prince of Space: set princeOfSpace.cliJar or build the CLI (./gradlew :cli:shadowJar) so modules/cli/build/libs/prince-of-space-cli-*.jar exists.",
-    );
-    return [];
-  }
-  const javaBin = cfg.get<string>("javaExecutable") ?? "java";
+  const javaBin = cfg.get<string>("javaExecutable")?.trim() || "java";
   const opts: FormatterOptions = {
     javaVersion: cfg.get<number>("javaVersion") ?? 17,
     indentStyle: cfg.get<string>("indentStyle") ?? "SPACES",
@@ -34,7 +47,11 @@ async function formatJavaDocument(
   }
   const sourceText = document.getText();
   try {
+    const jar = await resolveCliJar(cfg.get<string>("cliJar"), bundledJar);
     const formatted = await formatJavaSource(javaBin, jar, opts, sourceText, token);
+    if (formatted === null) {
+      return [];
+    }
     const full = new vscode.Range(document.positionAt(0), document.positionAt(sourceText.length));
     return [vscode.TextEdit.replace(full, formatted)];
   } catch (e) {
@@ -45,6 +62,7 @@ async function formatJavaDocument(
 }
 
 export function activate(context: vscode.ExtensionContext): void {
+  const bundledJar = context.asAbsolutePath(path.join("cli", "prince-of-space-cli.jar"));
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration("princeOfSpace")) {
@@ -55,7 +73,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   context.subscriptions.push(
     vscode.languages.registerDocumentFormattingEditProvider({ language: "java" }, {
-      provideDocumentFormattingEdits: (doc, _opt, tok) => formatJavaDocument(doc, tok),
+      provideDocumentFormattingEdits: (doc, _opt, tok) => formatJavaDocument(bundledJar, doc, tok),
     }),
   );
 
@@ -68,7 +86,7 @@ export function activate(context: vscode.ExtensionContext): void {
       }
       const tokenSource = new vscode.CancellationTokenSource();
       try {
-        const edits = await formatJavaDocument(editor.document, tokenSource.token);
+        const edits = await formatJavaDocument(bundledJar, editor.document, tokenSource.token);
         if (edits && edits.length > 0) {
           await editor.edit((eb) => {
             for (const ed of edits) {

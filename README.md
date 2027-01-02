@@ -206,7 +206,7 @@ The extension is not on the Visual Studio Marketplace, so you install it from a 
 4. Open a Java file and run **Prince of Space: Format Document** from the Command Palette.
 <!-- --8<-- [end:vscode] -->
 
-The `modules/vscode-extension/` directory contains a TypeScript extension that registers a Java formatting provider. It delegates to the CLI shadow JAR, resolving `modules/cli/build/libs/prince-of-space-cli-*.jar` from the workspace unless `princeOfSpace.cliJar` is set. See the [extension README](modules/vscode-extension/README.md) for setup and settings.
+The `modules/vscode-extension/` directory contains a TypeScript extension that registers a Java formatting provider. From the release after 2.4.2, the VSIX includes the CLI JAR built by the same release, so it needs only a Java 17+ runtime; `princeOfSpace.cliJar` overrides the included JAR. The VSIX is attached to each [GitHub release](https://github.com/space-format/prince-of-space/releases). See the [extension README](modules/vscode-extension/README.md) for requirements and settings.
 
 ## API
 

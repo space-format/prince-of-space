@@ -388,3 +388,11 @@ Use it as the primary source of *why* design choices exist.
 - **Rationale:** Such a comment usually labels what just ended (`// end if`, `// checkProperty(String)`, `// otherwise, use the default`). On its own line below, it reads as a note about the next code. Moving it above the block instead was rejected: many of these comments say `end` or `else` and would then read wrongly, comments inside the block would change order, and end markers such as `// CHECKSTYLE:ON` would move before what they close. google-java-format and palantir-java-format also keep these comments beside the brace.
 - **Consequences:** Some lines pass the line length. Comments that an earlier release already moved to their own line stay there, because nothing records where they were.
 - **Related docs:** `docs/canonical-formatting-rules.md` (Rule 10), `docs/formatting-rules.md`, the `notes.md` of showroom scenarios 92, 93 and 95
+
+### TDR-044: The VS Code extension includes the CLI JAR
+- **Date:** 2027-01
+- **Status:** Accepted
+- **Decision:** The VSIX packs the CLI shadow JAR built for the same version and runs it by default. `princeOfSpace.cliJar` overrides it. The extension no longer searches the workspace for a JAR.
+- **Rationale:** An installed extension must format with only a Java 17+ runtime present.
+- **Consequences:** The VSIX is a few MB instead of a few KB, and packaging it needs `:cli:vscodeExtensionJar` to have run. Opening a folder no longer selects a JAR from inside it.
+- **Related docs:** `modules/vscode-extension/README.md`, `RELEASING.md`

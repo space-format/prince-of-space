@@ -88,4 +88,4 @@ Run `mvn generate-sources spotless:apply` (or wire `spotless:check`/`spotless:ap
 
 ## VS Code extension upgrade (old VSIX ID)
 
-New VSIX packages use the ID `space-format.prince-of-space`. If you installed the previous `agustafson.prince-of-space` VSIX, uninstall it before installing the new one and update `editor.defaultFormatter` if it names the old ID. See the [VSIX upgrade instructions](https://github.com/space-format/prince-of-space/blob/main/modules/vscode-extension/README.md#installing-and-upgrading-a-released-vsix).
+New VSIX packages use the ID `space-format.prince-of-space`. If you installed the previous `agustafson.prince-of-space` VSIX, uninstall it before installing the new one and update `editor.defaultFormatter` if it names the old ID. See the [VSIX upgrade instructions](https://github.com/space-format/prince-of-space/blob/main/modules/vscode-extension/README.md#upgrading-from-the-previous-extension-id).
