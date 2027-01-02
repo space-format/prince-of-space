@@ -1,4 +1,4 @@
-Goal: Make Rule 3 continuation behavior match the properties above and align showroom Java 25 / balanced / closingParenOnNewLine=true (and related goldens) without breaking
+<!-- Goal: Make Rule 3 continuation behavior match the properties above and align showroom Java 25 / balanced / closingParenOnNewLine=true (and related goldens) without breaking -->
 idempotency.
 
 

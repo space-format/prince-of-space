@@ -158,7 +158,7 @@ Use one command for local docs verification:
 ./gradlew docsSite
 ```
 
-This task runs the Gradle MkDocs plugin (with dependencies from `docs/requirements.txt`) and performs `mkdocs build --strict --site-dir _site`.
+This task runs the Gradle MkDocs plugin (with dependencies from `docs/requirements.txt`) and performs `zensical build --strict -f mkdocs.yml`, which writes the site to `_site`.
 
 To build the interactive comparator (and run the four external formatters via Spotless) into `build/compare.html`, run:
 

@@ -174,12 +174,12 @@ val generateCompareHtml by tasks.registering(Exec::class) {
 
 val docsSite = tasks.register<Exec>("docsSite") {
     group = "documentation"
-    description = "Build docs site with strict MkDocs checks into _site."
+    description = "Build docs site with strict Zensical checks into _site."
     dependsOn("pipInstall")
     inputs.file(layout.projectDirectory.file("mkdocs.yml"))
     inputs.dir(layout.projectDirectory.dir("docs"))
     outputs.dir(layout.projectDirectory.dir("_site"))
-    commandLine("sh", "-lc", "set -eu; ./.gradle/python/bin/python -m mkdocs build --strict --site-dir _site -f mkdocs.yml")
+    commandLine("sh", "-lc", "set -eu; ./.gradle/python/bin/zensical build --strict -f mkdocs.yml")
 }
 tasks.register("generateDocs") {
     group = "documentation"

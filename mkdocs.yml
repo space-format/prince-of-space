@@ -7,6 +7,7 @@ edit_uri: edit/main/docs/
 
 theme:
   name: material
+  variant: classic
   palette:
     - scheme: default
       primary: deep purple
@@ -33,6 +34,13 @@ theme:
 
 plugins:
   - search
+  - privacy
+
+extra_css:
+  - stylesheets/access.css
+
+extra_javascript:
+  - javascripts/access.js
 
 markdown_extensions:
   - admonition
@@ -42,7 +50,7 @@ markdown_extensions:
   - pymdownx.details
   - pymdownx.superfences
   - pymdownx.highlight:
-      anchor_linenums: true
+      anchor_linenums: false
   - pymdownx.tabbed:
       alternate_style: true
   - tables
@@ -50,6 +58,7 @@ markdown_extensions:
       permalink: true
 
 docs_dir: docs
+site_dir: _site
 
 nav:
   - Home: index.md
