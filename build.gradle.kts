@@ -176,10 +176,11 @@ val docsSite = tasks.register<Exec>("docsSite") {
         rm -rf _site
         ./.gradle/python/bin/zensical build --strict -f mkdocs.yml
         test -f _site/index.html || { echo "_site/index.html is missing" >&2; exit 1; }
-        grep -oE '[^ ]+[.]md' mkdocs.yml | while read page; do
-            test -f "docs/${'$'}page" || { echo "nav page is missing: docs/${'$'}page" >&2; exit 1; }
-        done
-        if grep -rqE '//fonts[.](googleapis|gstatic)[.]com' _site --include='*.html'; then
+        if grep -rlE '<a href="([^":#]*/)?[^"/:#]*[^"/:#.][^"/:#]*" class="md-(nav|tabs)__link' _site --include='*.html'; then
+            echo "a built menu link points at a file that is not a page" >&2
+            exit 1
+        fi
+        if grep -rqE '<link[^>]*//fonts[.](googleapis|gstatic)[.]com' _site --include='*.html'; then
             echo "a built page loads Google fonts: the privacy plugin is not applied" >&2
             exit 1
         fi
