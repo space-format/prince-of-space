@@ -690,34 +690,39 @@ final class CommentUtils {
         previousCodeToken(keyword).ifPresent(left -> {
             Position start = left.getRange().orElseThrow().end;
             Position end = keyword.getRange().orElseThrow().begin;
-            // The gap prints as one group, or stays wholly where the usual placement puts it.
-            if (!standsApartFromKeyword(left, keyword)) {
-                return;
-            }
-            List<Comment> comments = takeCommentsBetween(statement, start, end, comment -> true);
-            if (!comments.isEmpty()) {
-                owner.setData(BEFORE_KEYWORD, new KeywordGap(end, comments));
-            }
+            keywordGapEnd(left, keyword).ifPresent(limit -> {
+                List<Comment> comments = takeCommentsBetween(statement, start, limit, comment -> true);
+                if (!comments.isEmpty()) {
+                    owner.setData(BEFORE_KEYWORD, new KeywordGap(end, comments));
+                }
+            });
         });
     }
 
     /**
-     * True when no comment between {@code left} and {@code keyword} shares the keyword's line, and none starts
-     * on the line of {@code left} and runs past it.
+     * Returns where the comments that print between a brace and its keyword end. That is the keyword, or the
+     * end of the brace's line when a later comment shares the keyword's line and so stays where it usually
+     * prints. Empty when the keyword, or a comment running past the line, starts on the brace's line.
      */
     @SuppressWarnings({IDENTITY_COMPARISON, PMD_IDENTITY_COMPARISON})
-    private static boolean standsApartFromKeyword(JavaToken left, JavaToken keyword) {
-        int leftLine = left.getRange().orElseThrow().end.line;
-        int keywordLine = keyword.getRange().orElseThrow().begin.line;
+    private static Optional<Position> keywordGapEnd(JavaToken left, JavaToken keyword) {
+        int braceLine = left.getRange().orElseThrow().end.line;
+        Position keywordBegin = keyword.getRange().orElseThrow().begin;
+        if (keywordBegin.line == braceLine) {
+            return Optional.empty();
+        }
+        boolean shared = false;
         for (var token = left.getNextToken().orElseThrow(); token != keyword;
                 token = token.getNextToken().orElseThrow()) {
             var range = token.getRange().orElseThrow();
-            if (token.getCategory().isComment() && (range.end.line == keywordLine
-                    || range.begin.line == leftLine && range.end.line != leftLine)) {
-                return false;
+            if (token.getCategory().isComment()) {
+                if (range.begin.line == braceLine && range.end.line != braceLine) {
+                    return Optional.empty();
+                }
+                shared |= range.end.line == keywordBegin.line;
             }
         }
-        return true;
+        return Optional.of(shared ? new Position(braceLine + 1, 1) : keywordBegin);
     }
 
     static Optional<KeywordGap> takeBeforeKeywordComments(Node owner) {

@@ -1057,6 +1057,8 @@ final class PrincePrettyPrinterVisitor extends DefaultPrettyPrinterVisitor {
                 c.accept(this, arg);
             } else {
                 printBeforeKeyword(previous, before, arg);
+                // A comment left out of the gap still prints where it does without one.
+                printOrphanCommentsBeforeThisChildNode(c);
                 printComment(c.getComment(), arg);
                 printer.print("catch (");
                 c.getParameter().accept(this, arg);

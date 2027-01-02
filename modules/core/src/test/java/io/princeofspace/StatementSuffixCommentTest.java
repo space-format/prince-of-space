@@ -812,15 +812,12 @@ class StatementSuffixCommentTest {
     @ParameterizedTest
     @ValueSource(strings = {"catch (E e)", "finally", "while (x);"})
     void commentsInAGapThatDoesNotStandApartFromItsKeyword_areAllKeptInOrder(String keyword) {
-        String start = keyword.startsWith("while") ? "do {\n    a();\n" : "try {\n    a();\n";
-        String end = keyword.startsWith("while") ? "\n" : " {\n}\n";
         for (String gap : new String[] {
-            "} /* first\n continued */\n// second\n", "}\n/* first */ /* second */ "
+            "} /* one\n continued */\n// two\n", "}\n/* one */ /* two */ "
         }) {
-            String formatted = new Formatter(CONFIG).format(inMethod(start + gap + keyword + end));
-            assertThat(formatted).containsOnlyOnce("first").containsOnlyOnce("second");
-            assertThat(formatted.indexOf("first")).isLessThan(formatted.indexOf("second"));
-            assertThat(new Formatter(CONFIG).format(formatted)).isEqualTo(formatted);
+            String formatted = formatGap(gap, keyword);
+            assertThat(formatted).containsOnlyOnce("one").containsOnlyOnce("two");
+            assertThat(formatted.indexOf("one")).isLessThan(formatted.indexOf("two"));
         }
     }
 
@@ -830,6 +827,25 @@ class StatementSuffixCommentTest {
         String formatted = new Formatter(CONFIG).format(source);
         assertThat(formatted).contains("} finally /* note */");
         assertThat(new Formatter(CONFIG).format(formatted)).isEqualTo(formatted);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"catch (E e)", "finally", "while (x);"})
+    void commentBesideABrace_staysThereWhenALaterCommentSharesTheKeywordsLine(String keyword) {
+        String formatted = formatGap("} // alpha\n// beta\n/* gamma */ ", keyword);
+        assertThat(formatted).contains("} // alpha\n")
+                .containsOnlyOnce("alpha").containsOnlyOnce("beta").containsOnlyOnce("gamma");
+        assertThat(formatted.indexOf("beta")).isLessThan(formatted.indexOf("gamma"));
+    }
+
+    /** Formats {@code gap} between a brace and {@code keyword}, and asserts that a second format changes nothing. */
+    private static String formatGap(String gap, String keyword) {
+        boolean loop = keyword.startsWith("while");
+        String source = inMethod((loop ? "do {\n    a();\n" : "try {\n    a();\n")
+                + gap + keyword + (loop ? "\n" : " {\n}\n"));
+        String formatted = new Formatter(CONFIG).format(source);
+        assertThat(new Formatter(CONFIG).format(formatted)).isEqualTo(formatted);
+        return formatted;
     }
 
     private static void assertSingleCopy(int level, boolean trailingCommas, String input, String expected) {
