@@ -3,7 +3,6 @@
 ## Your first fix
 
 The short path from an open issue to a merged fix in the formatter. You need Git and [JDK 21 or newer](#build-jdk).
-Each step links to the section that says more.
 
 ### 1. Claim the issue
 
@@ -56,7 +55,9 @@ because of the bug:
 ./gradlew :core:test --tests CommentPreservationTest
 ```
 
-**For a scenario**, [create its folder and `input.java`](showroom-scenarios.md#adding-or-changing-a-scenario), then run:
+**For a scenario**, [create its folder](showroom-scenarios.md#adding-or-changing-a-scenario) and
+[write its `input.java`](showroom-scenarios.md#writing-inputjava), with the Java from the issue inside `class Scenario`.
+Then run:
 
 ```bash
 REGENERATE_SHOWROOM=true ./gradlew :core:test --tests RegenerateShowroomGoldens
