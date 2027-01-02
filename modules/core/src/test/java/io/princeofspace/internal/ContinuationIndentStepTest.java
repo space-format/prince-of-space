@@ -1,15 +1,16 @@
 package io.princeofspace.internal;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.princeofspace.Formatter;
 import io.princeofspace.model.FormatterConfig;
 import io.princeofspace.model.JavaLanguageLevel;
 import io.princeofspace.model.WrapStyle;
-import net.jqwik.api.Arbitraries;
-import net.jqwik.api.Arbitrary;
-import net.jqwik.api.ForAll;
-import net.jqwik.api.Property;
-import net.jqwik.api.Provide;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -22,13 +23,48 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@code (} line but the closing {@code ) ->} line used an extra {@code indentSize} (showroom
  * scenario 44 around the {@code ) ->} line).
  */
-@SuppressWarnings("PMD.TestClassWithoutTestCases")
-@SuppressFBWarnings(
-        value = "VA_FORMAT_STRING_USES_NEWLINE",
-        justification = "Java text blocks; SpotBugs text block false positive")
-class ContinuationIndentStepPropertyTest {
+class ContinuationIndentStepTest {
 
-    private static final String IDENTIFIER_FORALL = "identifier";
+    private static final String PARENTHESIZED_LAMBDA_SOURCE =
+            """
+            import java.util.Map;
+            import java.util.Optional;
+            import java.util.concurrent.CompletableFuture;
+            import java.util.function.BiFunction;
+
+            class C_sample {
+                void m() {
+                    BiFunction<
+                            Map.Entry<String, java.util.List<Optional<CompletableFuture<String>>>>,
+                            Map.Entry<String, java.util.List<Optional<CompletableFuture<String>>>>,
+                            Integer> cmp_sample =
+                            (
+                                            Map.Entry<String, java.util.List<Optional<CompletableFuture<String>>>> left_sample,
+                                            Map.Entry<String, java.util.List<Optional<CompletableFuture<String>>>> right_sample
+                                    ) -> left_sample.getKey().compareTo(right_sample.getKey());
+                }
+            }
+            """;
+
+    private static final String NESTED_LAMBDA_CHAIN_SOURCE =
+            """
+            import java.util.List;
+            import java.util.concurrent.ExecutorService;
+
+            class C_sample {
+                private List<String> items;
+                private ExecutorService executorService;
+
+                void m_sample() {
+                    items.forEach(outerLine -> executorService.submit(() -> items.stream().filter(inner -> inner != null && inner.compareTo(outerLine) != 0).forEach(innerLine -> {
+                        Runnable scoped = () -> System.out.println(innerLine + outerLine + "showroom-scenario63-nested-tail-extra-long-symbolic-handle-sample");
+                        scoped.run();
+                    })));
+                }
+            }
+            """;
+
+    private static final String INDENT_AND_CLOSER = "indentSize={0} closingParenOnNewLine={1}";
 
     /**
      * Between any two consecutive non-blank lines, an increase in leading space count must not
@@ -36,14 +72,11 @@ class ContinuationIndentStepPropertyTest {
      * indentSize}) as the maximum <em>per line transition</em> unless a narrower Rule 7 chain step
      * ({@code indentSize}) applies — chain steps are smaller and therefore allowed.
      */
-    @Property(tries = 120)
-    void rule3_singleLineIndentIncrease_neverExceedsTwoIndentSteps(
-            @ForAll(IDENTIFIER_FORALL) String identifier,
-            @ForAll("indentSizes") int indentSize,
-            @ForAll("closingParenOnNewLine") boolean closingParenOnNewLine) {
-        String source = parenthesizedLambdaBiFunctionSource(identifier);
+    @ParameterizedTest(name = INDENT_AND_CLOSER + " name={2}")
+    @MethodSource("lambdaShapes")
+    void rule3_singleLineIndentIncrease_neverExceedsTwoIndentSteps(int indentSize, boolean closingParenOnNewLine, String name) {
         Formatter formatter = formatter(72, WrapStyle.BALANCED, closingParenOnNewLine, indentSize, JavaLanguageLevel.of(21));
-        String once = formatter.format(source);
+        String once = formatter.format(PARENTHESIZED_LAMBDA_SOURCE.replace("sample", name));
         String twice = formatter.format(once);
         assertThat(twice).as("idempotency").isEqualTo(once);
 
@@ -57,14 +90,11 @@ class ContinuationIndentStepPropertyTest {
      * standalone {@code '('} line (Rule 8: closing delimiter on its own line at the opener's
      * indentation column).
      */
-    @Property(tries = 80)
-    void rule8_parenthesizedLambdaClosing_paren_arrow_aligns_openParenLine(
-            @ForAll(IDENTIFIER_FORALL) String identifier,
-            @ForAll("indentSizes") int indentSize,
-            @ForAll("closingParenOnNewLine") boolean closingParenOnNewLine) {
-        String source = parenthesizedLambdaBiFunctionSource(identifier);
+    @ParameterizedTest(name = INDENT_AND_CLOSER + " name={2}")
+    @MethodSource("lambdaShapes")
+    void rule8_parenthesizedLambdaClosing_paren_arrow_aligns_openParenLine(int indentSize, boolean closingParenOnNewLine, String name) {
         Formatter formatter = formatter(72, WrapStyle.BALANCED, closingParenOnNewLine, indentSize, JavaLanguageLevel.of(21));
-        String out = formatter.format(source);
+        String out = formatter.format(PARENTHESIZED_LAMBDA_SOURCE.replace("sample", name));
         assertThat(formatter.format(out)).as("idempotency").isEqualTo(out);
 
         String[] lines = out.split("\\R", -1);
@@ -90,18 +120,28 @@ class ContinuationIndentStepPropertyTest {
                 .isEqualTo(openIndent);
     }
 
-    @Property(tries = 80)
-    void rule3_nestedLambdaChainIndentIncrease_neverExceedsTwoIndentSteps(
-            @ForAll(IDENTIFIER_FORALL) String identifier,
-            @ForAll("indentSizes") int indentSize,
-            @ForAll("closingParenOnNewLine") boolean closingParenOnNewLine) {
-        String source = nestedLambdaChainSource(identifier);
+    @ParameterizedTest(name = INDENT_AND_CLOSER)
+    @CsvSource({"4, true", "4, false", "8, true", "8, false"})
+    void rule3_nestedLambdaChainIndentIncrease_neverExceedsTwoIndentSteps(int indentSize, boolean closingParenOnNewLine) {
         Formatter formatter = formatter(90, WrapStyle.BALANCED, closingParenOnNewLine, indentSize, JavaLanguageLevel.of(25));
-        String once = formatter.format(source);
+        String once = formatter.format(NESTED_LAMBDA_CHAIN_SOURCE);
         String twice = formatter.format(once);
         assertThat(twice).as("idempotency").isEqualTo(once);
 
         assertConsecutiveIndentIncreasesBounded(once, indentSize);
+    }
+
+    /** At indent size 4 the lambda body stays on the closing line with a 4-letter name and wraps with a longer one. */
+    static List<Arguments> lambdaShapes() {
+        List<Arguments> shapes = new ArrayList<>();
+        for (int indentSize : new int[] {4, 8}) {
+            for (boolean closingParenOnNewLine : new boolean[] {true, false}) {
+                for (String name : new String[] {"sample", "abcd"}) {
+                    shapes.add(Arguments.of(indentSize, closingParenOnNewLine, name));
+                }
+            }
+        }
+        return shapes;
     }
 
     private static void assertConsecutiveIndentIncreasesBounded(String formatted, int indentSize) {
@@ -127,68 +167,6 @@ class ContinuationIndentStepPropertyTest {
             }
             prevNonBlank = i;
         }
-    }
-
-    private static String parenthesizedLambdaBiFunctionSource(String identifier) {
-        return """
-                import java.util.Map;
-                import java.util.Optional;
-                import java.util.concurrent.CompletableFuture;
-                import java.util.function.BiFunction;
-
-                class C_%s {
-                    void m() {
-                        BiFunction<
-                                Map.Entry<String, java.util.List<Optional<CompletableFuture<String>>>>,
-                                Map.Entry<String, java.util.List<Optional<CompletableFuture<String>>>>,
-                                Integer> cmp_%s =
-                                (
-                                                Map.Entry<String, java.util.List<Optional<CompletableFuture<String>>>> left_%s,
-                                                Map.Entry<String, java.util.List<Optional<CompletableFuture<String>>>> right_%s
-                                        ) -> left_%s.getKey().compareTo(right_%s.getKey());
-                    }
-                }
-                """
-                .formatted(identifier, identifier, identifier, identifier, identifier, identifier);
-    }
-
-    private static String nestedLambdaChainSource(String identifier) {
-        return """
-                import java.util.List;
-                import java.util.concurrent.ExecutorService;
-
-                class C_%s {
-                    private List<String> items;
-                    private ExecutorService executorService;
-
-                    void m_%s() {
-                        items.forEach(outerLine -> executorService.submit(() -> items.stream().filter(inner -> inner != null && inner.compareTo(outerLine) != 0).forEach(innerLine -> {
-                            Runnable scoped = () -> System.out.println(innerLine + outerLine + "showroom-scenario63-nested-tail-extra-long-symbolic-handle-%s");
-                            scoped.run();
-                        })));
-                    }
-                }
-                """
-                .formatted(identifier, identifier, identifier);
-    }
-
-    @Provide
-    Arbitrary<String> identifier() {
-        return Arbitraries.strings().withCharRange('a', 'z').ofMinLength(4).ofMaxLength(8);
-    }
-
-    /**
-     * Rule 3 ties continuation to {@code 2 * indentSize}; indent sizes outside {@code {4, 8}} are omitted until
-     * non-default indent sizes are exercised consistently in integration tests.
-     */
-    @Provide
-    Arbitrary<Integer> indentSizes() {
-        return Arbitraries.of(4, 8);
-    }
-
-    @Provide
-    Arbitrary<Boolean> closingParenOnNewLine() {
-        return Arbitraries.of(true, false);
     }
 
     private static Formatter formatter(

@@ -23,13 +23,6 @@ updates:
           - "version-update:semver-major"
           - "version-update:semver-minor"
           - "version-update:semver-patch"
-      # Kept at 1.9.3: jqwik 1.10.2 prints a message to test runs that tells
-      # AI agents not to use the library and to disregard its test results.
-      # These rules do not filter security-only updates.
-      - dependency-name: "net.jqwik:jqwik"
-        update-types:
-          - "version-update:semver-major"
-          - "version-update:semver-minor"
 
   - package-ecosystem: "github-actions"
     directory: "/"
