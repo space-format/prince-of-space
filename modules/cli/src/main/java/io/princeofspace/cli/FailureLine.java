@@ -21,8 +21,12 @@ final class FailureLine {
     private static final Pattern BEFORE_FIRST_TOKEN =
             Pattern.compile("(?:#![^\r\n]*)?(?:\\s++|//[^\r\n]*+|/\\*(?s:.*?)\\*/)*+");
 
-    /** The parser lists every token it would have accepted, often a hundred of them. */
-    private static final Pattern EXPECTED_TOKENS = Pattern.compile(", expected one of .*");
+    /**
+     * The parser ends with every token it would have accepted, often a hundred of them: {@code "class" <IDENTIFIER>}.
+     * Matching the whole list keeps a string literal before it that holds the same words.
+     */
+    private static final Pattern EXPECTED_TOKENS =
+            Pattern.compile(", expected one of(?: ++(?:\"(?:\\\\.|[^\"\\\\])*+\"|<[^>]*+>))++$");
 
     private FailureLine() {}
 
