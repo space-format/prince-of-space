@@ -172,14 +172,23 @@ Neither `build/compare.html` nor external formatter outputs are committed to git
 
 ## Project picture
 
-`docs/images/prince-of-space.png` is the project's picture, shown in the README and on the docs home page. It is the space-format organization's picture, 460 x 460 pixels. `social-preview.png` beside it is made for the repository's social preview, which a maintainer sets under **Settings → General → Social preview**. It is made from the picture with [ImageMagick](https://imagemagick.org/); after changing the picture, make it again:
+`docs/images/prince-of-space.png` is the project's picture, shown on the docs home page. It is the space-format organization's picture, 460 x 460 pixels. `readme-card.png` and `social-preview.png` beside it are made from it with [ImageMagick](https://imagemagick.org/); after changing the picture, make them again.
+
+`readme-card.png` is what the README shows: the picture with the project's own "PRINCE of SPACE" lettering beneath it on the same ground, 460 x 660 pixels. The lettering is `prince-of-space-title.png`, set in Superclarendon Black Italic, a font that comes with macOS; it is not the film poster's lettering. Make the card again after changing either:
+
+```bash
+cd docs/images
+magick -size 460x660 xc:'#25292D' prince-of-space.png -gravity north -composite prince-of-space-title.png -gravity south -composite \( +clone -fill black -colorize 100 -fill white -draw "roundrectangle 0,0 459,659 57,57" \) -alpha off -compose CopyOpacity -composite -depth 8 -strip -define png:exclude-chunks=date,time readme-card.png
+```
+
+`social-preview.png` is made for the repository's social preview, which a maintainer sets under **Settings → General → Social preview**:
 
 ```bash
 cd docs/images
 magick -size 1280x640 xc:'#25292D' prince-of-space.png -gravity south -composite -depth 8 -strip -define png:exclude-chunks=date,time social-preview.png
 ```
 
-- **Source:** designed by project maintainer [@bric3](https://github.com/bric3) for the [space-format](https://github.com/space-format) organization.
+- **Source:** the picture was designed by project maintainer [@bric3](https://github.com/bric3) for the [space-format](https://github.com/space-format) organization; the lettering was set for this project.
 - **Terms:** none are recorded for the picture itself. Ask the maintainers before using it outside this project.
 
 ## Dependency declarations
