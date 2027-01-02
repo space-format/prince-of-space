@@ -13,8 +13,8 @@ import net.ltgt.gradle.errorprone.errorprone
 buildscript {
     dependencies {
         constraints {
-            // Raises the version the MkDocs plugin brings in through Testcontainers.
-            // Remove once the MkDocs plugin resolves commons-compress 1.28.0 or newer by itself.
+            // Raises the version the Python plugin (ru.vyarus.use-python) brings in through Testcontainers.
+            // Remove once the Python plugin resolves commons-compress 1.28.0 or newer by itself.
             classpath(libs.commons.compress)
         }
     }

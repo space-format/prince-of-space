@@ -36,6 +36,8 @@
         }
       }
       sync();
+      // Fonts load after this script runs and can change how wide a table is, so measure again then.
+      window.addEventListener("load", sync);
       window.addEventListener("resize", sync);
     });
   }
