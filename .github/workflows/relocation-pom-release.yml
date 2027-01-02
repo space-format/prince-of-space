@@ -6,7 +6,7 @@ name: Relocation POM release
 #
 # `build` runs Gradle with no environment and no release credentials. `publish` waits for
 # approval of the `release` environment and runs no action, Gradle, npm or container, because
-# it holds the signing key. A dry run ends after `build`.
+# it holds the signing key. A dry run waits for that approval too, and signs nothing.
 on:
   workflow_dispatch:
     inputs:
@@ -91,7 +91,6 @@ jobs:
         run: ./gradlew stageRelocationPoms verifyRelocationPoms --no-daemon -PrelocationVersion="$RELOCATION_VERSION"
 
       - name: Collect relocation POMs and checksums
-        if: ${{ !inputs.dry_run }}
         run: |
           set -euo pipefail
           mkdir relocation-files
@@ -101,7 +100,6 @@ jobs:
           mv "$RUNNER_TEMP/SHA256SUMS" SHA256SUMS
 
       - name: Hand over relocation POMs
-        if: ${{ !inputs.dry_run }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: relocation-files
@@ -109,16 +107,10 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-      - name: Report dry-run result
-        if: ${{ inputs.dry_run }}
-        run: |
-          echo "Dry run passed: four relocation POMs were staged and validated; no signing or publication occurred."
-
   # Holds the signing key and the Central token. No `uses:`, Gradle, npm or container here.
   publish:
     name: Publish old-group relocation POMs
     needs: build
-    if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -151,6 +143,7 @@ jobs:
             <(find . ! -type d ! -path ./SHA256SUMS | LC_ALL=C sort)
 
       - name: Sign relocation POMs
+        if: ${{ !inputs.dry_run }}
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
@@ -184,6 +177,7 @@ jobs:
           done
 
       - name: Create Maven checksums
+        if: ${{ !inputs.dry_run }}
         run: |
           set -euo pipefail
           mapfile -d '' FILES < <(find relocation-files/staging -type f \( -name '*.pom' -o -name '*.pom.asc' \) -print0 | sort -z)
@@ -197,12 +191,14 @@ jobs:
           done
 
       - name: Bundle relocation POMs
+        if: ${{ !inputs.dry_run }}
         run: |
           set -euo pipefail
           cd relocation-files/staging
           zip -qr "$GITHUB_WORKSPACE/relocation-poms.zip" .
 
       - name: Upload bundle to Sonatype Central Portal
+        if: ${{ !inputs.dry_run }}
         id: upload
         env:
           SONATYPE_CENTRAL_TOKEN: ${{ secrets.SONATYPE_CENTRAL_TOKEN }}
@@ -228,6 +224,7 @@ jobs:
           echo "deployment_id=$DEPLOYMENT_ID" >> "$GITHUB_OUTPUT"
 
       - name: Wait for Central Portal validation
+        if: ${{ !inputs.dry_run }}
         env:
           SONATYPE_CENTRAL_TOKEN: ${{ secrets.SONATYPE_CENTRAL_TOKEN }}
           DEPLOYMENT_ID: ${{ steps.upload.outputs.deployment_id }}
@@ -255,6 +252,7 @@ jobs:
           exit 1
 
       - name: Publish relocation POM deployment
+        if: ${{ !inputs.dry_run }}
         env:
           SONATYPE_CENTRAL_TOKEN: ${{ secrets.SONATYPE_CENTRAL_TOKEN }}
           DEPLOYMENT_ID: ${{ steps.upload.outputs.deployment_id }}
@@ -270,3 +268,8 @@ jobs:
             exit 1
           fi
           echo "POM-only relocation publication requested. Verify old-coordinate consumer resolution after Central propagation."
+
+      - name: Report dry-run result
+        if: ${{ inputs.dry_run }}
+        run: |
+          echo "Dry run passed: four relocation POMs were staged and validated; no signing or publication occurred."
