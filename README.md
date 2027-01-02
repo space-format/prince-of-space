@@ -200,12 +200,13 @@ To build the plugin from source instead:
 <!-- --8<-- [start:vscode] -->
 The extension is not on the Visual Studio Marketplace, so you install it from a file. It needs VS Code 1.116 or newer and Java 17 or newer.
 
-1. Download [prince-of-space-vscode-2.4.2.vsix](https://github.com/space-format/prince-of-space/releases/download/v2.4.2/prince-of-space-vscode-2.4.2.vsix). The CLI JAR is included in the extension, so there is nothing else to install.
+1. Download [prince-of-space-vscode-2.4.2.vsix](https://github.com/space-format/prince-of-space/releases/download/v2.4.2/prince-of-space-vscode-2.4.2.vsix) and [prince-of-space-cli-2.4.2.jar](https://github.com/space-format/prince-of-space/releases/download/v2.4.2/prince-of-space-cli-2.4.2.jar). The extension runs the JAR, so keep it somewhere permanent.
 2. In VS Code, open the **Extensions** view, open its **...** menu, choose **Install from VSIX...** and pick the VSIX.
-3. Open a Java file and run **Prince of Space: Format Document** from the Command Palette.
+3. Open **Settings**, search for `princeOfSpace.cliJar` and enter the full path to the JAR.
+4. Open a Java file and run **Prince of Space: Format Document** from the Command Palette.
 <!-- --8<-- [end:vscode] -->
 
-The `modules/vscode-extension/` directory contains a TypeScript extension that registers a Java formatting provider. The packaged VSIX includes the CLI JAR built by the same release, so it needs only a Java 17+ runtime; `princeOfSpace.cliJar` overrides the included JAR. The VSIX is attached to each [GitHub release](https://github.com/space-format/prince-of-space/releases). See the [extension README](modules/vscode-extension/README.md) for requirements and settings.
+The `modules/vscode-extension/` directory contains a TypeScript extension that registers a Java formatting provider. From the release after 2.4.2, the VSIX includes the CLI JAR built by the same release, so it needs only a Java 17+ runtime; `princeOfSpace.cliJar` overrides the included JAR. The VSIX is attached to each [GitHub release](https://github.com/space-format/prince-of-space/releases). See the [extension README](modules/vscode-extension/README.md) for requirements and settings.
 
 ## API
 

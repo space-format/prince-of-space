@@ -33,6 +33,9 @@ export async function formatJavaSource(
   const running = sessions.get(daemonSessionKey(javaBin, jar, opts));
   if (!running || running.dead) {
     const problem = await findJavaProblem(javaBin);
+    if (token.isCancellationRequested) {
+      return null;
+    }
     if (problem) {
       throw new Error(problem);
     }
