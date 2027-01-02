@@ -141,6 +141,10 @@ jobs:
           done
           diff <(printf '%s\n' "${expected[@]}" | LC_ALL=C sort) \
             <(find . ! -type d ! -path ./SHA256SUMS | LC_ALL=C sort)
+          if [[ -n "$(find . ! -type d ! -type f)" ]]; then
+            echo "::error::The hand-over may hold only regular files."
+            exit 1
+          fi
 
       - name: Sign relocation POMs
         if: ${{ !inputs.dry_run }}

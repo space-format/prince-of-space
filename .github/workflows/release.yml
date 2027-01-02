@@ -332,6 +332,10 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     environment: release
+    # One publisher of a version at a time, so the tag check below sees an earlier run's tag.
+    concurrency:
+      group: release-publish-${{ needs.build.outputs.version }}
+      cancel-in-progress: false
     permissions:
       contents: write
       actions: read
@@ -355,30 +359,34 @@ jobs:
           fi
           cd release-files
           sha256sum --check --strict --quiet SHA256SUMS
-          # Nothing beyond the listed files.
-          diff <(sed 's/^[0-9a-f]*  //' SHA256SUMS | LC_ALL=C sort) \
-            <(find . ! -type d ! -path ./SHA256SUMS | LC_ALL=C sort)
 
-          # The key signs these Maven files and no others.
-          expected=()
+          # The exact hand-over, and the Maven files in it that the key signs.
+          files=(CHANGELOG.md release-notes.md
+            "assets/intellij-plugin-${RELEASE_VERSION}.zip"
+            "assets/prince-of-space-cli-${RELEASE_VERSION}.jar"
+            "assets/prince-of-space-vscode-${RELEASE_VERSION}.vsix")
+          to_sign=()
           for module in core spotless bundled cli; do
-            base="io/github/space-format/prince-of-space/prince-of-space-${module}/${RELEASE_VERSION}/prince-of-space-${module}-${RELEASE_VERSION}"
-            expected+=("$base.jar" "$base-sources.jar" "$base-javadoc.jar" "$base.pom")
+            artifact="io/github/space-format/prince-of-space/prince-of-space-${module}"
+            base="${artifact}/${RELEASE_VERSION}/prince-of-space-${module}-${RELEASE_VERSION}"
+            signed=("$base.jar" "$base-sources.jar" "$base-javadoc.jar" "$base.pom")
             if [[ "$module" == core || "$module" == spotless ]]; then
-              expected+=("$base.module")
+              signed+=("$base.module")
             fi
+            to_sign+=("${signed[@]}")
+            for file in "${signed[@]}" "$artifact/maven-metadata.xml"; do
+              files+=("staging/$file"{,.md5,.sha1,.sha256,.sha512})
+            done
           done
-          printf '%s\n' "${expected[@]}" | LC_ALL=C sort > "$RUNNER_TEMP/files-to-sign"
-          echo "Maven files to sign (expected on the left, handed over on the right):"
-          diff "$RUNNER_TEMP/files-to-sign" <(cd staging && find . ! -type d \
-            ! -name 'maven-metadata.xml*' \
-            ! -name '*.md5' ! -name '*.sha1' ! -name '*.sha256' ! -name '*.sha512' \
-            | sed 's|^\./||' | LC_ALL=C sort)
-          diff <(printf '%s\n' \
-              "intellij-plugin-${RELEASE_VERSION}.zip" \
-              "prince-of-space-cli-${RELEASE_VERSION}.jar" \
-              "prince-of-space-vscode-${RELEASE_VERSION}.vsix") \
-            <(ls -A assets | LC_ALL=C sort)
+          expected="$(printf './%s\n' "${files[@]}" | LC_ALL=C sort)"
+          echo "Handed-over files (expected on the left):"
+          diff <(echo "$expected") <(find . ! -type d ! -path ./SHA256SUMS | LC_ALL=C sort)
+          diff <(echo "$expected") <(sed 's/^[0-9a-f]*  //' SHA256SUMS | LC_ALL=C sort)
+          if [[ -n "$(find . ! -type d ! -type f)" ]]; then
+            echo "::error::The hand-over may hold only regular files."
+            exit 1
+          fi
+          printf '%s\n' "${to_sign[@]}" | LC_ALL=C sort > "$RUNNER_TEMP/files-to-sign"
 
       # A run can wait days for approval; do not publish a version another commit has taken.
       - name: Check the release tag is free
@@ -449,10 +457,10 @@ jobs:
         run: |
           # Upload returns Content-Type text/plain with a raw deployment UUID, not JSON.
           # https://central.sonatype.org/publish/publish-portal-api/#uploading-a-deployment-bundle
-          RESPONSE=$(curl --silent --show-error --fail --request POST \
-            --header "Authorization: Bearer $SONATYPE_CENTRAL_TOKEN" \
+          RESPONSE=$(curl --silent --show-error --fail --request POST --config - \
             --form "bundle=@$GITHUB_WORKSPACE/central-bundle.zip" \
-            https://central.sonatype.com/api/v1/publisher/upload)
+            https://central.sonatype.com/api/v1/publisher/upload \
+            <<<"header = \"Authorization: Bearer $SONATYPE_CENTRAL_TOKEN\"")
           echo "Response: $RESPONSE"
           RESPONSE_TRIMMED=$(echo "$RESPONSE" | tr -d '\r\n' | xargs)
           if [[ "${RESPONSE_TRIMMED:0:1}" == '{' ]]; then
@@ -478,9 +486,9 @@ jobs:
           SKIP_CENTRAL_PUBLISH=false
           for i in $(seq 1 18); do
             sleep 10
-            STATUS_JSON=$(curl --silent --show-error --fail --request POST \
-              --header "Authorization: Bearer $SONATYPE_CENTRAL_TOKEN" \
-              "https://central.sonatype.com/api/v1/publisher/status?id=$DEPLOYMENT_ID")
+            STATUS_JSON=$(curl --silent --show-error --fail --request POST --config - \
+              "https://central.sonatype.com/api/v1/publisher/status?id=$DEPLOYMENT_ID" \
+              <<<"header = \"Authorization: Bearer $SONATYPE_CENTRAL_TOKEN\"")
             STATUS=$(echo "$STATUS_JSON" | jq -r '.deploymentState // "UNKNOWN"')
             echo "[$i/18] Status: $STATUS"
             case "$STATUS" in
@@ -512,9 +520,9 @@ jobs:
         env:
           SONATYPE_CENTRAL_TOKEN: ${{ secrets.SONATYPE_CENTRAL_TOKEN }}
         run: |
-          curl --silent --fail --request POST \
-            --header "Authorization: Bearer $SONATYPE_CENTRAL_TOKEN" \
-            "https://central.sonatype.com/api/v1/publisher/deployment/${{ steps.upload.outputs.deployment_id }}"
+          curl --silent --fail --request POST --config - \
+            "https://central.sonatype.com/api/v1/publisher/deployment/${{ steps.upload.outputs.deployment_id }}" \
+            <<<"header = \"Authorization: Bearer $SONATYPE_CENTRAL_TOKEN\""
           echo "Publication triggered — artifacts will appear on Maven Central within ~15 minutes."
 
       - name: Tag release
@@ -527,11 +535,15 @@ jobs:
           # Authorization headers containing CR/LF (gh: "invalid header field value").
           export GH_TOKEN="$(printf '%s' "${GITHUB_TOKEN:-}" | tr -d '\r\n')"
           TAG="v${RELEASE_VERSION}"
-          if [[ -n "$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/${TAG}" \
-            --jq ".[] | select(.ref == \"refs/tags/${TAG}\") | .ref")" ]]; then
-            echo "Tag ${TAG} already exists on origin; skipping create."
-          else
+          TAGGED="$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/${TAG}" \
+            --jq ".[] | select(.ref == \"refs/tags/${TAG}\") | .object.sha")"
+          if [[ -z "$TAGGED" ]]; then
             gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f "ref=refs/tags/${TAG}" -f "sha=${GITHUB_SHA}" >/dev/null
+          elif [[ "$TAGGED" == "$GITHUB_SHA" ]]; then
+            echo "Tag ${TAG} already exists on this run's commit; skipping create."
+          else
+            echo "::error::Tag ${TAG} points at ${TAGGED}, not at this run's ${GITHUB_SHA}."
+            exit 1
           fi
 
       - name: Create GitHub Release (with downloadable assets)
