@@ -60,6 +60,7 @@ final class FormattingLanguageServer implements LanguageServer, TextDocumentServ
 
     private final FormatterConfig defaults;
     private final Map<String, String> openDocuments = new HashMap<>();
+    private final ExecutorService listener = Executors.newSingleThreadExecutor(FormattingLanguageServer::daemonThread);
     private final ExecutorService worker = Executors.newSingleThreadExecutor(FormattingLanguageServer::daemonThread);
     /** Completes when the client asks the server to exit, or the client's process ends. */
     private final CompletableFuture<@Nullable Void> stopped = new CompletableFuture<>();
@@ -83,7 +84,6 @@ final class FormattingLanguageServer implements LanguageServer, TextDocumentServ
      */
     int run(InputStream in, OutputStream out) throws InterruptedException, ExecutionException {
         worker.execute(() -> WarmUp.run(worker, WarmUp.ROUNDS));
-        ExecutorService listener = Executors.newSingleThreadExecutor(FormattingLanguageServer::daemonThread);
         Launcher<LanguageClient> launcher =
                 LSPLauncher.createServerLauncher(this, in, out, listener, messages -> messages);
         client = launcher.getRemoteProxy();
