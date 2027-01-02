@@ -19,10 +19,7 @@ import io.princeofspace.model.FormatterConfig;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Set;
 
 /**
  * JavaParser-aware implementation of the format pipeline.
@@ -318,12 +315,8 @@ public final class FormattingEngine {
         cu.findAll(TextBlockLiteralExpr.class)
                 .forEach(literal -> literal.setValue(
                         StringLiteralFormatter.escapeTextBlockContent(literal.getValue())));
-        Set<Comment> comments = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Comment comment : cu.getAllComments()) {
-            // JavaParser can attach the same comment instance to several nodes.
-            if (comments.add(comment)) {
-                comment.setContent(CommentUtils.escapeCommentContent(comment.getContent()));
-            }
+            comment.setContent(CommentUtils.escapeCommentContent(comment.getContent()));
         }
 
         @SuppressWarnings("ConstantConditions") // Void visitor arg is java.lang.Void; null is the only value

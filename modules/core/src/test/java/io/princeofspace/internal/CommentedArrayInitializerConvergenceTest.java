@@ -10,14 +10,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Regression coverage for 3-pass convergence on array initializers with interior comments
  * (showroom scenario 86 shape, issue #189).
  *
- * <p>JavaParser attributes a row's trailing line comment to every value on that row, and the
- * count of attributed comments changes once values are re-parsed one per line. The width estimate
- * behind the break-after-{@code =} heuristic therefore flipped between passes: pass 1 moved the
- * opening brace onto its own continuation line and pass 2 moved it back, costing every such file
- * a third pass. The decision now normalizes that mirrored attribution before measuring (the same
- * deduplication the print pass performs), so oscillating rows produce the hugging
- * {@code separators = &#123;} layout the showroom goldens show in two passes directly, while the
- * width rule still breaks genuinely wide rows - commented ones included - after {@code =}.
+ * <p>The width estimate behind the break-after-{@code =} heuristic must not flip between passes:
+ * an oscillating row would move the opening brace onto its own continuation line in one pass and
+ * back in the next, costing every such file a third pass. These tests keep oscillating rows on the
+ * hugging {@code separators = &#123;} layout in two passes, while the width rule still breaks
+ * genuinely wide rows - commented ones included - after {@code =}.
  */
 class CommentedArrayInitializerConvergenceTest {
 
@@ -119,8 +116,8 @@ class CommentedArrayInitializerConvergenceTest {
 
     @Test
     void commentedWideDeclaration_keepsTheStableBreakAtTheWidthBoundary() {
-        // Rejects an over-broad shortcut: normalizing the mirrored row comment must only stabilize
-        // the width decision, never discard the break for rows too wide to hug inside the limit.
+        // Rejects an over-broad shortcut: the width decision must stabilize without discarding the
+        // break for rows too wide to hug inside the limit.
         assertThat(formatWithinTwoPasses(COMMENTED_WIDE_BREAK)).isEqualTo(EXPECTED_COMMENTED_WIDE_BREAK);
         assertThat(formatStrict(EXPECTED_COMMENTED_WIDE_BREAK)).isEqualTo(EXPECTED_COMMENTED_WIDE_BREAK);
     }

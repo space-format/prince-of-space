@@ -263,7 +263,6 @@ final class DeclarationFormatter {
             } else {
                 ctx.print("class ");
             }
-            CommentUtils.pruneDuplicatedHeaderLineCommentsOnTypeClauses(n);
             List<Comment> misplacedOpeningLineComments =
                     !n.getExtendedTypes().isEmpty() || !n.getImplementedTypes().isEmpty()
                             ? CommentUtils.extractAndDedupeLineCommentsOnTypeNameLine(n)

@@ -438,7 +438,7 @@ final class CommentUtils {
         return Optional.empty();
     }
 
-    /** Detaches captured comments in one walk, including any mirrored owners. */
+    /** Detaches captured comments in one walk, from whichever node owns each. */
     static void removeCommentOwnersAtPositions(Node root, Set<Position> positions) {
         if (positions.isEmpty()) {
             return;
@@ -511,7 +511,7 @@ final class CommentUtils {
         return comments;
     }
 
-    /** Captures comments beside a statement semicolon before mirrored descendants can print them. */
+    /** Captures comments beside a statement semicolon before descendants can print them. */
     static void collectStatementSemicolonComments(Node root) {
         Map<Position, Comment> byPosition = new HashMap<>();
         for (Comment comment : root.getAllContainedComments()) {
@@ -684,7 +684,7 @@ final class CommentUtils {
                 || scopedGapMayContainComments(lower.orElseThrow(), argument.getBegin().orElseThrow());
     }
 
-    /** Removes initializer-prefix mirrors before a declaration type or name can print them. */
+    /** Moves initializer-prefix comments onto the declarator or assignment that holds the initializer. */
     static void normaliseInitializerPrefixCommentOwners(Node root) {
         for (Expression expression : root.findAll(Expression.class)) {
             if (!hasInitializerPrefixComments(expression)) {
@@ -746,9 +746,8 @@ final class CommentUtils {
         if (!sourceGapMayContainComments(root, start, end)) {
             return List.of();
         }
-        var seen = Collections.newSetFromMap(new IdentityHashMap<Comment, Boolean>());
         List<Comment> comments = gapCandidates(root, start, end);
-        comments.removeIf(comment -> !seen.add(comment) || !include.test(comment)
+        comments.removeIf(comment -> !include.test(comment)
                 || comment.getBegin().isEmpty() || comment.getEnd().isEmpty()
                 || !comment.getBegin().orElseThrow().isAfter(start)
                 || !comment.getEnd().orElseThrow().isBefore(end));
@@ -1848,11 +1847,8 @@ final class CommentUtils {
     }
 
     /**
-     * Extracts and deduplicates orphan line comments on the type-name line.
-     *
-     * <p>With {@code extends} / {@code implements}, JavaParser may duplicate the same opening-brace
-     * line comment as several orphan nodes on the header line. Strip the whole line's line-comment
-     * orphans and keep one copy per distinct comment text (rightmost wins).
+     * Extracts orphan line comments on the type-name line, keeping one copy per distinct comment
+     * text (rightmost wins), and strips the whole line's line-comment orphans.
      */
     static List<Comment> extractAndDedupeLineCommentsOnTypeNameLine(ClassOrInterfaceDeclaration n) {
         if (n.getName().getRange().isEmpty()) {
@@ -1876,43 +1872,6 @@ final class CommentUtils {
         List<Comment> out = new ArrayList<>(uniqueByContent.values());
         out.sort(Comparator.comparingInt(c -> c.getRange().orElseThrow().begin.column));
         return out;
-    }
-
-    /**
-     * Removes duplicate header line comments mirrored onto type-clause entries.
-     *
-     * <p>Some headers carry the same trailing line comment on both the simple name and a type-clause
-     * entry (for example, both {@code OperatorNot} and {@code extends SpelNodeImpl}). Remove the
-     * duplicate from type-clause entries so we print it once and stay idempotent.
-     */
-    static void pruneDuplicatedHeaderLineCommentsOnTypeClauses(ClassOrInterfaceDeclaration n) {
-        Optional<Comment> nameComment = n.getName().getComment();
-        if (nameComment.isEmpty() || !(nameComment.get() instanceof LineComment) || nameComment.get().getRange().isEmpty()) {
-            return;
-        }
-        Comment nc = nameComment.get();
-        String content = nc.getContent();
-        int line = nc.getRange().orElseThrow().begin.line;
-        for (ClassOrInterfaceType t : n.getExtendedTypes()) {
-            Optional<Comment> tc = t.getComment();
-            if (tc.isPresent()
-                    && tc.get() instanceof LineComment
-                    && tc.get().getRange().isPresent()
-                    && tc.get().getRange().orElseThrow().begin.line == line
-                    && Objects.equals(tc.get().getContent(), content)) {
-                tc.get().remove();
-            }
-        }
-        for (ClassOrInterfaceType t : n.getImplementedTypes()) {
-            Optional<Comment> tc = t.getComment();
-            if (tc.isPresent()
-                    && tc.get() instanceof LineComment
-                    && tc.get().getRange().isPresent()
-                    && tc.get().getRange().orElseThrow().begin.line == line
-                    && Objects.equals(tc.get().getContent(), content)) {
-                tc.get().remove();
-            }
-        }
     }
 
     /** Returns a comment candidate that should be hoisted before wrapped call arguments. */
