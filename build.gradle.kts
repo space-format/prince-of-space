@@ -147,9 +147,9 @@ mkdocs {
 }
 
 python {
+    // The MkDocs plugin adds its own package versions, which would win over the requirements file.
+    modules.clear()
     requirements.file = "docs/requirements.txt"
-    pip("mkdocs:1.6.1")
-    pip("mkdocs-material:9.5.50")
 }
 
 tasks.register("regenerateExternalCompareOutputs") {
