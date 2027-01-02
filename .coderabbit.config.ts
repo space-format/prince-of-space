@@ -126,7 +126,8 @@ Keep VS Code compilation and packaging checks: Gradle alone does not cover them.
         instructions: `
 Check consistency with the implemented formatter and canonical rules.
 Intentional normative changes need corresponding tests and applicable showroom
-updates; policy or public-option changes need a decision-register entry.
+updates; policy or public-option changes need a decision-register entry, or a
+note in the pull request that leaves the entry to a maintainer.
 Do not treat historical implementation plans or superseded decisions as current
 requirements. Review documentation for correctness, not stylistic rewrites.
 `,

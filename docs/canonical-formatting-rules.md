@@ -8,7 +8,7 @@ This document is the canonical, normative rule set for Prince of Space formatter
 
 - If this document conflicts with any other prose doc, this document wins.
 - Any formatter behavior change or bugfix must align with this document.
-- If behavior changes intentionally, update this document in the same PR and record the rationale in `docs/technical-decision-register.md`.
+- If behavior changes intentionally, update this document in the same PR and record the rationale in `docs/technical-decision-register.md`, or note in the PR that you leave that record to a maintainer.
 
 ## Scope
 
@@ -159,4 +159,4 @@ Any PR that changes formatter output shape must include:
 1. tests demonstrating intended behavior,
 2. showroom goldens regenerated when applicable,
 3. updates to this document if the normative rule set changed,
-4. a TDR entry when policy (not just bug parity) changed.
+4. a TDR entry when policy (not just bug parity) changed, or a note that leaves the entry to a maintainer.

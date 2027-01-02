@@ -22,6 +22,6 @@ The "conventional" check fails without it.
 - [ ] Tests cover the change and assert that formatting twice gives the same result
 - [ ] A showroom scenario shows it, and the example outputs are regenerated
 - [ ] `docs/canonical-formatting-rules.md` and `docs/formatting-rules.md` describe the new output
-- [ ] A new policy or option has an entry in `docs/technical-decision-register.md`
+- [ ] A new policy or option has an entry in `docs/technical-decision-register.md`, or this description leaves it to a maintainer
 
 [How to do each of these](https://github.com/space-format/prince-of-space/blob/main/docs/contributing.md#rules-and-documentation-alignment)
