@@ -156,7 +156,7 @@ To format on save in Neovim, Vim, Helix, Emacs or Sublime Text with the released
 
 ### VS Code Extension
 
-The `modules/vscode-extension/` directory contains a TypeScript extension that registers a Java formatting provider. It delegates to the CLI shadow JAR, resolving `modules/cli/build/libs/prince-of-space-cli-*.jar` from the workspace unless `princeOfSpace.cliJar` is set. See the [extension README](modules/vscode-extension/README.md) for setup and settings.
+The `modules/vscode-extension/` directory contains a TypeScript extension that registers a Java formatting provider. The packaged VSIX includes the CLI JAR built by the same release, so it needs only a Java 17+ runtime; `princeOfSpace.cliJar` overrides the included JAR. See the [extension README](modules/vscode-extension/README.md) for requirements and settings.
 
 ## API
 

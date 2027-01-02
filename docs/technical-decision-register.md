@@ -376,3 +376,11 @@ Use it as the primary source of *why* design choices exist.
 - **Rationale:** Material for MkDocs receives only critical and security fixes until 5 May 2027, and Zensical is its makers' successor. A strict build with Zensical 0.1.9 in the classic look keeps the text of every content page and looks nearly the same. Its menu is a real button, and while the menu is closed on narrow screens it keeps the menu's links out of the Tab order, so no Tab stop is off screen then. The anchors stay off because, with them on, every code line becomes a link with no name. The `privacy` plugin keeps a page readable when Google's font servers do not answer.
 - **Consequences:** Zensical is young (version 0.1.0 came out on 5 November 2026), so its version is pinned and raised only on purpose. Its search index is `search.json` rather than `search/search_index.json`. The output folder, `site_dir: _site`, now lives in `mkdocs.yml` because `zensical build` takes no output option. The `use-python` Gradle plugin, which replaces `mkdocs-build`, supplies the Python environment for `docsSite`. `translate="no"` on the docs pages is set by the script when the page loads, so a page read without JavaScript does not carry it. The comparison page sets it in its own script.
 - **Related docs:** `docs/contributing.md` (Docs checks), `docs/requirements.txt`, `build.gradle.kts` (`docsSite`), `.github/workflows/pages.yml`, TDR-036
+
+### TDR-044: The VS Code extension includes the CLI JAR
+- **Date:** 2027-01
+- **Status:** Accepted
+- **Decision:** The VSIX packs the CLI shadow JAR built for the same version and runs it by default. `princeOfSpace.cliJar` overrides it. The extension no longer searches the workspace for a JAR.
+- **Rationale:** An installed extension must format with only a Java 17+ runtime present.
+- **Consequences:** The VSIX is a few MB instead of a few KB, and packaging it needs `:cli:shadowJar` to have run. Opening a folder no longer selects a JAR from inside it.
+- **Related docs:** `modules/vscode-extension/README.md`, `RELEASING.md`

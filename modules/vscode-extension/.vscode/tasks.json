@@ -2,9 +2,9 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "npm: compile",
+      "label": "npm: compile and bundle the CLI",
       "type": "shell",
-      "command": "npm run compile",
+      "command": "npm run compile && npm run bundle-cli",
       "options": {
         "cwd": "${workspaceFolder}"
       },

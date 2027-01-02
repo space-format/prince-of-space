@@ -1,8 +1,8 @@
 import * as vscode from "vscode";
 import { spawn, type ChildProcessWithoutNullStreams } from "child_process";
 import type { Readable } from "node:stream";
-import * as path from "path";
 import { cliDaemonFormatterArgs, FormatterOptions } from "./cliArgs";
+import { findJavaProblem } from "./javaRuntime";
 
 const MAX_DAEMON_PAYLOAD_BYTES = 64 * 1024 * 1024 + 1024;
 
@@ -21,45 +21,21 @@ export function daemonSessionKey(javaBin: string, jar: string, opts: FormatterOp
   return `${javaBin}\n${jar}\n${cliDaemonFormatterArgs(jar, opts).join("\n")}`;
 }
 
-export async function resolveCliJar(
-  explicit: string | undefined,
-  token: vscode.CancellationToken,
-): Promise<string | null> {
-  if (explicit && explicit.trim().length > 0) {
-    const p = explicit.trim();
-    const uri = vscode.Uri.file(path.isAbsolute(p) ? p : path.join((vscode.workspace.workspaceFolders ?? [])[0]?.uri.fsPath ?? "", p));
-    try {
-      await vscode.workspace.fs.stat(uri);
-      return uri.fsPath;
-    } catch {
-      return null;
-    }
-  }
-  const folders = vscode.workspace.workspaceFolders;
-  if (!folders || folders.length === 0) {
-    return null;
-  }
-  for (const wf of folders) {
-    if (token.isCancellationRequested) {
-      return null;
-    }
-    // Gradle shadowJar artifact name pattern — matches cli/archivesName in Gradle (see modules/cli/build.gradle.kts).
-    const pattern = new vscode.RelativePattern(wf, "modules/cli/build/libs/prince-of-space-cli-*.jar");
-    const found = await vscode.workspace.findFiles(pattern, "**/node_modules/**", 5, token);
-    if (found.length > 0) {
-      return found[0].fsPath;
-    }
-  }
-  return null;
-}
-
-export function formatJavaSource(
+export async function formatJavaSource(
   javaBin: string,
   jar: string,
   opts: FormatterOptions,
   source: string,
   token: vscode.CancellationToken,
 ): Promise<string> {
+  // Only before starting a JVM: a live daemon already proves the runtime.
+  const running = sessions.get(daemonSessionKey(javaBin, jar, opts));
+  if (!running || running.dead) {
+    const problem = await findJavaProblem(javaBin);
+    if (problem) {
+      throw new Error(problem);
+    }
+  }
   const session = getOrCreateSession(javaBin, jar, opts);
   return session.runFormat(source, token);
 }
