@@ -185,8 +185,9 @@ Both workflows split into a job that builds and a job that signs:
   finished, unsigned files on as a workflow artifact with their SHA-256 checksums.
 - **Sign and publish** names the `release` environment and waits for approval. It fetches
   the files with the runner's own `gh`, checks the checksums and the exact list of files,
-  signs each Maven file with `gpg` (detached, armored), uploads with `curl`, and then makes
-  the tag and GitHub Release.
+  signs each Maven file with `gpg` (detached, armored) and uploads with `curl`. The
+  **Release** workflow then makes the tag and GitHub Release; **Relocation POM release**
+  makes neither.
 
 Never add a `uses:` step, Gradle, npm or a container to a job that names the `release`
 environment. Put such work in a job without release credentials, as the **Release**
@@ -393,7 +394,7 @@ The IntelliJ plugin is published separately to the JetBrains Marketplace
 ### Inference fails or equals the last tag (`0.1.0` again, or “nothing new to release”)
 
 1. **Confirm the release tag exists on GitHub:** e.g. `v0.1.0` on the commit you meant to
-   ship. If the workflow failed **before** “Tag and push”, you may have published to
+   ship. If the workflow failed **before** “Tag release”, you may have published to
    Central without creating the tag — create it once:
    `git tag v0.1.0 <commit-sha> && git push origin v0.1.0`
 2. **Ensure CI sees tags:** the release workflow uses `actions/checkout` with
