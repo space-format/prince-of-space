@@ -13,3 +13,23 @@ test('a blank line on one side is marked by the side it is on', () => {
   assert.deepEqual(classes([''], []), ['del']);
   assert.deepEqual(classes([], ['']), ['ins']);
 });
+
+test('an indented differing line holds its real spaces, with the dots kept out of its text', () => {
+  // Just enough of a document for buildRow: an element's text is that of the nodes in it, as in a browser.
+  const element = () => ({
+    nodes: [],
+    dataset: {},
+    setAttribute(name, value) { this[name] = value; },
+    append(...nodes) { this.nodes.push(...nodes); },
+    prepend(...nodes) { this.nodes.unshift(...nodes); },
+    get textContent() { return this.nodes.map((node) => node.textContent).join(''); },
+    set textContent(text) { this.nodes = [{textContent: text}]; },
+  });
+  const marks = script.match(/^const MARKS=.*$/m)[0];
+  const buildRow = new Function('document', `${marks}\n${source('buildRow')}\nreturn buildRow;`)({createElement: element});
+
+  const code = buildRow('    int x;', 1, 'chg').nodes.at(-1);
+  assert.equal(code.textContent, '    int x;');
+  assert.equal(code.nodes[0].dataset.dots, '\u00b7\u00b7\u00b7\u00b7');
+  assert.equal(code.nodes[0]['aria-hidden'], 'true');
+});

@@ -145,7 +145,7 @@ tr.chg .ln{background:#1f2814;color:#d29922}
 .del .mk,.del .code{color:#f85149}
 .ins .mk,.ins .code{color:#3fb950}
 .chg .mk,.chg .code{color:#e3b341}
-.ws{opacity:0.45}
+.ws::before{content:attr(data-dots);position:absolute;opacity:0.45;pointer-events:none}
 tr.sh td{background:#161b22;border-top:1px solid #30363d;border-bottom:1px solid #30363d;padding:5px 10px;
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:12px;font-weight:600;
   color:#f0f6fc}
@@ -280,19 +280,16 @@ function buildRow(text,ln,cls){
   const tc=document.createElement('td'); tc.className='code'; tc.setAttribute('translate','no');
   if(text===null){
     tc.textContent=' ';
-  } else if(cls!=='eq'){
-    // Render leading spaces as visible middle-dots so indent diffs are readable
-    const m=text.match(/^( +)/);
-    if(m){
-      const ws=document.createElement('span'); ws.className='ws';
-      ws.textContent='\u00b7'.repeat(m[1].length);
-      tc.appendChild(ws);
-      tc.appendChild(document.createTextNode(text.slice(m[1].length)));
-    } else {
-      tc.textContent=text;
-    }
   } else {
     tc.textContent=text;
+    // Dots drawn over a differing line's indentation make it readable. The text keeps its real spaces, so
+    // copied code and screen readers get those.
+    const indent=cls!=='eq'&&text.match(/^ +/);
+    if(indent){
+      const dots=document.createElement('span'); dots.className='ws'; dots.setAttribute('aria-hidden','true');
+      dots.dataset.dots='\u00b7'.repeat(indent[0].length);
+      tc.prepend(dots);
+    }
   }
   tr.append(tn,tm,tc);
   return tr;
